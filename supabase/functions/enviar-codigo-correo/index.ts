@@ -20,9 +20,27 @@ const G_SECRET = Deno.env.get('GOOGLE_CLIENT_SECRET') || '';
 const G_REFRESH = Deno.env.get('GOOGLE_REFRESH_TOKEN') || '';
 const REMITENTE = Deno.env.get('FACTURA_REMITENTE') || 'BARATUSS <baratusses@gmail.com>';
 
-const MINUTOS_VALIDEZ = 10;
+// Vigencia del código: configurable desde config_operativa (clave verif_vigencia_seg).
+// Por defecto 60 segundos (1 minuto). Rango permitido: 30 a 900 s.
+const VIGENCIA_DEFECTO_SEG = 60;
+function textoVigencia(seg: number): string {
+  if (seg % 60 === 0) {
+    const m = seg / 60;
+    return m === 1 ? '1 minuto' : m + ' minutos';
+  }
+  return seg + ' segundos';
+}
+async function vigenciaSeg(): Promise<number> {
+  try {
+    const { data } = await supabase.from('config_operativa')
+      .select('valor').eq('clave', 'verif_vigencia_seg').maybeSingle();
+    const n = Number((data as any)?.valor);
+    if (Number.isFinite(n) && n >= 30 && n <= 900) return Math.round(n);
+  } catch (_e) { /* si la config falla, seguimos con el valor por defecto */ }
+  return VIGENCIA_DEFECTO_SEG;
+}
 const SEGUNDOS_COOLDOWN = 30;
-const TOPE_ENVIOS_HORA_MAIL = 3;
+const TOPE_ENVIOS_HORA_MAIL = 8;   // con códigos de 1 minuto hacen falta reenvíos; igual frena el abuso
 const TOPE_ENVIOS_HORA_IP = 10;
 
 // Correo simple: minúsculas, sin espacios. Valida forma básica usuario@dominio.tld.
@@ -142,7 +160,9 @@ serve(async (req) => {
     // 5) Generar el código y guardar SOLO el hash
     const codigo = generarCodigo6();
     const hash = await hashCodigo(codigo, correo);
-    const expiraEn = new Date(ahora + MINUTOS_VALIDEZ * 60000).toISOString();
+    const vig = await vigenciaSeg();
+    const textoVig = textoVigencia(vig);
+    const expiraEn = new Date(ahora + vig * 1000).toISOString();
 
     // 6) Enviar el correo (primero el envío; si falla, no se guarda el código)
     if (!G_ID || !G_SECRET || !G_REFRESH) return json({ ok: false, motivo: 'sin_credenciales' }, 500);
@@ -154,10 +174,10 @@ serve(async (req) => {
       + `    <div style="font-family:Georgia,serif;font-size:22px;font-weight:bold;letter-spacing:2px;margin-bottom:14px;">BARATUSS</div>\n`
       + `    <p style="font-size:15px;color:#333;">${saludo}<br>Este es tu código para confirmar tu correo:</p>\n`
       + `    <div style="font-size:28px;font-weight:bold;letter-spacing:6px;color:#c9553f;padding:14px 0;text-align:center;">${codigoVisible}</div>\n`
-      + `    <p style="font-size:13px;color:#666;">⏰ Vale ${MINUTOS_VALIDEZ} minutos. Si no lo pediste, ignorá este correo.</p>\n`
+      + `    <p style="font-size:13px;color:#666;">⏰ Vale ${textoVig}. Si no lo pediste, ignorá este correo.</p>\n`
       + `    <p style="font-size:12px;color:#999;margin-top:18px;">BARATUSS · San Salvador, El Salvador</p>\n`
       + `  </div>\n</div>`;
-    const texto = `${saludo}\n\nEste es tu código para confirmar tu correo:\n\n${codigoVisible}\n\n⏰ Vale ${MINUTOS_VALIDEZ} minutos. Si no lo pediste, ignorá este correo.\n\nBARATUSS · San Salvador, El Salvador`;
+    const texto = `${saludo}\n\nEste es tu código para confirmar tu correo:\n\n${codigoVisible}\n\n⏰ Vale ${textoVig}. Si no lo pediste, ignorá este correo.\n\nBARATUSS · San Salvador, El Salvador`;
     await enviarCorreo(accessToken, correo, 'Tu código de verificación de BARATUSS 💛', html, texto);
 
     const { error: errIns } = await supabase.from('verif_codigos').insert({
@@ -169,7 +189,7 @@ serve(async (req) => {
     if (errIns) return json({ ok: false, motivo: 'error_db' }, 500);
 
     return json({
-      ok: true, canal: 'correo', expira_en: expiraEn,
+      ok: true, canal: 'correo', expira_en: expiraEn, vigencia_seg: vig,
       segundos_reenvio: SEGUNDOS_COOLDOWN, intentos_restantes: 3,
     });
   } catch (e) {

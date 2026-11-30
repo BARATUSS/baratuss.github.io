@@ -2944,6 +2944,7 @@ function pintarCorreoVerificado() {
     const inp = $('verif-correo-codigo'); if (inp) { inp.value = ''; inp.disabled = true; }
     const conf = $('verif-correo-confirmar'); if (conf) conf.style.display = 'none';
     clearInterval(verifCorreoTimer);
+    pararVigencia();
 }
 
 function pintarCorreoInicial() {
@@ -2952,6 +2953,7 @@ function pintarCorreoInicial() {
     const inp = $('verif-correo-codigo'); if (inp) inp.disabled = false;
     const conf = $('verif-correo-confirmar'); if (conf) { conf.style.display = ''; conf.textContent = 'Confirmar ✅'; }
     clearInterval(verifCorreoTimer);
+    pararVigencia();
 }
 
 /* El botón de reenvío cuenta 30 s y después se habilita */
@@ -2976,6 +2978,54 @@ function arrancarCuentaReenvio(segundos) {
     };
     pintar();
     verifCorreoTimer = setInterval(pintar, 1000);
+}
+
+/* Vigencia visible del código (1 minuto por defecto): el cliente ve cuánto le queda */
+let verifVenceTimer = null;
+
+function pararVigencia() {
+    clearInterval(verifVenceTimer);
+    const el = $('verif-correo-vence');
+    if (el) el.textContent = '';
+}
+
+function textoVigenciaUi(seg) {
+    const n = Number(seg);
+    if (!Number.isFinite(n) || n <= 0) return '1 minuto';
+    return n % 60 === 0 ? (n === 60 ? '1 minuto' : (n / 60) + ' minutos') : n + ' segundos';
+}
+
+function mmss(t) {
+    const m = Math.floor(t / 60);
+    const r = t % 60;
+    return m + ':' + String(r).padStart(2, '0');
+}
+
+function arrancarVigencia(segundos) {
+    const el = $('verif-correo-vence');
+    clearInterval(verifVenceTimer);
+    if (!el) return;
+    const n = Number(segundos);
+    let s = Number.isFinite(n) ? Math.max(0, Math.round(n)) : 60;
+    if (s === 0) { el.style.color = '#b45309'; el.textContent = '⏳ Sin código vigente'; }
+    const pintar = () => {
+        if (s > 0) {
+            el.style.color = '#b45309';
+            el.textContent = '⏳ El código vence en ' + mmss(s);
+            s--;
+        } else {
+            clearInterval(verifVenceTimer);
+            el.style.color = '#b91c1c';
+            el.textContent = '⌛ El código venció — tocá «🔄 Reenviar código» y llega otro al instante.';
+            clearInterval(verifCorreoTimer);
+            const re = $('verif-correo-reenviar');
+            if (re) { re.disabled = false; re.textContent = '🔄 Reenviar código'; re.hidden = false; }
+            const msg = $('verif-correo-msg');
+            if (msg) msg.textContent = '⌛ Ese código ya venció. Pedí uno nuevo, es un toque.';
+        }
+    };
+    pintar();
+    verifVenceTimer = setInterval(pintar, 1000);
 }
 
 /* Le pregunta al servidor si ese correo ya está confirmado (para no mostrar botones al aire) */
@@ -3037,8 +3087,9 @@ async function enviarCodigoCorreo() {
         if (d && d.ok) {
             const seg = Number(d.segundos_reenvio) || 30;
             $('verif-correo-msg').innerHTML = '📬 ¡Listo! Te mandamos un <b>código nuevo</b> de 6 números a <b>' + correo + '</b>.<br>'
-                + '<small style="color:#6b7280;">No lo ves? Mirá en <b>Spam / Promociones</b>. Podés pedir otro en ' + seg + ' segundos.</small>';
+                + '<small style="color:#6b7280;">⏱️ Vale <b>' + textoVigenciaUi(d.vigencia_seg) + '</b>: tenelo a mano. Si no lo ves, mirá en <b>Spam / Promociones</b>.</small>';
             arrancarCuentaReenvio(seg);
+            arrancarVigencia(d.vigencia_seg || 60);
             const inp2 = $('verif-correo-codigo');
             if (inp2) { inp2.disabled = false; inp2.value = ''; inp2.focus(); }
             return;
@@ -3093,12 +3144,13 @@ async function confirmarCodigoCorreo() {
         if (d && d.ok) {
             $('verif-correo-msg').textContent = '🎉 ¡Tu correo quedó confirmado! Ya podés confirmar tu pedido 💗';
             $('checkout-verificacion-correo').style.display = 'none';
+            pararVigencia();
             $('verif-correo-codigo').value = '';
             showToast('✅ ¡Correo confirmado!');
         } else {
             const motivo = d && d.motivo;
             if (motivo === 'incorrecto') $('verif-correo-msg').textContent = '🤔 Ese código no coincide. Probá otra vez 👇 (te quedan ' + (d.intentos_restantes || 0) + ' intentos)';
-            else if (motivo === 'expirado') $('verif-correo-msg').textContent = '⏰ Ese código ya venció. Pedí uno nuevo 💗';
+            else if (motivo === 'expirado') { $('verif-correo-msg').textContent = '⏰ Ese código ya venció. Pedí uno nuevo 💗'; arrancarVigencia(0); }
             else if (motivo === 'demasiados_intentos') $('verif-correo-msg').textContent = '🙈 Probaste muchas veces. Escribile a Cindy 💗';
             else $('verif-correo-msg').textContent = '😕 No pudimos confirmar el código. Escribile a Cindy 💗';
             $('verif-correo-codigo').value = '';
