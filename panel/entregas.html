@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ff9686">
+<title>Entrega · Baratuss</title>
+<link rel="stylesheet" href="entregas.css?v=20261124m">
+</head>
+<body>
+
+<div class="offline" id="offline">⚠ Sin conexión — las entregas se guardan en el teléfono y se sincronizan al volver la señal</div>
+
+<header class="top">
+    <div class="top__row">
+        <span class="brand">BARATUSS · ENTREGA</span>
+        <div class="top__links">
+            <a href="index.html">Panel</a>
+            
+        </div>
+    </div>
+    <div class="place" id="place">Cargando…<small id="placeSub"></small></div>
+</header>
+
+<div class="stops" id="stops"></div>
+
+<div class="progress">
+    <div class="progress__nums">
+        <div class="progress__big"><span id="progBig">0</span> <span>/ <span id="progTot">0</span> entregados</span></div>
+        <div class="progress__cap" id="progCap">—</div>
+    </div>
+    <div class="bar"><i id="bar" style="width:0%"></i></div>
+</div>
+
+<div class="scan">
+    <button class="btn-scan" id="scanBtn">📷 &nbsp;ESCANEAR PAQUETE</button>
+    <div class="manual">
+        <input id="codeInput" placeholder="CÓDIGO MANUAL" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button id="codeGo">Buscar</button>
+    </div>
+</div>
+
+<div class="list">
+    <div class="list__title" id="pendingTitle">Por entregar</div>
+    <div id="list"></div>
+</div>
+
+<div class="foot">
+    <button id="btnClose">Cerrar parada</button>
+    <button class="primary" id="btnRefresh">↻ Actualizar</button>
+</div>
+
+<!-- Hoja de confirmación / acciones -->
+<div class="sheet-bg" id="sheetBg">
+    <div class="sheet" id="sheetBody"></div>
+</div>
+
+<!-- Cámara -->
+<div class="cam" id="cam">
+    <video id="camVideo" playsinline muted></video>
+    <div class="cam__frame"></div>
+    <div class="cam__msg" id="camMsg">Apuntá al QR del paquete</div>
+    <div class="cam__bar">
+        <button id="camClose">Cancelar</button>
+    </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+<script>
+    window.PANEL_FUENTE = 'directo';
+    window.PANEL_MODO_DEFECTO = 'real';
+    window.__sb = window.supabase.createClient('https://lizybztwnlrlvsrmgnug.supabase.co', 'sb_publishable_m85uJKNu8Izi5ujT8ukWWQ_XvEMOToA');
+</script>
+<script src="store.js"></script>
+<script src="real.js"></script>
+<script src="entregas.js?v=20261124m"></script>
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        if (typeof REAL === 'undefined' || REAL.modo() !== 'real') return;
+        REAL.cargar().then(() => {
+            const b = document.getElementById('btnRefresh') || document.getElementById('codeGo');
+            if (b) setTimeout(() => b.click(), 200);
+        }).catch(e => {
+            const t = document.getElementById('toast');
+            if (t) { t.textContent = '⚠ No se pudo leer Supabase: ' + e.message; t.className = 'toast toast--show toast--err'; }
+        });
+    });
+</script>
+</body>
+</html>

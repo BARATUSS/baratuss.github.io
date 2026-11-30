@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Etiqueta · Baratuss</title>
+<style>
+    /* ---------- Etiqueta térmica 100 × 100 mm ---------- */
+    @page { size: 100mm 100mm; margin: 0; }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+        font-family: Inter, "Segoe UI", system-ui, sans-serif;
+        background: #e9e9ee;
+        min-height: 100vh;
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 16px;
+    }
+
+    .toolbar {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        justify-content: center;
+        max-width: 100mm;
+    }
+
+    .toolbar a, .toolbar button {
+        font: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        padding: 9px 14px;
+        border-radius: 9px;
+        border: 1px solid #d6d6de;
+        background: #fff;
+        color: #2b2b33;
+        text-decoration: none;
+        cursor: pointer;
+    }
+
+    .toolbar button.primary { background: #ff9686; border-color: #ff9686; color: #3a1a14; }
+    .toolbar button:hover { filter: brightness(.97); }
+
+    .hint {
+        font-size: 12px;
+        color: #6b6b78;
+        max-width: 100mm;
+        text-align: center;
+        line-height: 1.5;
+    }
+
+    /* ---------- La etiqueta ---------- */
+    .label {
+        width: 100mm;
+        height: 100mm;
+        background: #fff;
+        color: #000;
+        padding: 5mm;
+        display: flex;
+        flex-direction: column;
+        box-shadow: 0 6px 24px rgba(0, 0, 0, .18);
+        overflow: hidden;
+    }
+
+    .lbl-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        border-bottom: .4mm solid #000;
+        padding-bottom: 1.4mm;
+        flex: 0 0 auto;
+    }
+
+    .brand { font-size: 4.2mm; font-weight: 800; letter-spacing: .8mm; }
+    .chan { font-size: 3.2mm; font-weight: 700; text-transform: uppercase; letter-spacing: .4mm; }
+
+    .ref {
+        font-size: 6.2mm;
+        font-weight: 800;
+        letter-spacing: .2mm;
+        margin-top: 1.6mm;
+        line-height: 1;
+        flex: 0 0 auto;
+    }
+
+    .qr {
+        text-align: center;
+        margin: 1.6mm 0 .8mm;
+        flex: 0 0 auto;
+        line-height: 0;
+    }
+
+    .qr svg { width: 34mm; height: 34mm; }
+
+    .token {
+        text-align: center;
+        font-family: "Consolas", monospace;
+        font-size: 3.4mm;
+        font-weight: 700;
+        letter-spacing: .9mm;
+        flex: 0 0 auto;
+    }
+
+    .who {
+        margin-top: 2mm;
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow: hidden;
+    }
+
+    .name {
+        font-size: 5.2mm;
+        font-weight: 700;
+        line-height: 1.1;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .meta {
+        font-size: 3.5mm;
+        margin-top: 1.2mm;
+        display: flex;
+        justify-content: space-between;
+        gap: 3mm;
+    }
+
+    .meta span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .pay {
+        margin-top: auto;
+        border: .8mm solid #000;
+        padding: 2mm 1mm 1.6mm;
+        text-align: center;
+        flex: 0 0 auto;
+    }
+
+    .pay small {
+        display: block;
+        font-size: 3.2mm;
+        font-weight: 700;
+        letter-spacing: .5mm;
+        text-transform: uppercase;
+    }
+
+    .pay b { font-size: 10.5mm; line-height: 1.05; display: block; }
+
+    .pay.paid { border-width: .4mm; }
+    .pay.paid b { font-size: 5.5mm; letter-spacing: .6mm; }
+
+    .empty {
+        padding: 40px 20px;
+        text-align: center;
+        color: #6b6b78;
+        font-size: 14px;
+    }
+
+    /* ---------- Impresión ---------- */
+    @media print {
+        body { background: #fff; padding: 0; display: block; }
+        .toolbar, .hint { display: none !important; }
+        .label { box-shadow: none; margin: 0; page-break-after: avoid; }
+    }
+
+    /* ---- Aviso de Tiny Print ---- */
+    .tiny {
+        max-width: 420px; margin: 16px auto 40px;
+        background: #fff; border: 1px solid #e8e8e8; border-radius: 12px;
+        padding: 14px 16px; font-size: .8rem; line-height: 1.55; color: #555;
+    }
+    .tiny strong { color: #1a1a1a; display: block; margin-bottom: 6px; font-size: .86rem; }
+    .pasos { display: block; margin: 8px 0; padding: 10px 12px; background: #faf7f5; border-radius: 9px; }
+    .pasos b { color: #ff9686; }
+    .tam { display: inline-flex; align-items: center; gap: 8px; margin-top: 6px; font-weight: 600; }
+    .tam select {
+        font-family: inherit; font-size: .8rem; padding: 7px 9px;
+        border: 1px solid #e0e0e0; border-radius: 8px; background: #fff;
+    }
+    @media print { .tiny { display: none; } }
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+    <a href="entregas.html">← Panel de entrega</a>
+    <a href="admin.html">Admin</a>
+    <button class="primary" onclick="window.print()">🖨 Imprimir etiqueta</button>
+    <button onclick="reprint()">↻ Reimprimir</button>
+    <button id="btnPng" onclick="bajarPng()">⬇ Guardar imagen</button>
+    <button id="btnShare" onclick="compartir()">📤 Compartir al teléfono</button>
+</div>
+
+<div id="labelWrap"></div>
+
+<p class="hint" id="hint">
+    Tamaño real: 100 × 100 mm. En el diálogo de impresión elegí el rollo térmico
+    y desactivá «ajustar a la página», o la etiqueta sale escalada.
+</p>
+
+<div class="tiny" id="tinyBox">
+    <strong>¿Imprimís con Tiny Print?</strong>
+    Un navegador no puede mandarle el trabajo a esa app: solo ve las impresoras
+    de la compu. Por eso la etiqueta también se genera como imagen exacta.
+    <br>
+    <span class="pasos">
+        <b>1.</b> Tocá <b>Guardar imagen</b> (o <b>Compartir</b> desde el teléfono).
+        <b>2.</b> Abrí Tiny Print → <b>＋</b> → importar imagen → elegir la foto.
+        <b>3.</b> Elegí el tamaño del rollo y mandate a imprimir.
+    </span>
+    <br>
+    <label class="tam">
+        Rollo:
+        <select id="tamRollo" onchange="cambiarTam()">
+            <option value="100">100 × 100 mm (etiqueta cuadrada)</option>
+            <option value="58">58 mm de ancho (rollo angosto)</option>
+        </select>
+    </label>
+</div>
+
+<script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+<script>
+    window.PANEL_FUENTE = 'directo';
+    window.PANEL_MODO_DEFECTO = 'real';
+    window.__sb = window.supabase.createClient('https://lizybztwnlrlvsrmgnug.supabase.co', 'sb_publishable_m85uJKNu8Izi5ujT8ukWWQ_XvEMOToA');
+</script>
+<script src="qr.js"></script>
+<script src="store.js"></script>
+<script src="real.js"></script>
+<script>
+window.__pintarEtiqueta = function () {
+    const params = new URLSearchParams(location.search);
+    const id = params.get('o');
+    const auto = params.get('auto') === '1';
+    const wrap = document.getElementById('labelWrap');
+    const hint = document.getElementById('hint');
+
+    Store.init();
+    Store.initSession();
+    Store.initOrders();
+
+    const o = id ? Store.order(id) : null;
+
+    if (!o) {
+        wrap.innerHTML = '<div class="empty">No se indicó un pedido válido.<br>Abrí esta página como <code>etiqueta.html?o=ord-1040</code></div>';
+        hint.style.display = 'none';
+        return;
+    }
+
+    if (!o.token) {
+        wrap.innerHTML = '<div class="empty">El pedido <b>' + o.reference + '</b> todavía no está embalado.<br>Generalo desde el admin con «Embalar y generar etiqueta».</div>';
+        return;
+    }
+
+    const due = Store.amountDue(o);
+    const stop = o.stop_id ? Store.stop(o.stop_id) : null;
+
+    const channelLabel = o.channel === 'agencia' ? 'Agencia C807'
+        : o.channel === 'domicilio' ? 'Domicilio C807'
+        : 'Punto Baratuss';
+
+    /* El QR lleva SOLO el código público: 12 caracteres, versión 1 (21×21).
+       Es el más robusto para leer con cámara de teléfono en la calle. */
+    const qrSvg = QR.svg(o.token, 340, 2);
+
+    const destino = o.channel === 'punto'
+        ? (stop ? stop.place : 'Sin parada asignada')
+        : (o.channel === 'agencia' ? (o.agency || 'Agencia C807') : o.customer_city);
+
+    wrap.innerHTML = `
+        <div class="label">
+            <div class="lbl-head">
+                <span class="brand">BARATUSS</span>
+                <span class="chan">${channelLabel}</span>
+            </div>
+
+            <div class="ref">${o.reference}</div>
+
+            <div class="qr">${qrSvg}</div>
+            <div class="token">${o.token}</div>
+
+            <div class="who">
+                <div class="name">${o.customer_name}</div>
+                <div class="meta">
+                    <span>${destino}</span>
+                    <span>${o.slot ? '⏰ ' + o.slot : ''}</span>
+                </div>
+                <div class="meta">
+                    <span>📱 ${o.customer_phone}</span>
+                    <span>${o.items.reduce((a, i) => a + i.qty, 0)} art.</span>
+                </div>
+            </div>
+
+            ${o.agency_guide && o.channel === 'agencia' ? `<div class="meta"><span>Guía C807: ${o.agency_guide}</span></div>` : ''}
+
+            ${due > 0
+                ? `<div class="pay"><small>Cobrar</small><b>$${due.toFixed(2)}</b></div>`
+                : `<div class="pay paid"><b>PAGADO</b></div>`}
+        </div>
+    `;
+
+    window.reprint = function () {
+        const r = Store.reprintLabel(o.id);
+        if (!r.ok) { alert(r.error); return; }
+        hint.textContent = 'Reimpresión #' + r.prints + ' del mismo código ' + o.token;
+        window.print();
+    };
+
+    /* ------------------------------------------------------------
+       IMPRESIÓN POR TINY PRINT
+       Un navegador no puede enviarle un trabajo a esa app: el
+       diálogo de impresión solo ve las impresoras del sistema.
+       Lo que sí se puede es entregarle la etiqueta como imagen
+       exacta, ya dibujada en el servidor (etiqueta_png.py).
+       ------------------------------------------------------------ */
+    const baseApi = 'api/etiqueta.png?id=' + encodeURIComponent(o.id);
+
+    function urlPng() {
+        const tam = (document.getElementById('tamRollo') || {}).value || '100';
+        return baseApi + '&tam=' + tam + '&dpi=203';
+    }
+
+    window.bajarPng = function () {
+        const a = document.createElement('a');
+        a.href = urlPng();
+        a.download = 'etiqueta-' + o.reference + '.png';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        hint.textContent = 'Imagen descargada. Abrila en Tiny Print para imprimirla.';
+    };
+
+    window.compartir = async function () {
+        const tam = (document.getElementById('tamRollo') || {}).value || '100';
+        try {
+            const r = await fetch(urlPng(), { cache: 'no-store' });
+            if (!r.ok) throw new Error('no se pudo generar la imagen');
+            const blob = await r.blob();
+            const file = new File([blob], 'etiqueta-' + o.reference + '.png', { type: 'image/png' });
+
+            if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                await navigator.share({
+                    files: [file],
+                    title: 'Etiqueta ' + o.reference,
+                    text: 'Etiqueta del paquete para Tiny Print'
+                });
+                hint.textContent = 'Compartida. Elegí Tiny Print (o Guardar en Fotos) y luego importala.';
+            } else {
+                window.bajarPng();
+                hint.textContent = 'Este navegador no comparte archivos: se descargó la imagen.';
+            }
+        } catch (e) {
+            if (e && e.name === 'AbortError') return;   // el usuario canceló
+            window.bajarPng();
+            hint.textContent = 'No se pudo compartir, pero la imagen se descargó.';
+        }
+    };
+
+    window.cambiarTam = function () {
+        /* Solo cambia la vista previa del aviso; la imagen se pide al descargar */
+        const tam = document.getElementById('tamRollo').value;
+        hint.textContent = tam === '58'
+            ? 'Rollo angosto: la imagen sale de 384 puntos de ancho (58 mm).'
+            : 'Etiqueta cuadrada 100 × 100 mm a 203 dpi.';
+    };
+
+    /* En el teléfono conviene el botón de compartir; en la compu, descargar */
+    const esTelefono = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+    if (!esTelefono) {
+        const b = document.getElementById('btnShare');
+        if (b) b.style.display = 'none';
+    }
+
+    if (auto) setTimeout(() => window.print(), 400);
+};
+
+/* Con datos reales, primero llegan los pedidos y después se dibuja la etiqueta */
+(async function () {
+    if (typeof REAL !== 'undefined' && REAL.modo() === 'real' && REAL.fuente() === 'directo') {
+        try { await REAL.cargar(); } catch (e) { }
+    }
+    window.__pintarEtiqueta();
+})();
+</script>
+</body>
+</html>
