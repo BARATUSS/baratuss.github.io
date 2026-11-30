@@ -132,6 +132,7 @@ function renderCurrent() {
     if (VIEW === 'catresumen' && typeof Catalogo !== 'undefined') Catalogo.resumen();
     if (VIEW === 'alertas' && typeof Catalogo !== 'undefined') Catalogo.alertas();
     if (VIEW === 'alertas' && typeof window.Espera !== 'undefined') Espera.cargar();
+    if (VIEW === 'analisis' && typeof window.Encuestas !== 'undefined') Encuestas.cargar();
     if (VIEW === 'rendimiento' && typeof Catalogo !== 'undefined') Catalogo.ventas();
     if (VIEW === 'ventas' && typeof Ventas !== 'undefined') Ventas.render();
     if (VIEW === 'insumos' && typeof Insumos !== 'undefined') Insumos.render();

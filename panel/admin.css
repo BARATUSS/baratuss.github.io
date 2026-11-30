@@ -2411,3 +2411,16 @@ body.modo-real .side__modo-btn.is-on { background: #16a34a; border-color: #16a34
 .esp-persona b { font-size:.84rem; font-weight:600; }
 .esp-persona small { color:var(--muted-foreground); font-size:.76rem; flex:1; }
 .esp-vacio { color:var(--muted-foreground); font-size:.84rem; padding:14px 0; }
+
+
+/* ---------- Encuesta de bienvenida (resultados anónimos) ---------- */
+.enc-chip{font-size:.72rem;font-weight:700;color:#1a7f4b;background:#e9f7ef;border:1px solid #bfe6cf;border-radius:999px;padding:5px 10px;white-space:nowrap}
+.enc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px;margin-top:14px}
+.enc-bloque{border:1px solid #eee;border-radius:12px;padding:12px 13px}
+.enc-bloque__tit{font-weight:800;font-size:.86rem;margin-bottom:10px}
+.enc-bloque__pie{margin-top:8px;color:#999}
+.enc-barra{margin-bottom:9px}
+.enc-barra__top{display:flex;justify-content:space-between;font-size:.8rem;margin-bottom:4px}
+.enc-barra__top b{color:#b9453a}
+.enc-barra__track{height:8px;background:#f2f2f2;border-radius:99px;overflow:hidden}
+.enc-barra__fill{height:100%;background:linear-gradient(90deg,#ff9686,#ffb3a6);border-radius:99px;transition:width .4s ease}
