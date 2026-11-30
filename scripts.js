@@ -2380,18 +2380,22 @@ async function aplicarReferido() {
 }
 
 function initRefAmiga() {
-    const toggle = $('ref-amiga-toggle'), box = $('ref-amiga-box'), inp = $('ref-amiga-codigo');
-    if (!toggle || !box) return;
-    toggle.addEventListener('click', (ev) => {
-        ev.preventDefault();
-        box.hidden = !box.hidden;
-        if (!box.hidden && inp) inp.focus();
-    });
-    // Si ya lo puso en la encuesta al crear la cuenta, viene puesto
+    const inp = $('ref-amiga-codigo');
+    if (!inp) return;
+    // El código que dejó en la encuesta al crear la cuenta viene puesto
     try {
         const guardado = localStorage.getItem('baratuss_referido');
-        if (guardado && inp && !inp.value) { inp.value = guardado; box.hidden = false; }
+        if (guardado && !inp.value) inp.value = guardado;
     } catch (e) { }
+    // Enter aplica, sin esperar el botón
+    inp.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') { ev.preventDefault(); aplicarReferido(); }
+    });
+    // Al escribir, se limpia el cupón elegido en la lista (un solo código a la vez)
+    inp.addEventListener('input', () => {
+        const sel = $('cupon-select');
+        if (sel && sel.value && inp.value.trim()) { sel.value = ''; codigoAplicado = null; }
+    });
 }
 
 // 🎟️ Cupones del cliente en el checkout: puebla el <select> con los cupones ACTIVOS
@@ -2466,7 +2470,6 @@ function quitarCodigo() {
     if (sel) sel.value = '';
     const refInp = $('ref-amiga-codigo');
     if (refInp) refInp.value = '';
-    const box = $('ref-amiga-box'); if (box) box.hidden = true;
     updateCheckoutUI();
 }
 

@@ -901,24 +901,20 @@
                     </select>
                     <div id="cupon-msg" style="font-size:.78rem;margin-top:7px;display:none;"></div>
                     <div style="margin-top:10px;padding-top:10px;border-top:1px dashed #ffd9d2;">
-                        <a href="#" id="ref-amiga-toggle" style="font-size:.79rem;color:#8a6b66;text-decoration:underline;">🎁 ¿Te recomendó una amiga? Poner su código</a>
-                        <div id="ref-amiga-box" hidden style="margin-top:8px;">
-                            <input id="ref-amiga-codigo" type="text" autocomplete="off" spellcheck="false" placeholder="Su nombre de usuario (ej. CINDY)"
-                                   style="width:100%;padding:10px 12px;border:1.5px solid #ffd9d2;border-radius:10px;font-size:.85rem;text-transform:uppercase;outline:none;">
-                            <div style="display:flex;gap:8px;margin-top:8px;">
-                                <button type="button" id="ref-amiga-aplicar" onclick="aplicarReferido()"
-                                        style="flex:1;padding:10px;border:none;border-radius:10px;background:#ff9686;color:#fff;font-weight:700;font-size:.82rem;cursor:pointer;">
-                                    Aplicar código
-                                </button>
-                                <button type="button" onclick="document.getElementById('ref-amiga-box').hidden=true;"
-                                        style="padding:10px 14px;border:1.5px solid #ffd9d2;border-radius:10px;background:#fff;color:#8a6b66;font-weight:700;font-size:.82rem;cursor:pointer;">
-                                    Cerrar
-                                </button>
-                            </div>
-                            <small style="display:block;margin-top:7px;font-size:.72rem;color:#8a6b66;line-height:1.4;">
-                                Su código te da <b>10%</b> en tu primera compra (tope $5).
-                            </small>
+                        <div style="font-size:.8rem;color:#b9453a;font-weight:700;margin-bottom:6px;">
+                            …o escribí un código <span style="font-weight:400;color:#b3a5a2;">(cupón o el de tu amiga)</span>
                         </div>
+                        <div id="ref-amiga-box" style="display:flex;gap:8px;flex-wrap:wrap;">
+                            <input id="ref-amiga-codigo" type="text" autocomplete="off" spellcheck="false" placeholder="EJ. CINDY93"
+                                   style="flex:1;min-width:140px;padding:10px 12px;border:1.5px solid #ffd9d2;border-radius:10px;font-size:.85rem;text-transform:uppercase;outline:none;">
+                            <button type="button" id="ref-amiga-aplicar" onclick="aplicarReferido()"
+                                    style="padding:10px 16px;border:none;border-radius:10px;background:#ff9686;color:#fff;font-weight:700;font-size:.82rem;cursor:pointer;">
+                                Aplicar
+                            </button>
+                        </div>
+                        <small style="display:block;margin-top:7px;font-size:.72rem;color:#8a6b66;line-height:1.4;">
+                            Si es el código de una amiga, tenés <b>10%</b> en tu primera compra (tope $5) y <b>ella también gana 10%</b> 🎁
+                        </small>
                     </div>
                 </div>
                 <div style="text-align:right;margin-bottom:4px;">
@@ -1487,6 +1483,6 @@
 
 <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="scripts.js?v=20261130referido"></script>
+<script src="scripts.js?v=20261130cuponbox"></script>
 </body>
 </html>
