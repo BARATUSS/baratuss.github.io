@@ -1516,6 +1516,43 @@ document.getElementById('auth-close').addEventListener('click', closeAllModals);
 document.getElementById('profile-close').addEventListener('click', closeAllModals);
 document.getElementById('orders-close').addEventListener('click', closeAllModals);
 
+/* ============================================================
+   NOVEDADES DE PEDIDOS (notificación de compra)
+   Compara el estado de cada pedido con el último que el cliente
+   vio (localStorage). Si cambió, se lo avisa acá mismo con un
+   banner que lleva a Mi cuenta.
+   ============================================================ */
+async function revisarNovedadesPedidos() {
+    const sb = getSupabase();
+    if (!sb || !currentUser || !currentUser.id) return;
+    let filas = null;
+    try {
+        const r = await sb.from('orders').select('reference,status,total').eq('user_id', currentUser.id).limit(40);
+        if (r.error) throw r.error;
+        filas = r.data || [];
+    } catch (e) { return; }
+    if (!filas.length) return;
+
+    let visto = {};
+    try { visto = JSON.parse(localStorage.getItem('cuenta_pedidos_visto_v1')) || {}; } catch (e) { visto = {}; }
+    const nuevas = filas.filter(o => o.reference && visto[o.reference] && visto[o.reference] !== o.status);
+    if (!nuevas.length) return;
+
+    const viejo = document.getElementById('novedades-banner');
+    if (viejo) viejo.remove();
+    const div = document.createElement('div');
+    div.id = 'novedades-banner';
+    div.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:78px;z-index:9998;background:#241f1e;color:#fff;' +
+        'padding:11px 16px;border-radius:14px;font-size:.82rem;font-weight:600;display:flex;gap:10px;align-items:center;' +
+        'box-shadow:0 10px 30px rgba(0,0,0,.18);max-width:92vw;';
+    div.innerHTML = '<span>📦 Tenés ' + nuevas.length + ' pedido(s) con novedades</span>' +
+        '<a href="cuenta.html" style="color:#ff9686;text-decoration:none;font-weight:800;">Ver →</a>' +
+        '<button type="button" style="background:none;border:none;color:#fff;opacity:.6;font-size:1rem;cursor:pointer;" aria-label="Cerrar">×</button>';
+    div.querySelector('button').addEventListener('click', () => div.remove());
+    document.body.appendChild(div);
+    setTimeout(() => { if (div.parentNode) div.remove(); }, 12000);
+}
+
 // ===== AUTH UI =====
 function updateAuthUI() {
     const logged = document.getElementById('user-logged');
@@ -1530,6 +1567,7 @@ function updateAuthUI() {
         greeting.textContent = `¡Hola, ${name}!`;
         userBtn.innerHTML = '<i class="fas fa-user-check"></i>';
         userBtn.style.color = 'var(--accent)';
+        setTimeout(() => { try { revisarNovedadesPedidos(); } catch (e) { } }, 900);
     } else {
         logged.style.display = 'none';
         notLogged.style.display = '';

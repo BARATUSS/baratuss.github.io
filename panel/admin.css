@@ -2402,3 +2402,12 @@ body.modo-real .side__modo-btn.is-on { background: #16a34a; border-color: #16a34
 #loginCaja button[type=submit] { background: var(--coral, #ff9686); color: #fff; }
 #loginCaja .login__cerrar { background: var(--gray-100); color: var(--gray-600); }
 #loginCaja .login__error { color: #b91c1c; font-size: .8rem; background: #fef2f2; padding: 8px; border-radius: 8px; }
+
+/* ---------- Lista de espera ---------- */
+.esp-grupo { border-top:1px solid var(--border); padding:12px 0; }
+.esp-grupo__top { display:flex; align-items:center; gap:10px; margin-bottom:8px; }
+.esp-grupo__top b { font-size:.92rem; }
+.esp-persona { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:4px 0; }
+.esp-persona b { font-size:.84rem; font-weight:600; }
+.esp-persona small { color:var(--muted-foreground); font-size:.76rem; flex:1; }
+.esp-vacio { color:var(--muted-foreground); font-size:.84rem; padding:14px 0; }
