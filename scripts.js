@@ -1797,9 +1797,42 @@ function elegirEncuesta(boton) {
     const input = document.querySelector('input[name="enc-' + q + '"][value="' + v + '"]');
     if (input) input.checked = true;
 
+    const wrap = $('encRefWrap');
+    if (wrap) wrap.hidden = !(q === 'origen' && v === 'amiga');
+
     encuestaIrA(encPasoActual);          // pinta la elegida y la barra
+
+    // 🎁 "Una amiga": se queda en el paso para que pueda (si quiere) poner el código.
+    // Es opcional: la estadística ya quedó guardada con el toque.
+    if (q === 'origen' && v === 'amiga') {
+        const inp = $('enc-ref-codigo');
+        if (inp) setTimeout(() => inp.focus(), 260);
+        return;
+    }
+
     const siguiente = encPasoPendiente();
     setTimeout(() => encuestaIrA(siguiente), 230);   // pasa sola a la que falta
+}
+
+// Sigue desde el paso «Una amiga»: guarda el código (o lo salta) y avanza
+function encuestaAvanzarDesdeAmiga(saltar) {
+    const inp = $('enc-ref-codigo');
+    const msg = $('enc-ref-msg');
+    const codigo = (inp && inp.value ? inp.value : '').trim().toUpperCase().replace(/[^A-Z0-9._-]/g, '');
+    if (!saltar && codigo) {
+        if (codigo.length < 3) {
+            if (msg) msg.textContent = '🤔 Ese código es muy corto. Es su nombre de usuario (ej. CINDY).';
+            return;
+        }
+        if (inp) inp.value = codigo;
+        try { localStorage.setItem('baratuss_referido', codigo); } catch (e) { }
+        if (msg) msg.style.color = '#1a7f4b', msg.textContent = '✅ Guardado. Tu 10% se aplica al pagar con su código.';
+    } else if (saltar) {
+        try { localStorage.removeItem('baratuss_referido'); } catch (e) { }
+        if (inp) inp.value = '';
+    }
+    const siguiente = encPasoPendiente();
+    encuestaIrA(siguiente >= 0 ? siguiente : ENC_PASOS.length - 1);
 }
 
 // Un solo listener para toda la encuesta
@@ -1824,6 +1857,14 @@ function leerEncuesta() {
     const v = (n) => document.querySelector('input[name="' + n + '"]:checked')?.value || null;
     const r = { interes: v('enc-interes'), origen: v('enc-origen'), edad: v('enc-edad') };
     if (!r.interes || !r.origen || !r.edad) return null;
+    // 🎁 Solo si dijo «una amiga»: su código (opcional). No afecta las estadísticas.
+    if (r.origen === 'amiga') {
+        const inp = document.getElementById('enc-ref-codigo');
+        const c = (inp && inp.value ? inp.value : '').trim().toUpperCase().replace(/[^A-Z0-9._-]/g, '');
+        r.codigo_referido = c.length >= 3 ? c : null;
+    } else {
+        r.codigo_referido = null;
+    }
     return r;
 }
 
@@ -1858,8 +1899,13 @@ async function guardarEncuesta(userId, r, telefono) {
         interes: r.interes,
         origen: r.origen,
         edad: r.edad,
+        codigo_referido: r.codigo_referido || null,
         creado_en: new Date().toISOString(),
     };
+    // El código viaja al checkout para no tener que pedirlo dos veces
+    try {
+        if (r.codigo_referido) localStorage.setItem('baratuss_referido', r.codigo_referido);
+    } catch (e) { }
     try {
         const res = await fetch(SUPABASE_URL + '/rest/v1/encuestas_perfil', {
             method: 'POST',
@@ -2289,8 +2335,63 @@ function descuentoCodigo(baseTotal) {
 // El código elegido en el <select> (lo manda al servidor, que es quien clasifica
 // cupón vs referido). codigoAplicado es solo la cotización visual del cupón.
 function codigoEnviado() {
+    // Primero el código de amiga (si lo puso), después el cupón elegido en la lista
+    const ref = $('ref-amiga-codigo');
+    if (ref && ref.value && ref.value.trim()) return ref.value.trim().toUpperCase().replace(/[^A-Z0-9._-]/g, '');
     const sel = $('cupon-select');
     return (sel && sel.value ? sel.value.trim().toUpperCase() : null);
+}
+
+/* 🎁 CÓDIGO DE AMIGA en el checkout
+   El servidor decide (cupones?accion=cotizar): cupón o código de referido.
+   Aquí solo se muestra el descuento; crear-pedido lo vuelve a validar. */
+async function aplicarReferido() {
+    const inp = $('ref-amiga-codigo');
+    const msg = $('cupon-msg');
+    const codigo = (inp && inp.value ? inp.value : '').trim().toUpperCase().replace(/[^A-Z0-9._-]/g, '');
+    const decir = (txt, color) => { if (msg) { msg.style.display = ''; msg.style.color = color; msg.textContent = txt; } };
+    if (codigo.length < 3) { decir('✏️ Escribí el código tal cual te lo pasó tu amiga (su nombre de usuario).', '#b9453a'); return; }
+    if (inp) inp.value = codigo;
+    decir('⏳ Revisando el código…', '#8a6b66');
+    try {
+        const tel = normalizarTelefono($('checkout-phone')?.value || '');
+        const r = await fetch(SUPABASE_URL + '/functions/v1/cupones', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_ANON_KEY, 'Authorization': 'Bearer ' + SUPABASE_ANON_KEY },
+            body: JSON.stringify({ accion: 'cotizar', codigo: codigo, telefono: tel || null, subtotal: getCartTotal() })
+        });
+        const d = await r.json().catch(() => ({}));
+        if (d && d.ok) {
+            codigoAplicado = { codigo: d.codigo || codigo, tipo: d.tipo || 'referido', valor: Number(d.valor || 0), tope: (d.tope === null || d.tope === undefined) ? null : Number(d.tope) };
+            const desc = descuentoCodigo(getCartTotal());
+            const quien = d.de ? ' de ' + d.de : '';
+            decir('✅ Código' + quien + ' aplicado · −$' + desc.toFixed(2) + (d.tipo === 'referido' ? ' (10% en tu primera compra)' : ''), '#1a7f4b');
+            try { localStorage.setItem('baratuss_referido', codigoAplicado.codigo); } catch (e) { }
+            const sel = $('cupon-select'); if (sel) sel.value = '';
+        } else {
+            codigoAplicado = null;
+            decir('❌ ' + (d && d.mensaje ? d.mensaje : 'Ese código no sirve. Revisalo con tu amiga 💗'), '#b9453a');
+        }
+    } catch (e) {
+        codigoAplicado = null;
+        decir('📡 No pudimos revisar el código. Probá otra vez en un momento.', '#b9453a');
+    }
+    updateCheckoutUI();
+}
+
+function initRefAmiga() {
+    const toggle = $('ref-amiga-toggle'), box = $('ref-amiga-box'), inp = $('ref-amiga-codigo');
+    if (!toggle || !box) return;
+    toggle.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        box.hidden = !box.hidden;
+        if (!box.hidden && inp) inp.focus();
+    });
+    // Si ya lo puso en la encuesta al crear la cuenta, viene puesto
+    try {
+        const guardado = localStorage.getItem('baratuss_referido');
+        if (guardado && inp && !inp.value) { inp.value = guardado; box.hidden = false; }
+    } catch (e) { }
 }
 
 // 🎟️ Cupones del cliente en el checkout: puebla el <select> con los cupones ACTIVOS
@@ -2339,6 +2440,7 @@ function aplicarCuponSelect() {
     const msg = $('cupon-msg');
     const codigo = (sel && sel.value ? sel.value.trim().toUpperCase() : '');
     if (!codigo) { quitarCodigo(); return; }
+    const refInp = $('ref-amiga-codigo'); if (refInp) refInp.value = '';
     const c = _cuponesCliente.find(x => x.codigo === codigo);
     if (c) {
         codigoAplicado = {
@@ -2362,12 +2464,16 @@ function quitarCodigo() {
     if (msg) { msg.style.display = 'none'; msg.textContent = ''; }
     const sel = $('cupon-select');
     if (sel) sel.value = '';
+    const refInp = $('ref-amiga-codigo');
+    if (refInp) refInp.value = '';
+    const box = $('ref-amiga-box'); if (box) box.hidden = true;
     updateCheckoutUI();
 }
 
 function initCuponUI() {
     const sel = $('cupon-select');
     if (sel) sel.addEventListener('change', aplicarCuponSelect);
+    initRefAmiga();
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initCuponUI);
 else initCuponUI();

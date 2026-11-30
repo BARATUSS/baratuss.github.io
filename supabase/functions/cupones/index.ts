@@ -71,6 +71,35 @@ Deno.serve(async (req) => {
       return json(r ?? { ok: false, error: 'sin_respuesta' });
     }
 
+    // ---------- COTIZAR (cupón o código de amiga, para ver el descuento antes de pagar) ----------
+    // No consume nada: solo dice si el código sirve y cuánto vale. El pedido lo
+    // vuelve a validar crear-pedido (ahí sí se aplica de verdad).
+    if (accion === 'cotizar') {
+      const codigo = String(b.codigo || '').trim().toUpperCase();
+      if (!codigo) return json({ ok: false, motivo: 'vacio' });
+      try {
+        const { data: vc } = await supabase.rpc('validar_cupon', {
+          p_codigo: codigo,
+          p_telefono: b.telefono ? String(b.telefono) : null,
+          p_subtotal: Number(b.subtotal || 0) || null,
+        });
+        const r = vc as any;
+        if (r && r.ok) return json({ ok: true, tipo: 'cupon', codigo, valor: Number(r.valor || 0), tope: r.tope ?? null, mensaje: 'Cupón aplicado' });
+        if (r && r.motivo && r.motivo !== 'no_existe') {
+          return json({ ok: false, tipo: 'cupon', motivo: r.motivo, mensaje: MOTIVOS[r.motivo] || 'Cupón no disponible' });
+        }
+      } catch (_e) { /* seguimos con referido */ }
+
+      // Código de amiga: 10% con tope $5, solo primera compra (se comprueba al crear el pedido)
+      const { data: perfil } = await supabase.from('profiles')
+        .select('id, name, codigo_referido').eq('codigo_referido', codigo).maybeSingle();
+      if (perfil) {
+        const nombre = String((perfil as any).name || '').split(' ')[0] || 'tu amiga';
+        return json({ ok: true, tipo: 'referido', codigo, valor: 10, tope: 5, de: nombre, mensaje: 'Código de ' + nombre + ' ✅ 10% (tope $5)' });
+      }
+      return json({ ok: false, motivo: 'no_existe', mensaje: 'Ese código no existe. Revisá cómo te lo escribió tu amiga 💗' });
+    }
+
     // ---------- USAR ----------
     if (accion === 'usar') {
       const ref = String(b.reference || '');

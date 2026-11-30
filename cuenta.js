@@ -220,7 +220,7 @@
     /* ---------------- mis datos ---------------- */
     async function cargarDatos() {
         const { data } = await sb.from('profiles')
-            .select('name,email,phone,address,city,dui')
+            .select('name,email,phone,address,city,dui,codigo_referido')
             .eq('id', yo.id).maybeSingle();
         perfil = data || {};
         $('dNombre').value = perfil.name || '';
@@ -230,6 +230,33 @@
         $('dCiudad').value = perfil.city || '';
         const nom = (perfil.name || '').split(' ')[0];
         if (nom) $('hola').textContent = 'Hola, ' + nom;
+        pintarInvita();
+    }
+
+    /* ---------------- 🎁 invitá a una amiga ---------------- */
+    function pintarInvita() {
+        const box = $('invitaCard');
+        if (!box) return;
+        const codigo = (perfil && perfil.codigo_referido) ? String(perfil.codigo_referido) : '';
+        if (!codigo) { box.innerHTML = ''; return; }
+        const texto = encodeURIComponent('¡Mirá BARATUSS! 💖 Usá mi código ' + codigo + ' y tenés 10% en tu primera compra: https://baratuss.github.io');
+        box.innerHTML = `
+          <div class="card" style="border:1.5px solid #ffd9d2;background:linear-gradient(135deg,#fff7f5,#fff);">
+            <div style="font-weight:800;font-size:1rem;color:#b9453a;">🎁 Invitá a una amiga</div>
+            <div class="mini" style="margin:6px 0 12px;line-height:1.5;">
+              Ella gana <b>10%</b> en su primera compra (tope $5) y vos ganás tu premio cuando ella reciba su pedido.
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <div style="font-family:ui-monospace,monospace;font-weight:800;letter-spacing:2px;font-size:1.15rem;padding:10px 16px;background:#fff;border:1.5px dashed #ffb3a6;border-radius:12px;">${esc(codigo)}</div>
+              <button class="btn btn--primary btn--sm" id="btnCopiarRef">Copiar</button>
+              <a class="btn btn--ghost btn--sm" target="_blank" rel="noopener" href="https://wa.me/?text=${texto}">Compartir por WhatsApp</a>
+            </div>
+          </div>`;
+        const b = $('btnCopiarRef');
+        if (b) b.addEventListener('click', async () => {
+            try { await navigator.clipboard.writeText(codigo); toast('Código copiado ✅'); }
+            catch (e) { toast('Tu código es ' + codigo); }
+        });
     }
 
     async function guardarDatos() {

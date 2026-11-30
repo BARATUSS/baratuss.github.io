@@ -900,6 +900,26 @@
                         <option value="">Sin cupón 🎟️</option>
                     </select>
                     <div id="cupon-msg" style="font-size:.78rem;margin-top:7px;display:none;"></div>
+                    <div style="margin-top:10px;padding-top:10px;border-top:1px dashed #ffd9d2;">
+                        <a href="#" id="ref-amiga-toggle" style="font-size:.79rem;color:#8a6b66;text-decoration:underline;">🎁 ¿Te recomendó una amiga? Poner su código</a>
+                        <div id="ref-amiga-box" hidden style="margin-top:8px;">
+                            <input id="ref-amiga-codigo" type="text" autocomplete="off" spellcheck="false" placeholder="Su nombre de usuario (ej. CINDY)"
+                                   style="width:100%;padding:10px 12px;border:1.5px solid #ffd9d2;border-radius:10px;font-size:.85rem;text-transform:uppercase;outline:none;">
+                            <div style="display:flex;gap:8px;margin-top:8px;">
+                                <button type="button" id="ref-amiga-aplicar" onclick="aplicarReferido()"
+                                        style="flex:1;padding:10px;border:none;border-radius:10px;background:#ff9686;color:#fff;font-weight:700;font-size:.82rem;cursor:pointer;">
+                                    Aplicar código
+                                </button>
+                                <button type="button" onclick="document.getElementById('ref-amiga-box').hidden=true;"
+                                        style="padding:10px 14px;border:1.5px solid #ffd9d2;border-radius:10px;background:#fff;color:#8a6b66;font-weight:700;font-size:.82rem;cursor:pointer;">
+                                    Cerrar
+                                </button>
+                            </div>
+                            <small style="display:block;margin-top:7px;font-size:.72rem;color:#8a6b66;line-height:1.4;">
+                                Su código te da <b>10%</b> en tu primera compra (tope $5).
+                            </small>
+                        </div>
+                    </div>
                 </div>
                 <div style="text-align:right;margin-bottom:4px;">
                     <a href="#" id="cupon-omitir" style="font-size:.8rem;color:#8a6b66;text-decoration:underline;">Omitir →</a>
@@ -1230,6 +1250,23 @@
                         <button type="button" class="enc-opt enc-opt--sm" data-q="origen" data-v="amiga"><i>💬</i><span>Una amiga</span></button>
                         <button type="button" class="enc-opt enc-opt--sm" data-q="origen" data-v="otro"><i>✨</i><span>De casualidad</span></button>
                     </div>
+                    <!-- Solo si toca «Una amiga»: el código es OPCIONAL y no ensucia la estadística -->
+                    <div id="encRefWrap" hidden style="margin-top:12px;padding:12px 13px;background:#fff;border:1.5px dashed #ffd9d2;border-radius:14px;">
+                        <div class="enc__q" style="font-size:.85rem;margin-bottom:7px;">¿Quién te recomendó? <span class="enc__hint">opcional</span></div>
+                        <input id="enc-ref-codigo" type="text" placeholder="Su nombre de usuario (ej. CINDY)" autocomplete="off" spellcheck="false"
+                               style="width:100%;padding:10px 12px;border:1.5px solid #ffd9d2;border-radius:10px;font-size:.86rem;text-transform:uppercase;outline:none;">
+                        <div style="display:flex;gap:8px;margin-top:9px;flex-wrap:wrap;">
+                            <button type="button" onclick="encuestaAvanzarDesdeAmiga()"
+                                    style="flex:1;min-width:120px;padding:10px;border:none;border-radius:10px;background:#ff9686;color:#fff;font-weight:700;font-size:.82rem;cursor:pointer;">
+                                Continuar →
+                            </button>
+                            <button type="button" onclick="encuestaAvanzarDesdeAmiga(true)"
+                                    style="padding:10px 14px;border:1.5px solid #ffd9d2;border-radius:10px;background:#fff;color:#8a6b66;font-weight:700;font-size:.82rem;cursor:pointer;">
+                                Ahora no
+                            </button>
+                        </div>
+                        <small id="enc-ref-msg" style="display:block;margin-top:7px;font-size:.72rem;color:#8a6b66;line-height:1.4;"></small>
+                    </div>
                 </div>
 
                 <div class="enc__step" data-step="2">
@@ -1450,6 +1487,6 @@
 
 <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="scripts.js?v=20261130vigencia"></script>
+<script src="scripts.js?v=20261130referido"></script>
 </body>
 </html>
