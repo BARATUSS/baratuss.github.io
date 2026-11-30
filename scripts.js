@@ -1231,6 +1231,67 @@ function proximaFechaDia(diaSemana) {          // 3 = miércoles, 6 = sábado
     return base;
 }
 
+/* ============================================================
+   LUGARES DE ENTREGA DESDE EL PANEL
+   El panel (Calendario → Lugares) guarda nombre, día, ventana,
+   dirección y link de Maps en la tabla `lugares_entrega`.
+   Si la tabla responde, reemplaza la lista fija del checkout.
+   Si no existe todavía, queda la lista fija (nada se rompe).
+   ============================================================ */
+const DIAS_LUGAR = { miercoles: 'Mié', sabado: 'Sáb' };
+
+function hhmmCorto(t) { return String(t || '').slice(0, 5); }
+
+async function cargarLugaresReales() {
+    const sb = getSupabase();
+    const sel = $('checkout-point');
+    if (!sb || !sel) return false;
+
+    let filas = null;
+    try {
+        const r = await sb.from('lugares_entrega').select('*').eq('activo', true).order('orden', { ascending: true });
+        if (r.error) throw r.error;
+        filas = r.data || [];
+    } catch (e) {
+        return false; // tabla ausente o sin permiso: se respeta la lista fija
+    }
+    if (!filas.length) return false;
+
+    const grupos = { miercoles: [], sabado: [], coordinar: [] };
+    filas.forEach(l => {
+        const k = grupos[l.dia] ? l.dia : 'coordinar';
+        grupos[k].push(l);
+    });
+
+    const etiquetaGrupo = {
+        miercoles: '📅 Miércoles — entrega con Cindy',
+        sabado: '📅 Sábado — entrega con Cindy',
+        coordinar: '🏠 Casa Matriz — Santa Tecla (noche)'
+    };
+
+    let html = '';
+    ['miercoles', 'sabado', 'coordinar'].forEach(dia => {
+        const lista = grupos[dia];
+        if (!lista.length) return;
+        html += '<optgroup label="' + etiquetaGrupo[dia] + '">';
+        lista.forEach(l => {
+            const d = hhmmCorto(l.hora_desde), h = hhmmCorto(l.hora_hasta);
+            const ventana = d && h ? d + '–' + h : 'coordinar hora';
+            const nombre = l.direccion ? l.nombre + ' — ' + l.direccion : l.nombre;
+            const prefijo = DIAS_LUGAR[dia] ? DIAS_LUGAR[dia] + ' — ' : '';
+            const valor = prefijo + l.nombre + (d && h ? ' (' + d + '-' + h + ')' : '');
+            html += '<option value="' + valor.replace(/"/g, '&quot;') + '">' + nombre.replace(/</g, '&lt;') + ' · ' + ventana + '</option>';
+        });
+        html += '</optgroup>';
+    });
+
+    if (!html) return false;
+    sel.innerHTML = html;
+    if (typeof renderPuntosCards === 'function') renderPuntosCards();
+    if (typeof renderHorasPuntos === 'function') renderHorasPuntos();
+    return true;
+}
+
 function renderPuntosCards() {
     const sel = $('checkout-point');
     const cont = $('puntos-cards');
@@ -4206,6 +4267,9 @@ function initApp() {
 }
 
 initApp();
+
+// Lugares del panel (si la tabla aún no existe, deja la lista fija)
+setTimeout(() => { try { cargarLugaresReales(); } catch (e) { } }, 1500);
 
 // Reintenta subir encuestas que hayan quedado pendientes (si la tabla ya existe)
 setTimeout(() => { try { flushEncuestasPendientes(); } catch (e) { } }, 4000);

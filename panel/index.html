@@ -815,6 +815,74 @@
                 <div id="calDia"></div>
             </div>
         </div>
+
+        <!-- ============ LUGARES DE ENTREGA ============ -->
+        <div class="panel" id="lugaresPanel" style="margin-top:16px;">
+            <div class="panel__head">
+                <div>
+                    <h2>📍 Lugares de entrega</h2>
+                    <p class="muted">Metrocentro, Plaza Merliot y Casa Matriz (tu casa). Acá agregás la dirección y el link de Google Maps; también podés sumar lugares nuevos.</p>
+                </div>
+                <button class="btn btn--primary btn--sm" id="lugNuevo">+ Agregar lugar</button>
+            </div>
+
+            <div id="lugLista"></div>
+
+            <form id="lugForm" hidden style="margin-top:14px;border-top:1px solid var(--border);padding-top:14px;">
+                <div class="panel__head" style="margin-bottom:10px;">
+                    <h3 id="lugFormTitulo" style="margin:0;font-size:1rem;">Nuevo lugar</h3>
+                </div>
+
+                <div class="lug-grid">
+                    <div class="field">
+                        <label>Nombre del lugar</label>
+                        <input type="text" id="lugNombre" placeholder="Casa Matriz">
+                    </div>
+                    <div class="field">
+                        <label>Día</label>
+                        <select id="lugDia">
+                            <option value="miercoles">Miércoles</option>
+                            <option value="sabado">Sábado</option>
+                            <option value="coordinar">A coordinar</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label>Desde</label>
+                        <input type="time" id="lugDesde" step="300">
+                    </div>
+                    <div class="field">
+                        <label>Hasta</label>
+                        <input type="time" id="lugHasta" step="300">
+                    </div>
+                </div>
+
+                <div class="field" style="margin-top:10px;">
+                    <label>Dirección</label>
+                    <input type="text" id="lugDireccion" placeholder="Ej. Calle Las Flores #12, Santa Tecla">
+                    <small class="muted">Es la dirección que se muestra en el pedido y en la etiqueta.</small>
+                </div>
+
+                <div class="field" style="margin-top:10px;">
+                    <label>Link de Google Maps</label>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <input type="url" id="lugMaps" placeholder="https://maps.app.goo.gl/…" style="flex:1;min-width:240px;">
+                        <button class="btn btn--ghost btn--sm" id="lugLeerLink" type="button">Leer link</button>
+                        <button class="btn btn--ghost btn--sm" id="lugVerMapa" type="button">🗺️ Ver en Maps</button>
+                    </div>
+                    <small class="muted">Buscá tu casa en Google Maps, tocá "Compartir → Copiar link" y pegalo acá.</small>
+                </div>
+
+                <label class="check" style="margin-top:12px;display:inline-flex;gap:8px;align-items:center;">
+                    <input type="checkbox" id="lugActivo" checked> <span>Activo (aparece en el checkout)</span>
+                </label>
+
+                <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap;">
+                    <button class="btn btn--primary btn--sm" id="lugGuardar" type="button">Guardar lugar</button>
+                    <button class="btn btn--ghost btn--sm" id="lugCancelar" type="button">Cancelar</button>
+                    <button class="btn btn--ghost btn--sm" id="lugEliminar" type="button" hidden style="margin-left:auto;color:#b9453a;">Borrar</button>
+                </div>
+            </form>
+        </div>
     </section>
 </div>
 
@@ -1453,6 +1521,7 @@
     <script src="ventas.js?v=20261130b"></script>
 <script src="cancelaciones.js?v=20261130b"></script>
 <script src="calendario.js?v=20261130b"></script>
+<script src="lugares.js?v=20261130a"></script>
 <script src="negocio.js?v=20261130b"></script>
 <script src="contingencias-ui.js?v=20261130b"></script>
 </body>
