@@ -1,0 +1,1456 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#ff9686">
+<script>
+/* Tema: se aplica antes de pintar para que no parpadee.
+   Sólo afecta al panel de administración. */
+(function () {
+    try {
+        if (localStorage.getItem('muestra_tema_v1') === 'oscuro') {
+            document.documentElement.classList.add('tema-oscuro');
+        }
+    } catch (e) { }
+})();
+</script>
+<script>
+/* Detección de teléfono: la página se adapta sola, incluso en horizontal.
+   Se marca en <html> antes de pintar, para que no parpadee. */
+(function () {
+    var ua = navigator.userAgent || '';
+    var esPhone = /Android|iPhone|iPod|Windows Phone|Mobile|Opera Mini/i.test(ua);
+    var tactil = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    var chico = Math.min(screen.width, screen.height) <= 900;
+    var si = esPhone || (tactil && chico);
+    document.documentElement.className += si ? ' es-telefono' : ' es-escritorio';
+})();
+</script>
+<title>Panel — Baratuss</title>
+<link rel="stylesheet" href="styles.css?v=20261130a">
+<link rel="stylesheet" href="admin.css?v=20261130a">
+</head>
+<body>
+
+<!-- ================= BARRA LATERAL ================= -->
+<aside class="side" id="side">
+    <div class="side__brand">
+        <div class="side__mark">📦</div>
+        <div class="side__brandtext">
+            <b>Baratuss</b>
+            <span>Panel de administración</span>
+        </div>
+    </div>
+
+    <nav class="side__nav">
+        <!-- ================= OPERACIÓN ================= -->
+        <div class="side__grp" data-grp="operacion">
+            <button class="side__grphead" data-grp-toggle="operacion">
+                <i>⚙️</i><span>Operación</span>
+                <b class="side__grpn" id="grpNOperacion" hidden>0</b>
+                <span class="side__arrow">▾</span>
+            </button>
+            <div class="side__grpbody">
+                <button class="side__item" data-view="resumen"><i>📊</i><span>Resumen</span></button>
+                <button class="side__item" data-view="pedidos"><i>🧾</i><span>Pedidos</span><span class="badge-dot" id="navOrdersBadge" style="display:none;">0</span></button>
+                <button class="side__item" data-view="ventas"><i>💰</i><span>Ventas</span></button>
+                <button class="side__item" data-view="calendario"><i>📅</i><span>Calendario</span></button>
+                <button class="side__item" data-view="contingencias"><i>⚠️</i><span>Contingencias</span><span class="badge-dot badge-dot--warn" id="navCtgBadge" style="display:none;">0</span></button>
+                <button class="side__item" data-view="cancelaciones"><i>❌</i><span>Cancelaciones</span><span class="badge-dot badge-dot--warn" id="navRefundBadge" style="display:none;">0</span></button>
+                <a class="side__item" href="../" target="_blank"><i>📱</i><span>Tienda</span></a>
+            </div>
+        </div>
+
+        <!-- ================= CATÁLOGO ================= -->
+        <div class="side__grp" data-grp="catalogo">
+            <button class="side__grphead" data-grp-toggle="catalogo">
+                <i>🗃️</i><span>Catálogo</span>
+                <b class="side__grpn" id="grpNCatalogo" hidden>0</b>
+                <span class="side__arrow">▾</span>
+            </button>
+            <div class="side__grpbody">
+                <button class="side__item" data-view="catresumen"><i>📊</i><span>Resumen</span></button>
+                <button class="side__item" data-view="inventario"><i>📦</i><span>Inventario</span></button>
+                <button class="side__item" data-view="alertas"><i>⚠️</i><span>Alertas de stock</span></button>
+                <button class="side__item" data-view="movimientos"><i>🔄</i><span>Entradas y salidas</span></button>
+                <button class="side__item" data-view="insumos"><i>🛍️</i><span>Insumos</span></button>
+                <button class="side__item" data-view="rendimiento"><i>📈</i><span>Rendimiento</span></button>
+            </div>
+        </div>
+
+        <!-- ================= COMERCIAL ================= -->
+        <div class="side__grp" data-grp="comercial">
+            <button class="side__grphead" data-grp-toggle="comercial">
+                <i>📈</i><span>Comercial</span>
+                <b class="side__grpn" id="grpNComercial" hidden>0</b>
+                <span class="side__arrow">▾</span>
+            </button>
+            <div class="side__grpbody">
+                <button class="side__item" data-view="analisis"><i>📈</i><span>Análisis</span></button>
+                <button class="side__item" data-view="promociones"><i>🏷️</i><span>Promociones</span></button>
+                <button class="side__item" data-view="clientes"><i>👥</i><span>Clientes</span></button>
+                <button class="side__item" data-view="proveedores"><i>🏭</i><span>Proveedores</span></button>
+            </div>
+        </div>
+
+        <!-- ================= ADMINISTRACIÓN ================= -->
+        <div class="side__grp" data-grp="admin">
+            <button class="side__grphead" data-grp-toggle="admin">
+                <i>⚙️</i><span>Administración</span>
+                <b class="side__grpn" id="grpNAdmin" hidden>0</b>
+                <span class="side__arrow">▾</span>
+            </button>
+            <div class="side__grpbody">
+                <button class="side__item" data-view="admin"><i>🏪</i><span>General</span></button>
+                <button class="side__item" data-view="usuarios"><i>👤</i><span>Usuarios y permisos</span></button>
+                <button class="side__item" data-view="asesores"><i>🧑‍💼</i><span>Asesores de venta</span></button>
+            </div>
+        </div>
+    </nav>
+
+    <div class="side__foot">
+        <div class="session" id="sessionBox">
+            <span class="session__dot" id="sessionDot"></span>
+            <span class="session__name" id="sessionName">Administrador</span>
+        </div>
+        <select class="side__role" id="roleSwitch" title="Cambiar rol (solo demo)">
+            <option value="admin">Administrador</option>
+            <option value="vendedor">Vendedor</option>
+        </select>
+        <button class="tema-btn" id="btnTema" title="Cambiar entre claro y oscuro">
+            <span id="temaIco">🌙</span><span id="temaTxt">Modo oscuro</span>
+        </button>
+        <a class="side__back" href="../">← Tienda</a>
+        <div class="side__ver" id="sideVer">muestra · 24 nov</div>
+    </div>
+</aside>
+
+<div class="side__scrim" id="sideScrim"></div>
+
+<!-- ================= BARRA SUPERIOR ================= -->
+<header class="topbar2">
+    <button class="topbar2__burger" id="sideToggle" title="Menú">☰</button>
+    <div class="topbar2__title" id="pageTitle">Resumen</div>
+    <div class="topbar2__spacer"></div>
+    <span class="topbar2__hint" id="topHint">Supabase · lectura</span>
+</header>
+
+<div id="modoRealAviso" class="modo-real-aviso" hidden>
+    <b>🔌 Datos reales de Baratuss</b> · solo lectura: nada de lo que hagas acá se guarda en Supabase todavía.
+    <span>Las vistas <b>Insumos</b>, <b>Promociones</b>, <b>Asesores</b> y <b>Calendario</b> siguen con datos de ejemplo porque su tabla aún no existe en la base.</span>
+</div>
+
+<div class="wrap" id="mainWrap">
+
+    <!-- ============================================================
+         VISTA 1 — RESUMEN
+         ============================================================ -->
+    <section class="view view--on" id="view-resumen">
+        <div class="page-head">
+            <div>
+                <h1>Hoy</h1>
+                <p>Qué hay que hacer ahora · <span id="opFecha"></span></p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="btn btn--ghost btn--sm" data-goto="analisis">📈 Ver análisis</button>
+            </div>
+        </div>
+        <div id="opRoot"></div>
+    </section>
+
+    <!-- ============================================================
+         VISTA 2 — INVENTARIO
+         ============================================================ -->
+    <section class="view" id="view-inventario">
+        <div class="page-head">
+            <div>
+                <h1>Inventario</h1>
+                <p><span id="invTotalProducts">0</span> productos · <span id="invTotalVariants">0</span> variantes · clic en un encabezado para ordenar · usá la fila de filtros para acotar por columna</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button class="btn btn--ghost btn--sm" id="btnExport">⬇ Exportar CSV</button>
+                <button class="btn btn--ghost btn--sm" id="btnReset">↺ Regenerar datos</button>
+                <a class="btn btn--primary btn--sm" href="../">+ Nuevo producto</a>
+            </div>
+        </div>
+
+        <div class="role-note" id="roleNote" style="display:none;">
+            🔒 Sesión de <b>vendedor</b>: podés registrar entradas y salidas, pero editar o eliminar productos requiere cuenta de administrador.
+        </div>
+
+        <div class="kpis" id="kpis"></div>
+
+        <div class="panel">
+            <div class="filters">
+                <input type="text" id="invSearch" placeholder="Buscar en todo: nombre, SKU, marca…">
+                <button class="btn btn--ghost btn--sm" id="invClear">Limpiar filtros</button>
+                <span class="filters__count" id="invCount"></span>
+            </div>
+
+            <div class="tbl-wrap">
+                <table class="tbl" id="invTable">
+                    <thead>
+                        <tr class="th-sort">
+                            <th data-sort="name">Producto <span class="sort-ind"></span></th>
+                            <th data-sort="category">Categoría <span class="sort-ind"></span></th>
+                            <th data-sort="department">Departamento <span class="sort-ind"></span></th>
+                            <th data-sort="audience">Audiencia <span class="sort-ind"></span></th>
+                            <th class="num" data-sort="variants" title="Cantidad de variantes">Var. <span class="sort-ind"></span></th>
+                            <th class="num" data-sort="stock">Stock <span class="sort-ind"></span></th>
+                            <th class="num" data-sort="cost">Costo <span class="sort-ind"></span></th>
+                            <th class="num" data-sort="price">Precio <span class="sort-ind"></span></th>
+                            <th class="num" data-sort="value" title="Valor del stock a costo">Valor <span class="sort-ind"></span></th>
+                            <th data-sort="state">Estado <span class="sort-ind"></span></th>
+                            <th data-sort="tipo">Tipo <span class="sort-ind"></span></th>
+                            <th style="text-align:right;">Acciones</th>
+                        </tr>
+                        <tr class="col-filters">
+                            <th><input type="text" id="fProd" placeholder="Nombre o SKU…"></th>
+                            <th><select id="fCat"><option value="">Todas</option></select></th>
+                            <th><select id="fDept"><option value="">Todos</option></select></th>
+                            <th><select id="fAud"><option value="">Todas</option></select></th>
+                            <th><input type="number" id="fVarMin" min="0" placeholder="≥"></th>
+                            <th>
+                                <div class="range">
+                                    <input type="number" id="fStockMin" min="0" placeholder="mín">
+                                    <input type="number" id="fStockMax" min="0" placeholder="máx">
+                                </div>
+                            </th>
+                            <th>
+                                <div class="range">
+                                    <input type="number" id="fCostMin" min="0" step="0.01" placeholder="mín">
+                                    <input type="number" id="fCostMax" min="0" step="0.01" placeholder="máx">
+                                </div>
+                            </th>
+                            <th>
+                                <div class="range">
+                                    <input type="number" id="fPriceMin" min="0" step="0.01" placeholder="mín">
+                                    <input type="number" id="fPriceMax" min="0" step="0.01" placeholder="máx">
+                                </div>
+                            </th>
+                            <th>
+                                <div class="range">
+                                    <input type="number" id="fValMin" min="0" step="0.01" placeholder="mín">
+                                    <input type="number" id="fValMax" min="0" step="0.01" placeholder="máx">
+                                </div>
+                            </th>
+                            <th>
+                                <select id="fState">
+                                    <option value="">Todos</option>
+                                    <option value="out">Agotado</option>
+                                    <option value="low">Stock bajo</option>
+                                    <option value="ok">Disponible</option>
+                                </select>
+                            </th>
+                            <th>
+                                <select id="fTipo">
+                                    <option value="">Todos</option>
+                                    <option value="unico">Únicos</option>
+                                    <option value="lote">Lote</option>
+                                </select>
+                            </th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="invBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- ============================================================
+         VISTA 3 — PEDIDOS
+         ============================================================ -->
+    <section class="view" id="view-pedidos">
+        <div class="page-head">
+            <div>
+                <h1>Pedidos</h1>
+                <p>Clic en una fila para abrir el detalle · el botón azul avanza el estado</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <a class="btn btn--primary btn--sm" href="../" target="_blank" style="text-decoration:none;">📱 Panel de reparto</a>
+                <button class="btn btn--ghost btn--sm" id="btnOrdersExport">⬇ Exportar CSV</button>
+                <button class="btn btn--ghost btn--sm" id="btnOrdersReset">↺ Regenerar pedidos</button>
+            </div>
+        </div>
+
+        <!-- Tarjetas de estado (filtro rápido) -->
+        <div class="stage-cards" id="stageCards"></div>
+
+        <!-- Resumen del flujo -->
+        <div class="flow-summary" id="flowSummary"></div>
+
+        <div class="panel">
+            <div class="filters">
+                <input type="text" id="ordSearch" placeholder="Buscar por referencia, cliente, teléfono…">
+                <select id="ordDelivery">
+                    <option value="">Toda entrega</option>
+                    <option value="domicilio">🏠 Domicilio</option>
+                    <option value="retiro">🏪 Punto de entrega</option>
+                    <option value="agencia">🚚 Agencia</option>
+                </select>
+                <select id="ordState">
+                    <option value="">Todos los estados</option>
+                </select>
+                <button class="btn btn--ghost btn--sm" id="ordClear">Limpiar</button>
+                <div class="topbar__spacer"></div>
+                <span class="filters__count" id="ordCount"></span>
+            </div>
+
+            <div class="ord-tools">
+                <div class="ord-cats" id="ordCats"></div>
+                <button class="ord-group-btn" id="ordGroupBtn">▤ Agrupar por estado</button>
+            </div>
+
+            <div class="tbl-wrap" id="ordTableWrap">
+                <table class="tbl" id="ordTable">
+                    <thead>
+                        <tr class="th-sort">
+                            <th data-sort="reference">Pedido <span class="sort-ind"></span></th>
+                            <th data-sort="customer">Cliente <span class="sort-ind"></span></th>
+                            <th data-sort="items" class="num">Ítems <span class="sort-ind"></span></th>
+                            <th data-sort="total" class="num">Total <span class="sort-ind"></span></th>
+                            <th data-sort="payment">Pago <span class="sort-ind"></span></th>
+                            <th data-sort="delivery">Entrega <span class="sort-ind"></span></th>
+                            <th data-sort="state">Estado <span class="sort-ind"></span></th>
+                            <th style="text-align:right;">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="ordBody"></tbody>
+                </table>
+            </div>
+
+            <!-- En el teléfono la tabla se reemplaza por tarjetas -->
+            <div class="ord-cards" id="ordCards"></div>
+        </div>
+    </section>
+
+    <!-- ============================================================
+         VISTA — CONTINGENCIAS
+         Un producto se dañó, se perdió, se lo robaron o caducó.
+         Aquí se registra el caso, se le ofrecen tres opciones al
+         cliente y se aplica lo que elija.
+         ============================================================ -->
+    <section class="view" id="view-contingencias">
+        <div class="page-head">
+            <div>
+                <h1>⚠️ Contingencias</h1>
+                <p>Cuando un producto tiene problemas. Se elige la severidad, se ofrecen opciones y queda registrado cuánto costó.</p>
+            </div>
+            <div>
+                <button class="btn btn--primary btn--sm" id="btnNuevaCtg">+ Reportar contingencia</button>
+                <button class="btn btn--ghost btn--sm" id="btnResetCtg" title="Borra las pruebas y deja los casos de ejemplo">♻ Reiniciar ejemplos</button>
+            </div>
+        </div>
+
+        <div class="ctg-kpis" id="ctgKpis"></div>
+
+        <div class="panel">
+            <div class="panel__title">Casos</div>
+            <div class="filters filters--ctg">
+                <input type="text" id="ctgBuscar" placeholder="Buscar por pedido, cliente o producto…">
+                <select id="ctgFiltroEstado" style="display:none;">
+                    <option value="">Todos los estados</option>
+                    <option value="esperando_cliente">Esperando al cliente</option>
+                    <option value="administrativa">Administrativa</option>
+                    <option value="resuelta">Resueltas</option>
+                </select>
+                <input type="hidden" id="ctgFiltroDestino" value="">
+                <select id="ctgFiltroSeveridad">
+                    <option value="">Todas las severidades</option>
+                    <option value="leve">Leve</option>
+                    <option value="moderado">Moderado</option>
+                    <option value="total">Total</option>
+                </select>
+                <span class="filters__count" id="ctgCount"></span>
+            </div>
+            <div class="tbl-wrap" id="ctgTableWrap">
+                <table class="tbl" id="ctgTable">
+                    <thead>
+                        <tr>
+                            <th>Fecha</th>
+                            <th>Pedido</th>
+                            <th>Producto</th>
+                            <th>Causa</th>
+                            <th>Severidad</th>
+                            <th>Estado</th>
+                            <th>Destino</th>
+                            <th class="num">Impacto</th>
+                            <th style="text-align:right;">Acción</th>
+                        </tr>
+                    </thead>
+                    <tbody id="ctgBody"></tbody>
+                </table>
+            </div>
+            <div class="ord-cards" id="ctgCards"></div>
+        </div>
+
+        <div class="panel" style="margin-top:16px;">
+            <div class="panel__title">Bodega de dañados</div>
+            <p class="ctg-pol-sub" style="margin-bottom:12px;">
+                Tres destinos distintos, no un solo cajón: lo que se puede vender barato no es lo mismo que la pérdida.
+            </p>
+            <div class="ctg-bodega" id="ctgBodega"></div>
+        </div>
+
+        <div class="panel" style="margin-top:16px;">
+            <div class="panel__title">Notas de crédito</div>
+            <p class="ctg-pol-sub" style="margin-bottom:12px;">
+                Cuando el cliente ya pagó (tarjeta), el descuento no se puede devolver: queda como crédito para su próxima compra.
+            </p>
+            <div id="ctgNotas"></div>
+        </div>
+
+        <div class="panel" style="margin-bottom:16px;">
+            <div class="ctg-pol-head">
+                <div>
+                    <div class="panel__title" style="margin:0;">Política por categoría</div>
+                    <div class="ctg-pol-sub">El descuento que se ofrece según la severidad. El producto hereda la de su categoría.</div>
+                </div>
+                <button class="btn btn--ghost btn--sm" id="btnPolReset">↺ Volver a los valores sugeridos</button>
+            </div>
+            <div class="ctg-pol" id="ctgPolitica"></div>
+        </div>
+
+    </section>
+
+    <!-- ================= CANCELACIONES ================= -->
+    <section class="view" id="view-cancelaciones">
+        <div class="page-head">
+            <div>
+                <h1>Cancelaciones</h1>
+                <p>Pedidos que no se entregaron · lo que hay que devolverle a cada cliente</p>
+            </div>
+        </div>
+        <div id="canRoot"></div>
+    </section>
+
+    <!-- ============================================================
+         VISTA 4 — MOVIMIENTOS
+         ============================================================ -->
+    <section class="view" id="view-movimientos">
+        <div class="page-head">
+            <div>
+                <h1>Entradas y salidas</h1>
+                <p>Todo movimiento ajusta el stock en el acto</p>
+            </div>
+            <button class="btn btn--primary" id="btnNewMv">＋ Registrar movimiento</button>
+        </div>
+
+        <div class="kpis" id="mvKpis" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));"></div>
+
+        <div class="panel">
+            <div class="filters">
+                <select id="mvType">
+                    <option value="">Todos los tipos</option>
+                    <option value="entrada">Solo entradas</option>
+                    <option value="salida">Solo salidas</option>
+                </select>
+                <select id="mvReasonFilter">
+                    <option value="">Todos los motivos</option>
+                </select>
+                <select id="mvDays">
+                    <option value="">Todo el historial</option>
+                    <option value="7">Últimos 7 días</option>
+                    <option value="30" selected>Últimos 30 días</option>
+                    <option value="60">Últimos 60 días</option>
+                </select>
+                <span class="filters__count" id="mvCount"></span>
+            </div>
+            <div class="tbl-wrap">
+                <table class="tbl">
+                    <thead>
+                        <tr>
+                            <th>Fecha</th>
+                            <th>Tipo</th>
+                            <th>Motivo</th>
+                            <th>Producto</th>
+                            <th>Variante</th>
+                            <th class="num">Cantidad</th>
+                            <th class="num">Costo unit.</th>
+                            <th>Referencia</th>
+                        </tr>
+                    </thead>
+                    <tbody id="mvBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- ============================================================
+         VISTA 4 — MÁS VENDIDOS
+         ============================================================ -->
+    <!-- ================= CATÁLOGO: RESUMEN ================= -->
+    <section class="view" id="view-catresumen">
+        <div class="page-head">
+            <div>
+                <h1>Catálogo</h1>
+                <p>Qué tenés, qué se está acabando y cuánto salió en los últimos 30 días.</p>
+            </div>
+        </div>
+        <div id="catRoot"></div>
+    </section>
+
+    <!-- ================= ALERTAS DE STOCK ================= -->
+    <section class="view" id="view-alertas">
+        <div class="page-head">
+            <div>
+                <h1>⚠️ Alertas de stock</h1>
+                <p>Solo productos por lote. Las piezas únicas no avisan: se venden y se terminan.</p>
+            </div>
+        </div>
+        <div id="alertRoot"></div>
+    </section>
+
+    <section class="view" id="view-ventas">
+        <div id="ventasRoot"></div>
+    </section>
+
+    <section class="view" id="view-insumos">
+        <div id="insumosRoot"></div>
+    </section>
+
+    <section class="view" id="view-rendimiento">
+        <div class="page-head">
+            <div>
+                <h1>Ventas</h1>
+                <p>Cuánto salió, si llegás a la meta y qué se vende más.</p>
+            </div>
+            <div class="nav__links" id="rankDays" style="padding:4px;">
+                <button class="nav__link" data-days="7">7 días</button>
+                <button class="nav__link nav__link--on" data-days="30">30 días</button>
+                <button class="nav__link" data-days="60">Todo</button>
+            </div>
+        </div>
+
+        <div id="ventRoot"></div>
+
+        <div class="kpis" id="rankKpis" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));"></div>
+
+        <div class="split">
+            <div class="panel">
+                <div class="panel__head">
+                    <div class="panel__title">Ranking</div>
+                    <div class="panel__sub" id="rankSub"></div>
+                </div>
+                <div class="panel__body panel__body--flush" style="padding:6px 18px;">
+                    <div id="rankList"></div>
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="panel__head">
+                    <div class="panel__title">Por categoría</div>
+                </div>
+                <div class="panel__body" id="rankCat"></div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel__head">
+                <div class="panel__title">Detalle de ventas</div>
+            </div>
+            <div class="tbl-wrap">
+                <table class="tbl">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Producto</th>
+                            <th>Categoría</th>
+                            <th class="num">Unidades</th>
+                            <th class="num">Ingresos</th>
+                            <th class="num">Margen</th>
+                            <th class="num">Stock actual</th>
+                        </tr>
+                    </thead>
+                    <tbody id="rankBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================= CLIENTES ================= -->
+    <section class="view" id="view-clientes">
+        <div class="page-head">
+            <div>
+                <h1>👥 Clientes</h1>
+                <p>Contacto y compras. La contraseña nunca se muestra y el DUI va bloqueado; para cambiarlo se pide autorización al cliente.</p>
+            </div>
+            <div>
+                <button class="btn btn--primary btn--sm" id="btnNuevoCliente">+ Nuevo cliente</button>
+            </div>
+        </div>
+
+        <div class="kpis" id="cliKpis"></div>
+
+        <div class="ng-aviso" id="cliAviso" style="display:none;"></div>
+
+        <div class="panel">
+            <div class="filters">
+                <input type="text" id="cliBuscar" placeholder="Buscar por nombre, correo, teléfono o ciudad…">
+                <select id="cliFiltroEstado">
+                    <option value="">Todos los estados</option>
+                    <option value="activo">Activos</option>
+                    <option value="inactivo">Inactivos</option>
+                </select>
+                <select id="cliFiltroSolo">
+                    <option value="">Todos</option>
+                    <option value="con">Con compras</option>
+                    <option value="sin">Sin compras</option>
+                    <option value="bloq">Bloqueados</option>
+                </select>
+                <span class="filters__count" id="cliCount"></span>
+            </div>
+            <div class="tbl-wrap" id="cliTableWrap">
+                <table class="tbl" id="cliTable">
+                    <thead>
+                        <tr>
+                            <th>Cliente</th>
+                            <th>Contacto</th>
+                            <th>DUI</th>
+                            <th class="num">Pedidos</th>
+                            <th class="num">Gastado</th>
+                            <th>Última compra</th>
+                            <th>Estado</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="cliBody"></tbody>
+                </table>
+            </div>
+            <div class="ord-cards" id="cliCards"></div>
+        </div>
+    </section>
+
+    <!-- ================= PROVEEDORES ================= -->
+    <section class="view" id="view-proveedores">
+        <div class="page-head">
+            <div>
+                <h1>🏭 Proveedores</h1>
+                <p>Quién surte cada rubro, cuánto tarda y en qué condiciones. Lo que conviene recordar antes de pedir.</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button class="btn btn--ghost btn--sm" id="btnProvExport">⬇ Exportar</button>
+                <button class="btn btn--primary btn--sm" id="btnProvNuevo">+ Nuevo proveedor</button>
+            </div>
+        </div>
+
+        <div class="kpis" id="provKpis"></div>
+
+        <div class="panel">
+            <div class="filters">
+                <input type="text" id="provBuscar" placeholder="Buscar por nombre, rubro, contacto o ciudad…">
+                <span class="filters__count" id="provCount"></span>
+            </div>
+            <div class="tbl-wrap" id="provTableWrap">
+                <table class="tbl" id="provTable">
+                    <thead>
+                        <tr>
+                            <th>Proveedor</th>
+                            <th>Contacto</th>
+                            <th>Rubro</th>
+                            <th class="num">Plazo</th>
+                            <th>Condiciones</th>
+                            <th class="num">Trimestre</th>
+                            <th>Estado</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="provBody"></tbody>
+                </table>
+            </div>
+            <div class="ord-cards" id="provCards"></div>
+        </div>
+    </section>
+
+    <!-- ================= ADMIN · GENERAL ================= -->
+    <section class="view" id="view-admin">
+        <div class="page-head">
+            <div>
+                <h1>⚙️ Administración general</h1>
+                <p>Lo global del negocio: cómo se ve el panel, los datos de la empresa y los parámetros que usan pedidos, cupos y contingencias.</p>
+            </div>
+        </div>
+        <div id="admGeneral"></div>
+    </section>
+
+    <!-- ================= ADMIN · USUARIOS ================= -->
+    <section class="view" id="view-usuarios">
+        <div class="page-head">
+            <div>
+                <h1>👤 Usuarios y permisos</h1>
+                <p>Quién entra al panel y qué puede hacer. Las contraseñas no se muestran ni se editan desde aquí.</p>
+            </div>
+        </div>
+
+        <div class="kpis" id="usrKpis"></div>
+
+        <div class="panel">
+            <div class="tbl-wrap">
+                <table class="tbl" id="usrTable">
+                    <thead>
+                        <tr>
+                            <th>Usuario</th>
+                            <th>Rol</th>
+                            <th>Contraseña</th>
+                            <th>Permisos</th>
+                            <th>2FA</th>
+                            <th>Estado</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="usrBody"></tbody>
+                </table>
+            </div>
+            <div class="ord-cards" id="usrCards"></div>
+        </div>
+    </section>
+
+    <!-- ================= ADMIN · ASESORES ================= -->
+    <section class="view" id="view-asesores">
+        <div class="page-head">
+            <div>
+                <h1>🧑‍💼 Asesores de venta</h1>
+                <p>Personal de Baratuss. Se les asignan funciones concretas: cotizar, cobrar, entregar, aplicar descuentos, reportar contingencias.</p>
+            </div>
+        </div>
+
+        <div class="kpis" id="aseKpis"></div>
+
+        <div class="panel">
+            <div class="tbl-wrap" id="aseTableWrap">
+                <table class="tbl" id="aseTable">
+                    <thead>
+                        <tr>
+                            <th>Asesor</th>
+                            <th>Punto y turno</th>
+                            <th>Teléfono</th>
+                            <th class="num">Ventas del mes</th>
+                            <th class="num">Comisión</th>
+                            <th>Funciones</th>
+                            <th>Estado</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="aseBody"></tbody>
+                </table>
+            </div>
+            <div class="ord-cards" id="aseCards"></div>
+        </div>
+    </section>
+
+    <!-- ================= RESULTADOS ================= -->
+    <!-- ================= ANÁLISIS ================= -->
+    <section class="view" id="view-analisis">
+        <div class="an-intro">
+            <p>Qué pasó en el período: cuánto entró, cuándo compran, qué se vendió y qué salió mal.</p>
+        </div>
+        <div id="anRoot"></div>
+    </section>
+
+    <section class="view" id="view-resultados">
+        <div id="resRoot"></div>
+    </section>
+
+    <!-- ================= PROMOCIONES ================= -->
+    <section class="view" id="view-promociones">
+        <div id="promoRoot"></div>
+    </section>
+
+    <!-- ================= CALENDARIO ================= -->
+    <section class="view" id="view-calendario">
+        <div class="page-head">
+            <div>
+                <h1>📅 Calendario</h1>
+                <p>Miércoles y sábado con sus turnos y bloques de media hora, con los clientes adentro. Y el día que toca llevar paquetes a la agencia.</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <button class="btn btn--ghost btn--sm" id="calHoy">Hoy</button>
+                <button class="btn btn--ghost btn--sm" id="calProgramar">⚙️ Programar miércoles y sábados</button>
+                <button class="btn btn--primary btn--sm" id="calNuevoEvento">+ Nuevo evento</button>
+            </div>
+        </div>
+
+        <div class="cal-filtros">
+            <input type="date" id="calFDia" title="Ir a un día">
+            <select id="calFLugar">
+                <option value="">Todos los lugares</option>
+                <option value="San Salvador">San Salvador</option>
+                <option value="Merliot">Merliot</option>
+                <option value="Casa Matriz">Casa Matriz</option>
+                <option value="sin">Sin lugar todavía</option>
+            </select>
+            <select id="calFAct">
+                <option value="">Toda actividad</option>
+                <option value="entrega">Turnos de reparto</option>
+                <option value="agencia">Salida a agencia</option>
+                <option value="evento">Eventos</option>
+            </select>
+            <input type="text" id="calFQ" placeholder="Buscar cliente, pedido o teléfono…">
+            <button class="btn btn--ghost btn--sm" id="calFLimpiar">Limpiar</button>
+            <span class="cal-filtros__count" id="calFiltroCount"></span>
+        </div>
+
+        <div class="cal">
+            <div class="panel cal__main">
+                <div class="cal__head">
+                    <button class="cal__nav" id="calPrev" title="Mes anterior">‹</button>
+                    <div class="cal__mes" id="calMes">—</div>
+                    <button class="cal__nav" id="calNext" title="Mes siguiente">›</button>
+                    <div class="cal__leyenda">
+                        <span><b class="cal__dot cal__dot--ruta"></b> ruta</span>
+                        <span><b class="cal__dot cal__dot--agencia"></b> agencia</span>
+                        <span><b class="cal__dot cal__dot--evento"></b> evento</span>
+                        <span>🔒 solo admin · 👥 equipo</span>
+                    </div>
+                </div>
+                <div class="cal__dow">
+                    <span>lun</span><span>mar</span><span>mié</span><span>jue</span><span>vie</span><span>sáb</span><span>dom</span>
+                </div>
+                <div class="cal__grid" id="calGrid"></div>
+            </div>
+
+            <div class="panel cal__side">
+                <div id="calDia"></div>
+            </div>
+        </div>
+    </section>
+</div>
+
+<!-- ================= MODAL MOVIMIENTO ================= -->
+<div class="overlay" id="mvModal">
+    <div class="modal">
+        <div class="modal__head">
+            <div class="modal__title" id="mvTitle">Registrar movimiento</div>
+            <button class="iconbtn" id="mvClose" style="border:none;background:transparent;">×</button>
+        </div>
+        <div class="modal__body">
+            <div class="seg" id="mvTipo" style="margin-bottom:16px;">
+                <button data-tipo="entrada" class="seg--on">↓ Entrada</button>
+                <button data-tipo="salida">↑ Salida</button>
+            </div>
+
+            <div class="field" style="margin-bottom:14px;">
+                <label>Producto</label>
+                <select id="mvProduct"></select>
+            </div>
+
+            <div class="field" style="margin-bottom:14px;">
+                <label>Variante</label>
+                <select id="mvVariant"></select>
+                <div class="stock-note" id="mvStock"></div>
+            </div>
+
+            <div class="grid grid--2" style="margin-bottom:14px;">
+                <div class="field">
+                    <label>Cantidad</label>
+                    <input type="number" id="mvQty" min="1" step="1" value="1">
+                </div>
+                <div class="field" id="mvCostBox">
+                    <label>Costo unitario</label>
+                    <div class="field__unit">
+                        <input type="number" id="mvCost" step="0.01" min="0" placeholder="0.00">
+                        <span>USD</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="field" style="margin-bottom:14px;">
+                <label>Motivo</label>
+                <select id="mvReason"></select>
+            </div>
+
+            <div class="field" style="margin-bottom:14px;">
+                <label>Referencia</label>
+                <input type="text" id="mvRef" placeholder="OC-8123 / ORD-1042">
+            </div>
+
+            <div class="field">
+                <label>Nota (opcional)</label>
+                <input type="text" id="mvNote" placeholder="Ej: llegó con la caja abierta">
+            </div>
+
+            <div id="mvError" style="display:none;margin-top:12px;font-size:.8rem;color:var(--red);font-weight:650;
+                 background:var(--red-soft);padding:9px 12px;border-radius:8px;"></div>
+        </div>
+        <div class="modal__foot">
+            <button class="btn btn--ghost" id="mvCancel">Cancelar</button>
+            <button class="btn btn--primary" id="mvSave">Registrar</button>
+        </div>
+    </div>
+</div>
+
+<!-- ================= MODAL EDITAR FICHA ================= -->
+<div class="overlay" id="editModal">
+    <div class="modal modal--wide">
+        <div class="modal__head">
+            <div>
+                <div class="modal__title" id="edTitle">Ficha del producto</div>
+                <div class="modal__sub" id="edSub"></div>
+            </div>
+            <button class="iconbtn" id="edClose" style="border:none;background:transparent;">×</button>
+        </div>
+        <div class="modal__body">
+
+            <div class="edit-block">
+                <div class="edit-block__title">Identidad</div>
+                <div class="grid grid--2">
+                    <div class="field"><label>Nombre del producto</label><input id="edName" type="text"></div>
+                    <div class="field"><label>Marca</label><input id="edMarca" type="text"></div>
+                </div>
+                <div class="grid grid--3">
+                    <div class="field"><label>Categoría</label><select id="edCat"></select></div>
+                    <div class="field"><label>Departamento</label><select id="edDept"></select></div>
+                    <div class="field"><label>Audiencia</label><select id="edAud"></select></div>
+                </div>
+                <div class="field" id="edStyleWrap" style="margin-bottom:0;">
+                    <label>Estilo / ocasión</label>
+                    <div class="chips" id="edStyles"></div>
+                </div>
+                <div class="grid grid--3" style="margin-top:14px;">
+                    <div class="field"><label>Condición</label><select id="edCond"></select></div>
+                    <div class="field"><label>Etiqueta</label><select id="edBadge"></select></div>
+                    <div class="field"><label>Estado</label><select id="edActive"></select></div>
+                </div>
+            </div>
+
+            <div class="edit-block">
+                <div class="edit-block__title">Precios</div>
+                <div class="grid grid--3">
+                    <div class="field"><label>Costo</label>
+                        <div class="field__unit"><input type="number" id="edCost" step="0.01" min="0"><span>USD</span></div>
+                    </div>
+                    <div class="field"><label>Precio base</label>
+                        <div class="field__unit"><input type="number" id="edPrice" step="0.01" min="0"><span>USD</span></div>
+                    </div>
+                    <div class="field"><label>Precio al cliente</label>
+                        <input id="edFinal" type="text" readonly style="background:var(--gray-50);">
+                    </div>
+                </div>
+                <div class="hint-line" id="edMargin"></div>
+            </div>
+
+            <div class="edit-block">
+                <div class="edit-block__title">Descripción</div>
+                <div class="field" style="margin-bottom:0;"><textarea id="edDesc" rows="3"></textarea></div>
+            </div>
+
+            <div class="edit-block">
+                <div class="edit-block__title">Ficha técnica</div>
+                <div id="edAttrs" class="edit-attrs"></div>
+            </div>
+
+            <div class="edit-block">
+                <div class="edit-block__title">Variantes y stock</div>
+                <table class="tbl tbl--mini">
+                    <thead>
+                        <tr><th>Variante</th><th>SKU</th><th class="num">Stock actual</th><th class="num">Nuevo stock</th></tr>
+                    </thead>
+                    <tbody id="edVars"></tbody>
+                </table>
+                <div class="hint-line">Cambiar el stock registra un movimiento de ajuste; no pisa el historial.</div>
+            </div>
+
+            <div class="danger-zone" id="edDanger">
+                <div>
+                    <div class="danger-zone__title">Zona de riesgo</div>
+                    <div class="danger-zone__text" id="edDangerText">Eliminar el producto y todas sus variantes.</div>
+                </div>
+                <button class="btn btn--danger" id="edDelete">🗑 Eliminar producto</button>
+            </div>
+        </div>
+        <div class="modal__foot">
+            <div class="modal-error" id="edError"></div>
+            <button class="btn btn--ghost" id="edCancel">Cancelar</button>
+            <button class="btn btn--primary" id="edSave">Guardar cambios</button>
+        </div>
+    </div>
+</div>
+
+<!-- ================= MODAL CONFIRMAR ELIMINACIÓN ================= -->
+<div class="overlay" id="delModal">
+    <div class="modal modal--confirm">
+        <div class="modal__head">
+            <div class="modal__title" style="color:var(--red);">⚠ Eliminar producto</div>
+            <button class="iconbtn" id="delClose" style="border:none;background:transparent;">×</button>
+        </div>
+        <div class="modal__body">
+            <div class="warn-box">
+                <div class="warn-box__title">Esta acción es irreversible</div>
+                <div id="delWhat" class="warn-box__list"></div>
+            </div>
+
+            <div class="field" style="margin-top:18px;">
+                <label>Escribe el SKU <code id="delSku"></code> para confirmar</label>
+                <input id="delSkuInput" type="text" autocomplete="off" placeholder="SKU exacto">
+            </div>
+
+            <div class="field" style="margin-bottom:0;">
+                <label>Contraseña de administrador</label>
+                <input id="delPass" type="password" autocomplete="new-password" placeholder="••••••••">
+                <div class="hint-line">Demo: <code>admin123</code>. En producción lo valida Supabase Auth del lado del servidor, nunca el navegador.</div>
+            </div>
+
+            <div class="modal-error" id="delError"></div>
+        </div>
+        <div class="modal__foot">
+            <button class="btn btn--ghost" id="delCancel">Cancelar</button>
+            <button class="btn btn--danger" id="delConfirm" disabled>Eliminar definitivamente</button>
+        </div>
+    </div>
+</div>
+
+<!-- ================= MODAL DETALLE DE PEDIDO ================= -->
+<div class="overlay" id="ordModal">
+    <div class="modal modal--wide">
+        <div class="modal__head">
+            <div>
+                <div class="modal__title" id="ordTitle">Pedido</div>
+                <div class="modal__sub" id="ordSub"></div>
+            </div>
+            <button class="iconbtn" id="ordClose" style="border:none;background:transparent;">×</button>
+        </div>
+        <div class="modal__body">
+
+            <div class="ord-state-banner" id="ordBanner"></div>
+
+            <!-- Línea de tiempo del flujo -->
+            <div class="ord-timeline" id="ordTimeline"></div>
+
+            <div class="ord-cols">
+                <div class="edit-block">
+                    <div class="edit-block__title">Productos</div>
+                    <div id="ordItems"></div>
+                    <div id="ordTotals" class="ord-totals"></div>
+                </div>
+
+                <div class="edit-block">
+                    <div class="edit-block__title">Cliente y entrega</div>
+                    <div id="ordCustomer"></div>
+                </div>
+            </div>
+
+            <div class="edit-block">
+                <div class="edit-block__title">Historial de cambios</div>
+                <div id="ordHistory"></div>
+            </div>
+
+            <div class="modal-error" id="ordError" style="padding:0;"></div>
+        </div>
+        <div class="modal__foot" id="ordFoot"></div>
+    </div>
+</div>
+
+<!-- ================= MODAL: SALE A ENTREGA ================= -->
+<div class="overlay" id="shipModal">
+    <div class="modal modal--confirm">
+        <div class="modal__head">
+            <div>
+                <div class="modal__title">🚚 Sale a entrega</div>
+                <div class="modal__sub" id="shipSub"></div>
+            </div>
+            <button class="iconbtn" id="shipClose" style="border:none;background:transparent;">×</button>
+        </div>
+        <div class="modal__body">
+            <p class="hint-line" style="margin-top:0;margin-bottom:14px;font-size:.79rem;">
+                Elegí cómo sale el pedido. Es el último paso antes de marcarlo como entregado.
+            </p>
+            <div class="ship-options" id="shipOptions">
+                <button class="ship-opt" data-tipo="agencia">
+                    <div class="ship-opt__icon">🚚</div>
+                    <div class="ship-opt__title">Entrega por agencia</div>
+                    <div class="ship-opt__text">El paquete va por un servicio de encomienda.</div>
+                </button>
+                <button class="ship-opt" data-tipo="fisica">
+                    <div class="ship-opt__icon">🏍️</div>
+                    <div class="ship-opt__title">Entrega física</div>
+                    <div class="ship-opt__text">Lo entrega un motorista o se entrega en mano.</div>
+                </button>
+            </div>
+            <div class="field" id="shipAgencyWrap" style="margin-top:14px;display:none;">
+                <label>Agencia</label>
+                <select id="shipAgency">
+                    <option>Cargo Trans Express</option>
+                    <option>Envía SV</option>
+                    <option>Turbus Cargo</option>
+                    <option>Vargas Express</option>
+                </select>
+            </div>
+            <div class="field" style="margin-bottom:0;">
+                <label>Nota (opcional)</label>
+                <input type="text" id="shipNote" placeholder="Ej: guía 88412-3">
+            </div>
+        </div>
+        <div class="modal__foot">
+            <button class="btn btn--ghost" id="shipCancel">Cancelar</button>
+            <button class="btn btn--primary" id="shipConfirm" disabled>Confirmar salida</button>
+        </div>
+    </div>
+</div>
+
+<!-- ================= MODAL: REGISTRAR DEVOLUCIÓN ================= -->
+<div class="overlay" id="devModal">
+    <div class="modal modal--confirm">
+        <div class="modal__head">
+            <div class="modal__title">↩ Registrar devolución</div>
+            <button class="iconbtn" id="devClose" style="border:none;background:transparent;">×</button>
+        </div>
+        <div class="modal__body">
+            <div class="warn-box">
+                <div class="warn-box__title">Solo sobre pedidos ya entregados</div>
+                <div class="warn-box__list" id="devWhat"></div>
+            </div>
+            <div class="field" style="margin-top:14px;">
+                <label>Motivo</label>
+                <select id="devMotivo">
+                    <option value="no_le_quedo">No le quedó / talla equivocada</option>
+                    <option value="no_le_gusto">No le gustó</option>
+                    <option value="llego_danado">Llegó dañado</option>
+                    <option value="otro_producto">Llegó otro producto</option>
+                    <option value="otro">Otro</option>
+                </select>
+            </div>
+            <div class="field">
+                <label>Qué pasa con la pieza</label>
+                <select id="devDestino">
+                    <option value="stock">Vuelve a stock</option>
+                    <option value="liquidacion">A liquidación</option>
+                    <option value="merma">A merma</option>
+                </select>
+            </div>
+            <div class="field">
+                <label>Cómo se resuelve el dinero</label>
+                <select id="devResolucion">
+                    <option value="reembolso">Reembolso al medio de pago</option>
+                    <option value="credito">Nota de crédito</option>
+                    <option value="cambio">Cambio por otra pieza</option>
+                </select>
+            </div>
+            <div class="field" style="margin-bottom:0;">
+                <label>Monto a devolver</label>
+                <input type="number" step="0.01" min="0" id="devMonto" value="0">
+            </div>
+        </div>
+        <div class="modal__foot">
+            <button class="btn btn--ghost" id="devCancel">Cancelar</button>
+            <button class="btn btn--primary" id="devConfirm">Registrar</button>
+        </div>
+    </div>
+</div>
+
+<!-- ================= MODAL: CANCELAR PEDIDO ================= -->
+<div class="overlay" id="ctgQuick">
+    <div class="modal modal--wide">
+        <div class="modal__head">
+            <div class="modal__title">⚠️ Contingencia</div>
+            <button class="iconbtn" id="qcClose" style="border:none;background:transparent;">×</button>
+        </div>
+        <div class="modal__body">
+            <div class="warn-box">
+                <div class="warn-box__title" id="qcPedido">—</div>
+                <div class="warn-box__list" id="qcLinea"></div>
+            </div>
+
+            <div class="qc-grid">
+                <div class="field" style="margin-bottom:0;">
+                    <label>¿Qué pasó? <span class="req">*</span></label>
+                    <select id="qcCausa"></select>
+                </div>
+                <div class="field" style="margin-bottom:0;">
+                    <label>Severidad <span class="req">*</span></label>
+                    <select id="qcSev">
+                        <option value="leve">🟡 Leve — daño cosmético, la pieza sirve</option>
+                        <option value="moderado">🟠 Moderado — daño visible, sirve con reservas</option>
+                        <option value="total">🔴 Grave — no sirve para vender</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="field" id="qcOtrosWrap" style="display:none;">
+                <label>¿Qué pasó exactamente?</label>
+                <input type="text" id="qcOtros" placeholder="Ej: llegó con la cremallera reventada">
+            </div>
+
+            <div class="field">
+                <label>Descripción</label>
+                <textarea id="qcDesc" rows="2" placeholder="Cómo llegó, quién lo encontró, qué se revisó..."></textarea>
+            </div>
+
+            <div class="field">
+                <label>¿Qué hacemos?</label>
+                <div id="qcAcciones" class="qc-acciones"></div>
+            </div>
+
+            <div class="field" style="margin-bottom:0;">
+                <label>Foto <span class="qc-opt">(opcional)</span></label>
+                <input type="file" id="qcFoto" accept="image/*">
+                <small class="qc-hint" id="qcFotoHint"></small>
+                <div id="qcFotoPrev" class="qc-prev"></div>
+            </div>
+
+            <div class="qc-money" id="qcMoney"></div>
+        </div>
+        <div class="modal__foot">
+            <button class="btn btn--ghost" id="qcCancel">Cancelar</button>
+            <button class="btn btn--primary" id="qcSend">Registrar contingencia</button>
+        </div>
+    </div>
+</div>
+
+<div class="overlay" id="cancelModal">
+    <div class="modal modal--confirm">
+        <div class="modal__head">
+            <div class="modal__title" style="color:var(--red);">⚠ Cancelar pedido</div>
+            <button class="iconbtn" id="cancelClose" style="border:none;background:transparent;">×</button>
+        </div>
+        <div class="modal__body">
+            <div class="warn-box">
+                <div class="warn-box__title">El pedido saldrá del flujo</div>
+                <div class="warn-box__list" id="cancelWhat"></div>
+            </div>
+            <div class="field" style="margin-top:16px;margin-bottom:0;">
+                <label>Motivo de la cancelación</label>
+                <select id="cancelReason">
+                    <option value="se_arrepintio">El cliente se arrepintió</option>
+                    <option value="no_contesto">No contestó / no se pudo contactar</option>
+                    <option value="direccion_mala">Dirección incorrecta</option>
+                    <option value="duplicado">Pedido duplicado</option>
+                    <option value="sin_stock">Sin stock</option>
+                    <option value="pago_rechazado">Pago rechazado</option>
+                    <option value="otro">Otro</option>
+                </select>
+                <div class="hint-line">El motivo alimenta el análisis: sin motivo no se sabe por qué se pierden pedidos.</div>
+            </div>
+            <div class="field" style="margin-top:12px;margin-bottom:0;">
+                <label>Nota (opcional)</label>
+                <input type="text" id="cancelNote" placeholder="Ej: pidió cambiar la talla">
+            </div>
+        </div>
+        <div class="modal__foot">
+            <button class="btn btn--ghost" id="cancelAbort">Volver</button>
+            <button class="btn btn--danger" id="cancelConfirm">Cancelar pedido</button>
+        </div>
+    </div>
+</div>
+
+<!-- ================= MODAL: REPORTAR CONTINGENCIA ================= -->
+<div class="overlay" id="ctgModal">
+    <div class="modal modal--wide">
+        <div class="modal__head">
+            <div>
+                <div class="modal__title">⚠ Reportar contingencia</div>
+                <div class="modal__sub" id="ctgSub">Un producto del pedido tuvo un problema</div>
+            </div>
+            <button class="iconbtn" id="ctgClose" style="border:none;background:transparent;">×</button>
+        </div>
+        <div class="modal__body">
+
+            <div class="field">
+                <label>Pedido</label>
+                <select id="ctgPedido"></select>
+            </div>
+
+            <div class="field">
+                <label>Producto afectado</label>
+                <select id="ctgLinea"></select>
+                <div class="hint-line">Solo se afecta esta línea: el resto del pedido sigue normal.</div>
+            </div>
+
+            <div class="ctg-row">
+                <div class="field">
+                    <label>Cantidad</label>
+                    <input type="number" id="ctgQty" value="1" min="1" max="99">
+                </div>
+                <div class="field">
+                    <label>¿Qué pasó?</label>
+                    <select id="ctgCausa"></select>
+                </div>
+            </div>
+
+            <div class="field">
+                <label>Severidad</label>
+                <div class="ctg-sev" id="ctgSev"></div>
+            </div>
+
+            <div class="field">
+                <label>Destino de la pieza</label>
+                <div class="ctg-sev" id="ctgDestino"></div>
+            </div>
+
+            <div class="field">
+                <label>Foto del daño</label>
+                <input type="file" id="ctgFoto" accept="image/*" class="ctg-file">
+                <div class="hint-line">Se guarda como evidencia del caso y se adjunta al mensaje del cliente.</div>
+                <div id="ctgFotoPrev" class="ctg-foto-prev"></div>
+            </div>
+
+            <div class="field">
+                <label>Nota (opcional)</label>
+                <input type="text" id="ctgNota" placeholder="Ej: mancha en la manga derecha">
+            </div>
+
+            <div class="ctg-preview" id="ctgPreview"></div>
+        </div>
+        <div class="modal__foot">
+            <div class="modal-error" id="ctgError"></div>
+            <button class="btn btn--ghost" id="ctgAbort">Cancelar</button>
+            <button class="btn btn--primary" id="ctgCreate">Reportar y ofrecer opciones</button>
+        </div>
+    </div>
+</div>
+
+<!-- ================= MODAL: RESOLVER CONTINGENCIA ================= -->
+<div class="overlay" id="ctgResModal">
+    <div class="modal modal--wide">
+        <div class="modal__head">
+            <div>
+                <div class="modal__title" id="ctgResTitle">Contingencia</div>
+                <div class="modal__sub" id="ctgResSub"></div>
+            </div>
+            <button class="iconbtn" id="ctgResClose" style="border:none;background:transparent;">×</button>
+        </div>
+        <div class="modal__body" id="ctgResBody"></div>
+        <div class="modal__foot" id="ctgResFoot"></div>
+    </div>
+</div>
+
+<!-- ================= MODAL GENÉRICO · CLIENTES / PROVEEDORES / ADMIN ================= -->
+<div class="overlay" id="ngModal">
+    <div class="modal modal--wide">
+        <div class="modal__head">
+            <div>
+                <div class="modal__title" id="ngTitulo">Detalle</div>
+                <div class="ng-mini" id="ngSub"></div>
+            </div>
+            <button class="iconbtn" onclick="ngCerrar()" style="border:none;background:transparent;">×</button>
+        </div>
+        <div class="modal__body" id="ngBody"></div>
+        <div class="modal__foot" id="ngFoot"></div>
+    </div>
+</div>
+
+
+<!-- ================= MODAL: NUEVO EVENTO ================= -->
+<div class="overlay" id="evModal">
+    <div class="modal">
+        <div class="modal__head">
+            <div>
+                <div class="modal__title">Nuevo evento</div>
+                <div class="ng-mini">Se agenda en un día del calendario</div>
+            </div>
+            <button class="iconbtn" id="evClose" style="border:none;background:transparent;">×</button>
+        </div>
+        <div class="modal__body">
+            <div class="ng-field"><label>Fecha</label><input type="date" id="evFecha"></div>
+            <div class="ng-field"><label>Tipo</label>
+                <select id="evTipo">
+                    <option value="agencia">🚚 Llevar paquetes a agencia C807</option>
+                    <option value="ruta">📍 Ruta / parada</option>
+                    <option value="entrega">🏠 Entrega especial</option>
+                    <option value="bloqueo">🚫 No hay reparto</option>
+                    <option value="otro">📝 Otro</option>
+                </select>
+            </div>
+            <div class="ng-field"><label>Título</label><input type="text" id="evTitulo" placeholder="Ej: Llevar 6 paquetes a C807"></div>
+            <div class="ng-grid2">
+                <div class="ng-field"><label>Hora</label><input type="time" id="evHora" value="09:00"></div>
+                <div class="ng-field"><label>Paquetes (si es agencia)</label><input type="number" id="evPaquetes" min="0" placeholder="0"></div>
+            </div>
+            <div class="ng-field"><label>Nota</label><input type="text" id="evNota" placeholder="Opcional"></div>
+
+            <div class="ng-field">
+                <label>¿Quién lo ve?</label>
+                <div class="ev-vis" id="evVis">
+                    <button type="button" class="ev-vis__opt ev-vis__opt--on" data-vis="admin">
+                        <b>🔒 Solo administración</b><span>Nadie más lo ve. Útil para trámites y pagos.</span>
+                    </button>
+                    <button type="button" class="ev-vis__opt" data-vis="equipo">
+                        <b>👥 Todo el equipo</b><span>Lo ven los asesores y sale en el reparto.</span>
+                    </button>
+                </div>
+            </div>
+            <div class="ng-mini" id="evError" style="color:var(--red);"></div>
+        </div>
+        <div class="modal__foot">
+            <button class="btn btn--ghost" id="evAbort">Cancelar</button>
+            <button class="btn btn--primary" id="evGuardar">Guardar evento</button>
+        </div>
+    </div>
+</div>
+
+<!-- ================= MODAL: PROGRAMAR RUTAS ================= -->
+<div class="overlay" id="promoModal">
+    <div class="modal">
+        <div class="modal__head">
+            <div>
+                <div class="modal__title" id="promoTitulo">Nueva promoción</div>
+                <div class="ng-mini">Con fecha, código y tope. No se suma con otras.</div>
+            </div>
+            <button class="iconbtn" onclick="promoCerrar()" style="border:none;background:transparent;">×</button>
+        </div>
+        <div class="modal__body" id="promoBody"></div>
+        <div class="modal__foot" id="promoFoot"></div>
+    </div>
+</div>
+
+<div class="overlay" id="rutModal">
+    <div class="modal">
+        <div class="modal__head">
+            <div>
+                <div class="modal__title">Generar agenda</div>
+                <div class="ng-mini">Los turnos nacen sin lugar: lo elige el primer cliente</div>
+            </div>
+            <button class="iconbtn" id="rutClose" style="border:none;background:transparent;">×</button>
+        </div>
+        <div class="modal__body">
+            <div class="ng-field" style="max-width:220px;"><label>Cuántas semanas</label><input type="number" id="rutSemanas" value="4" min="1" max="12"></div>
+            <div class="ng-nota" style="margin-top:10px;">
+                <div class="ng-nota__t">Qué se crea</div>
+                <div class="ng-mini">
+                    Miércoles: matutino 9:00–11:30 · diurno 14:00–16:00 · <b>nocturno 19:00–21:00</b><br>
+                    Sábado: matutino 9:00–11:30 · diurno 12:30–14:00<br>
+                    Cada bloque de 30 minutos con tope de <b id="rutTope">3</b> paquetes.<br>
+                    <b>Los turnos quedan sin lugar.</b> El primer cliente que reserva elige
+                    San Salvador o Merliot; el otro turno del día va al lugar que quede libre.
+                </div>
+            </div>
+            <div class="ng-nota" style="margin-top:8px;background:#fdf6e3;">
+                <div class="ng-nota__t">Ojo</div>
+                <div class="ng-mini">Vuelve a generar la agenda desde cero: borra los turnos futuros y
+                libera los pedidos que todavía no salieron. No toca lo ya entregado.</div>
+            </div>
+            <div class="ng-mini" id="rutError" style="color:var(--red);"></div>
+        </div>
+        <div class="modal__foot">
+            <button class="btn btn--ghost" id="rutAbort">Cancelar</button>
+            <button class="btn btn--primary" id="rutCrear">Crear los turnos</button>
+        </div>
+    </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+    <script>
+        window.PANEL_FUENTE = 'directo';
+        window.PANEL_MODO_DEFECTO = 'real';
+        window.__sb = window.supabase.createClient('https://lizybztwnlrlvsrmgnug.supabase.co', 'sb_publishable_m85uJKNu8Izi5ujT8ukWWQ_XvEMOToA');
+    </script>
+    <script src="store.js?v=20261130a"></script>
+    <script src="real.js?v=20261130a"></script>
+<script src="contingencias.js?v=20261130a"></script>
+<script src="admin.js?v=20261130a"></script>
+<script src="resultados.js?v=20261130a"></script>
+<script src="promos.js?v=20261130a"></script>
+<script src="analisis.js?v=20261130a"></script>
+<script src="operacion.js?v=20261130a"></script>
+    <script src="catalogo.js?v=20261130a"></script>
+    <script src="insumos.js?v=20261130a"></script>
+    <script src="ventas.js?v=20261130a"></script>
+<script src="cancelaciones.js?v=20261130a"></script>
+<script src="calendario.js?v=20261130a"></script>
+<script src="negocio.js?v=20261130a"></script>
+<script src="contingencias-ui.js?v=20261130a"></script>
+</body>
+</html>

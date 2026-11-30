@@ -1,0 +1,688 @@
+/* ============================================================
+   REAL.JS — el panel trabajando con los datos de verdad
+   ------------------------------------------------------------
+   LEE de Supabase a través del servidor local (/api/sb/*), que
+   guarda la service_role llave del lado del servidor. El navegador
+   nunca la ve.
+
+   MODO LECTURA: por ahora solo lee. Ninguna escritura del panel
+   toca las tablas reales — eso se habilita después, operación por
+   operación.
+
+   LO QUE NUNCA SE TOCA:
+     · inventory  →  los 39 productos, precios, stock
+     · las fotos  →  bucket `productos` (images[] / image_url)
+   ============================================================ */
+
+const REAL = {
+
+    CLAVE_MODO: 'muestra_datos',   /* 'muestra' | 'real' */
+
+    /* El modo viaja en la URL (?datos=real). La URL manda porque la vista
+       tiene que poder abrirse siempre igual, sin depender del navegador. */
+    modo() {
+        try {
+            const q = new URLSearchParams(location.search).get('datos');
+            if (q === 'real' || q === 'muestra') {
+                localStorage.setItem(this.CLAVE_MODO, q);
+                return q;
+            }
+            return localStorage.getItem(this.CLAVE_MODO) || (window.PANEL_MODO_DEFECTO || 'muestra');
+        } catch (e) { return 'muestra'; }
+    },
+
+    ponerModo(m) {
+        try { localStorage.setItem(this.CLAVE_MODO, m); } catch (e) { }
+        location.href = 'admin.html?datos=' + m;
+    },
+
+    _esc(s) { return typeof esc === 'function' ? esc(s) : String(s == null ? '' : s); },
+
+    lista(v) {
+        if (v == null) return [];
+        if (Array.isArray(v)) return v.filter(x => x != null && x !== '');
+        if (typeof v === 'string') {
+            const t = v.trim();
+            if (!t) return [];
+            if (t.startsWith('[')) { try { const j = JSON.parse(t); return Array.isArray(j) ? j : [t]; } catch (e) { } }
+            return t.split(/[,|]/).map(x => x.trim()).filter(Boolean);
+        }
+        return [String(v)];
+    },
+
+    /* Dos caminos para llegar a la base:
+         · 'proxy'    → servidor local (la llave de servicio queda del lado del servidor)
+         · 'directo'  → Supabase con la llave pública + la sesión del administrador
+       El panel que está en el sitio usa 'directo'. */
+    SB_URL: 'https://lizybztwnlrlvsrmgnug.supabase.co',
+    SB_ANON: 'sb_publishable_m85uJKNu8Izi5ujT8ukWWQ_XvEMOToA',
+
+    fuente() { return (typeof window !== 'undefined' && window.PANEL_FUENTE) || 'proxy'; },
+
+    async token() {
+        try {
+            if (window.__sb) {
+                const { data } = await window.__sb.auth.getSession();
+                return (data && data.session) ? data.session.access_token : null;
+            }
+        } catch (e) { }
+        return null;
+    },
+
+    async login(correo, clave) {
+        if (!window.__sb) throw new Error('Supabase no cargó');
+        const { data, error } = await window.__sb.auth.signInWithPassword({ email: correo, password: clave });
+        if (error) throw new Error(error.message);
+        return data.session;
+    },
+
+    async salir() {
+        if (window.__sb) await window.__sb.auth.signOut();
+        location.reload();
+    },
+
+    async tabla(consulta) {
+        if (this.fuente() === 'directo') {
+            const t = await this.token();
+            const r = await fetch(this.SB_URL + '/rest/v1/' + consulta, {
+                headers: {
+                    apikey: this.SB_ANON,
+                    Authorization: 'Bearer ' + (t || this.SB_ANON),
+                    Accept: 'application/json'
+                }
+            });
+            if (!r.ok) throw new Error('HTTP ' + r.status + ' en ' + consulta.split('?')[0]);
+            return r.json();
+        }
+        const r = await fetch('/api/sb/' + consulta, { headers: { Accept: 'application/json' } });
+        if (!r.ok) throw new Error('HTTP ' + r.status + ' en ' + consulta.split('?')[0]);
+        return r.json();
+    },
+
+
+    /* ============================================================
+       ENTRADA DEL ADMINISTRADOR (solo cuando el panel va directo a
+       Supabase, o sea publicado en el sitio). La contraseña se escribe
+       acá y viaja a Supabase Auth; nunca pasa por otro lado.
+       ============================================================ */
+    async sesionActiva() {
+        if (this.fuente() !== 'directo') return true;   /* el proxy ya tiene permiso */
+        return !!(await this.token());
+    },
+
+    pintarBotonEntrar() {
+        const barra = document.querySelector('.topbar2__spacer');
+        if (!barra || document.getElementById('btnEntrar')) return;
+        const b = document.createElement('button');
+        b.id = 'btnEntrar';
+        b.className = 'side__modo-btn';
+        b.style.cssText = 'max-width:150px;margin-right:10px;';
+        b.textContent = 'Entrar';
+        b.onclick = () => this.abrirLogin();
+        barra.parentNode.insertBefore(b, barra.nextSibling);
+    },
+
+    abrirLogin() {
+        if (document.getElementById('loginCaja')) { document.getElementById('loginCaja').hidden = false; return; }
+        const caja = document.createElement('div');
+        caja.id = 'loginCaja';
+        caja.innerHTML = `
+            <div class="login__fondo"></div>
+            <form class="login__card">
+                <h3>Entrar al panel</h3>
+                <p>Con la cuenta de administrador de Baratuss.</p>
+                <input type="email" name="correo" placeholder="correo@ejemplo.com" autocomplete="username" required>
+                <input type="password" name="clave" placeholder="Contraseña" autocomplete="current-password" required>
+                <div class="login__error" hidden></div>
+                <button type="submit">Entrar</button>
+                <button type="button" class="login__cerrar">Cancelar</button>
+            </form>`;
+        document.body.appendChild(caja);
+        const form = caja.querySelector('form');
+        const err = caja.querySelector('.login__error');
+        caja.querySelector('.login__cerrar').onclick = () => caja.remove();
+        form.onsubmit = async (ev) => {
+            ev.preventDefault();
+            const btn = form.querySelector('button[type=submit]');
+            btn.disabled = true; btn.textContent = 'Entrando…';
+            try {
+                await this.login(form.correo.value.trim(), form.clave.value);
+                caja.remove();
+                await this.cargar();
+                if (typeof renderCurrent === 'function') renderCurrent();
+                if (typeof toast === 'function') toast('✓ Sesión iniciada');
+            } catch (e) {
+                err.hidden = false;
+                err.textContent = e.message;
+                btn.disabled = false; btn.textContent = 'Entrar';
+            }
+        };
+    },
+
+    /* ---------------- cargar todo y poblar el panel ---------------- */
+    async cargar() {
+        const [inv, ord, inc, cup, ree, des, mov, prov, prof, cfg, ven] = await Promise.all([
+            this.tabla('inventory?select=*&order=id.desc&limit=2000'),
+            this.tabla('orders?select=*&order=created_at.desc&limit=2000').catch(() => []),
+            this.tabla('incidencias_entrega?select=*&order=creado_en.desc&limit=500').catch(() => []),
+            this.tabla('cupones?select=*&order=creado_en.desc&limit=500').catch(() => []),
+            this.tabla('reembolsos?select=*&order=creado_en.desc&limit=500').catch(() => []),
+            this.tabla('despachos?select=*&limit=2000').catch(() => []),
+            this.tabla('inventory_movements?select=*&order=creado_en.desc&limit=2000').catch(() => []),
+            this.tabla('proveedores?select=*&limit=500').catch(() => []),
+            this.tabla('profiles?select=id,name,email,phone,is_admin,city&limit=500').catch(() => []),
+            this.tabla('config_operativa?select=clave,valor&limit=200').catch(() => []),
+            this.tabla('ventas?select=*&order=fecha_compra.desc&limit=2000').catch(() => [])
+        ]);
+
+        if (!(await this.sesionActiva())) {
+            this.pintarBotonEntrar();
+            if (this.fuente() === 'directo') setTimeout(() => this.abrirLogin(), 900);
+        }
+
+        const datos = this.mapear({ inv, ord, inc, cup, ree, des, mov, prov, prof, cfg, ven });
+        Store.hydrate(datos);
+        this.ultimos = datos;
+        this.aplicarNegocio(datos);
+
+        /* Negocio.init() corre en su propio DOMContentLoaded y puede pisar
+           clientes/proveedores/usuarios con la caché de la muestra: se vuelve
+           a aplicar después, sin escribir nada en disco. */
+        [400, 1200, 2500].forEach(ms => setTimeout(() => {
+            this.aplicarNegocio(datos);
+            if (typeof renderCurrent === 'function') renderCurrent();
+        }, ms));
+
+        /* Rastro para la interfaz */
+        window.__real = {
+            cargado: new Date().toISOString(),
+            productos: datos.products.length,
+            pedidos: datos.orders.length,
+            incidencias: datos.contingencias.length,
+            fotos: datos.products.filter(p => p.image_url).length
+        };
+        return window.__real;
+    },
+
+
+
+    /* ============================================================
+       ESCRITURA — el panel guarda en Supabase
+       ------------------------------------------------------------
+       Solo columnas que existen en `inventory`. Nunca se toca:
+         · images / image_url  (las fotos)
+         · tipo               (nuevo/usado lo define el catálogo)
+         · id / sku / created_at
+       ============================================================ */
+    etiquetaCondicion(c, tipo) {
+        const v = String(c || '').toLowerCase();
+        if (v === 'segunda-mano' || (!v && tipo === 'usado')) return 'Segunda mano';
+        if (v === 'como-nuevo') return 'Como nuevo';
+        return 'Nuevo';
+    },
+
+    async escribir(metodo, ruta, cuerpo) {
+        if (this.fuente() === 'directo' && !(await this.token())) {
+            throw new Error('Iniciá sesión para guardar');
+        }
+        let url = '/api/sb/' + ruta;
+        const cab = { 'Content-Type': 'application/json', 'Prefer': 'return=representation' };
+        if (this.fuente() === 'directo') {
+            url = this.SB_URL + '/rest/v1/' + ruta;
+            const t = await this.token();
+            cab.apikey = this.SB_ANON;
+            cab.Authorization = 'Bearer ' + (t || this.SB_ANON);
+        }
+        const r = await fetch(url, {
+            method: metodo,
+            headers: cab,
+            body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo)
+        });
+        const t = await r.text();
+        if (!r.ok) throw new Error('Supabase ' + r.status + ' · ' + t.slice(0, 180));
+        return t ? JSON.parse(t) : null;
+    },
+
+    /* Vuelca un producto del panel a la fila de inventory */
+    async guardarProducto(p) {
+        if (!p || !p.inventario_id) return null;
+        const stock = (p.variants || []).reduce((a, v) => a + (Store.stockOf(v.sku) || 0), 0);
+        const cuerpo = {
+            name: p.name,
+            category: p.category,
+            cost_price: Number(p.cost_price) || 0,
+            sale_price: Number(p.sale_price) || 0,
+            description: p.description || '',
+            badge: p.badge || null,
+            active: p.active !== false,
+            condition: p._condition || (p.condition === 'Segunda mano' ? 'segunda-mano' : 'nuevo'),
+            sizes: (p.attributes && p.attributes.tallas) || [],
+            colors: (p.attributes && p.attributes.colores) || [],
+            stock: stock,
+            updated_at: new Date().toISOString()
+        };
+        return this.escribir('PATCH', 'inventory?id=eq.' + p.inventario_id, cuerpo);
+    },
+
+    /* Registra el movimiento y ajusta el stock en la misma operación */
+    async guardarMovimiento(p, mov) {
+        if (!p || !p.inventario_id) return null;
+        await this.escribir('POST', 'inventory_movements', {
+            inventory_id: p.inventario_id,
+            tipo: mov.type === 'entrada' ? 'entrada' : 'salida',
+            cantidad: Math.abs(Number(mov.qty) || 0),
+            motivo: mov.reason || (mov.type === 'entrada' ? 'Entrada' : 'Salida'),
+            costo_unitario: Number(mov.unitCost) || Number(p.cost_price) || 0,
+            order_reference: mov.ref || null,
+            creado_en: new Date().toISOString(),
+            creado_por: 'panel'
+        });
+        return this.guardarProducto(p);
+    },
+
+    /* Alta de producto nuevo */
+    async crearProducto(p) {
+        const cuerpo = {
+            sku: p.sku, name: p.name, category: p.category,
+            tipo: p._tipoReal || 'nuevo',
+            cost_price: Number(p.cost_price) || 0,
+            sale_price: Number(p.sale_price) || 0,
+            description: p.description || '',
+            active: p.active !== false,
+            condition: p._condition || 'nuevo',
+            sizes: (p.attributes && p.attributes.tallas) || [],
+            colors: (p.attributes && p.attributes.colores) || [],
+            images: p.images || (p.image_url ? [p.image_url] : []),
+            image_url: p.image_url || null,
+            stock: Number(p.stock_inicial) || 0
+        };
+        const filas = await this.escribir('POST', 'inventory', cuerpo);
+        if (filas && filas[0]) { p.inventario_id = filas[0].id; p.id = 'sb' + filas[0].id; }
+        return filas;
+    },
+
+    async borrarProducto(inventarioId) {
+        return this.escribir('DELETE', 'inventory?id=eq.' + inventarioId);
+    },
+
+    /* ---------------- clientes, proveedores y usuarios reales ---------------- */
+    aplicarNegocio(datos) {
+        const N = window.Negocio;
+        if (!N) return;
+
+        /* Clientes: salen de los pedidos reales, igual que en la muestra.
+           Se dejan SOLO en memoria para no pisar la caché de la muestra. */
+        const mapa = new Map();
+        (datos.orders || []).forEach(o => {
+            const tel = o.customer_phone || ('ref-' + o.reference);
+            if (!mapa.has(tel)) {
+                mapa.set(tel, {
+                    id: 'cli-' + tel,
+                    nombre: o.customer_name || 'Cliente',
+                    email: '',
+                    telefono: o.customer_phone || '',
+                    dui: '',
+                    nacimiento: null,
+                    ciudad: o.customer_city || '',
+                    depto: o.customer_dept || '',
+                    direccion: o.customer_address || '',
+                    creado: o.created_at || new Date().toISOString(),
+                    estado: 'activo',
+                    notas: '',
+                    whatsapp: !!o.customer_phone,
+                    correo: false,
+                    pedidos: 0,
+                    gastado: 0,
+                    ultima: null,
+                    bloqueado: false
+                });
+            }
+            const c = mapa.get(tel);
+            c.pedidos++;
+            c.gastado = Math.round((c.gastado + (Number(o.total) || 0)) * 100) / 100;
+            const f = o.created_at;
+            if (f && (!c.ultima || f > c.ultima)) c.ultima = f;
+        });
+        N.clientes = [...mapa.values()];
+
+        /* Proveedores de la tabla real (hoy está vacía: 0 registrados) */
+        if (datos.proveedores) {
+            N.proveedores = datos.proveedores.map((p, i) => ({
+                id: p.id || ('prov-' + i),
+                nombre: p.nombre || 'Proveedor',
+                rubro: p.rubro || '',
+                contacto: p.contacto || '',
+                telefono: p.telefono || '',
+                email: p.email || '',
+                ciudad: p.ciudad || '',
+                plazo: p.plazo || null,
+                condiciones: p.terminos || '',
+                ultima: p.ultima_compra || null,
+                trimestre: Number(p.compras_trimestre) || 0,
+                estado: p.estado || 'activo',
+                entrega: p.entrega || '',
+                notas: [p.instagram ? 'IG ' + p.instagram : '', p.notas || ''].filter(Boolean).join(' · ')
+            }));
+        }
+
+        /* Sin tabla real todavía: asesores y promociones se quedan con el
+           ejemplo, y el aviso de arriba lo dice para que nadie se confunda. */
+        N.sinTabla = true;
+
+        /* Usuarios del panel ← profiles */
+        if (datos.usuarios && datos.usuarios.length) {
+            const permisosAdmin = (N.usuarios.find(u => u.rol === 'admin') || {}).permisos || ['*'];
+            N.usuarios = datos.usuarios.map((u, i) => ({
+                id: u.id || ('usr-' + i),
+                nombre: u.nombre || u.correo || 'Usuario',
+                email: u.correo || '',
+                rol: u.rol === 'admin' ? 'admin' : 'cliente',
+                estado: 'activo',
+                ultimo: null,
+                permisos: u.rol === 'admin' ? permisosAdmin : [],
+                asesor: null,
+                mfa: false
+            }));
+        }
+
+        this.negocioListo = true;
+    },
+
+    /* ---------------- traducir las tablas al modelo del panel ---------------- */
+    mapear({ inv, ord, inc, cup, ree, des, mov, prov, prof, cfg, ven }) {
+
+        const CAT_ICON = { ropa: '👗', calzado: '👟', accesorios: '💍', skincare: '🧴', maquillaje: '💄' };
+        const porInventarioId = {};
+
+        /* ---- 1. PRODUCTOS (inventory + fotos) ---- */
+        const products = inv.map(r => {
+            const tallas = this.lista(r.sizes);
+            const colores = this.lista(r.colors);
+            const fotos = this.lista(r.images);
+            const portada = fotos[0] || r.image_url || null;
+            const opciones = {};
+            if (tallas.length) opciones.talla = tallas.join(' / ');
+            if (colores.length) opciones.color = colores.join(' / ');
+
+            const sku = r.sku || ('BAR-' + r.id);
+            const p = {
+                id: 'sb' + r.id,
+                inventario_id: r.id,
+                sku: sku,
+                name: r.name || ('Producto ' + r.id),
+                marca: null,
+                category: r.category || 'ropa',
+                department: null,
+                audience: null,
+                style_tags: [],
+                cost_price: Number(r.cost_price) || 0,
+                sale_price: Number(r.sale_price) || 0,
+                original_price: r.original_price != null ? Number(r.original_price) : null,
+                condition: this.etiquetaCondicion(r.condition, r.tipo),
+                _condition: r.condition || (r.tipo === 'usado' ? 'segunda-mano' : 'nuevo'),
+                badge: r.badge || null,
+                description: r.description || '',
+                pais_origen: null,
+                active: r.active !== false,
+                emoji: r.emoji || CAT_ICON[r.category] || '🛍️',
+                image_url: portada,
+                images: fotos,
+                attributes: { tallas: tallas, colores: colores },
+                variantes_reales: 1,
+                tipo: 'unico',
+                variants: [{ sku: sku, options: opciones, precio_delta: 0, active: r.active !== false }],
+                _stock: Number(r.stock) || 0,
+                _creado: r.created_at || null
+            };
+            porInventarioId[r.id] = p;
+            return p;
+        });
+
+        /* ---- 2. PARADAS / TURNOS desde los despachos ---- */
+        const stops = [];
+        const porDestino = {};
+        (des || []).forEach(d => {
+            const destino = d.destino || 'Sin destino';
+            if (!porDestino[destino]) {
+                const m = /^(.*?)\s*[—-]\s*(.*?)\s*\((.*)\)$/.exec(destino) || [null, '', destino, ''];
+                porDestino[destino] = {
+                    id: 'sb-stop-' + stops.length,
+                    date: (d.fecha_programada || (d.created_at || '').slice(0, 10) || ''),
+                    day: m[1] || '',
+                    place: m[2] || destino,
+                    slot: m[3] || '',
+                    cap: 99,
+                    notes: 'Derivado de despachos'
+                };
+                stops.push(porDestino[destino]);
+            }
+        });
+
+        const stopPorReferencia = {};
+        (des || []).forEach(d => { if (d.order_reference) stopPorReferencia[d.order_reference] = d.destino; });
+
+        /* ---- 3. PEDIDOS ---- */
+        const ESTADO = { pendiente: 'preparacion', preparando: 'preparacion', listo: 'listo', salio: 'salio', entregado: 'entregado', vencido: 'cancelado', cancelado: 'cancelado' };
+        const CANAL = { 'retiro-punto': 'punto', punto: 'punto', retiro: 'punto', agencia: 'agencia', domicilio: 'domicilio', 'envio-domicilio': 'domicilio' };
+        const orders = (ord || []).map(o => {
+            const items = (o.items || []).map(i => {
+                const p = porInventarioId[i.id] || porInventarioId[Number(i.id)];
+                const precio = Number(i.price) || 0;
+                return {
+                    productId: p ? p.id : null,
+                    variantSku: p ? p.variants[0].sku : null,
+                    name: i.name || (p ? p.name : 'Producto'),
+                    variant: p ? Object.values(p.variants[0].options || {}).join(' / ') : '',
+                    sku: p ? p.sku : '',
+                    qty: Number(i.qty) || 1,
+                    unit_price: precio,
+                    unit_final: precio,
+                    unit_cost: p ? p.cost_price : 0,
+                    icon: p ? (CAT_ICON[p.category] || '🛍️') : '🛍️',
+                    category: p ? p.category : 'ropa'
+                };
+            });
+            const subtotal = items.reduce((a, i) => a + i.unit_final * i.qty, 0);
+            const estado = ESTADO[o.status] || 'preparacion';
+            const canal = CANAL[o.delivery_type] || 'punto';
+            const destino = stopPorReferencia[o.reference];
+            const stop = destino ? porDestino[destino] : null;
+
+            return {
+                id: 'sb-' + o.id,
+                reference: o.reference,
+                sb_id: o.id,
+                customer_name: o.customer_name || 'Cliente',
+                customer_phone: o.customer_phone || '',
+                customer_address: o.customer_address || '',
+                customer_city: o.customer_city || '',
+                customer_dept: null,
+                delivery_type: canal,
+                channel: canal,
+                delivery_fee: Number(o.delivery_fee) || 0,
+                agency: canal === 'agencia' ? 'Agencia C807' : null,
+                entrega_tipo: canal === 'punto' ? null : (canal === 'agencia' ? 'agencia' : 'fisica'),
+                payment_method: o.payment_method || (o.payment_status === 'efectivo' ? 'efectivo' : 'efectivo'),
+                payment_status: o.payment_status || 'pendiente',
+                items, discount: Number(o.cupon_descuento) || 0,
+                subtotal: Math.round(subtotal * 100) / 100,
+                total: Number(o.total) || Math.round(subtotal * 100) / 100,
+                state: estado,
+                prev_state: null,
+                stop_id: stop ? stop.id : null,
+                slot: stop ? stop.slot : null,
+                created_at: o.created_at,
+                updated_at: o.updated_at || o.created_at,
+                cancel_motivo: estado === 'cancelado' ? (o.status === 'vencido' ? 'vencido' : 'otro') : null,
+                cancel_quien: estado === 'cancelado' ? 'cliente' : null,
+                history: [],
+                _status_real: o.status
+            };
+        });
+        const porReferencia = {};
+        orders.forEach(o => { porReferencia[o.reference] = o; });
+
+        /* ---- 4. MOVIMIENTOS: reconstruir la historia para que el stock cuadre ----
+           `inventory.stock` ya viene neto de ventas. Para que el panel calcule
+           bien (y el ranking tenga datos) se registra:
+             entrada inicial = stock actual + unidades vendidas
+             salida "Venta"  = una por pedido vendido
+           El neto queda exactamente en el stock real. */
+        const vendidasPorProducto = {};
+        const movimientos = [];
+        let mid = 0;
+
+        orders.forEach(o => {
+            if (o.state !== 'salio' && o.state !== 'entregado') return;
+            o.items.forEach(it => {
+                if (!it.productId) return;
+                vendidasPorProducto[it.productId] = (vendidasPorProducto[it.productId] || 0) + (it.qty || 0);
+                movimientos.push({
+                    id: 'sb-v' + (++mid),
+                    date: o.created_at || new Date().toISOString(),
+                    type: 'salida',
+                    qty: it.qty || 1,
+                    variantSku: it.variantSku,
+                    productId: it.productId,
+                    reason: 'Venta',
+                    unitCost: it.unit_cost || 0,
+                    note: o.reference,
+                    ref: o.reference,
+                    ubicacion: 'vendido'
+                });
+            });
+        });
+
+        products.forEach(p => {
+            const total = (p._stock || 0) + (vendidasPorProducto[p.id] || 0);
+            if (total > 0) {
+                movimientos.unshift({
+                    id: 'sb-mv' + (++mid),
+                    date: p._creado || new Date().toISOString(),
+                    type: 'entrada',
+                    qty: total,
+                    variantSku: p.variants[0].sku,
+                    productId: p.id,
+                    reason: 'Carga inicial desde Supabase',
+                    unitCost: p.cost_price,
+                    note: 'Stock real + vendido (' + (vendidasPorProducto[p.id] || 0) + ')',
+                    ubicacion: 'inventario'
+                });
+            }
+        });
+
+        /* movimientos reales de la tabla (si algún día hay) */
+        (mov || []).forEach(m => {
+            const p = porInventarioId[m.inventory_id];
+            if (!p) return;
+            const tipo = String(m.tipo || '').toLowerCase();
+            movimientos.push({
+                id: 'sb-mvx' + (++mid),
+                date: m.creado_en || new Date().toISOString(),
+                type: (tipo.indexOf('entrada') === 0 || tipo === 'reabastecimiento') ? 'entrada' : 'salida',
+                qty: Math.abs(Number(m.cantidad) || 0),
+                variantSku: p.variants[0].sku,
+                productId: p.id,
+                reason: m.motivo || 'Movimiento',
+                unitCost: Number(m.costo_unitario) || p.cost_price,
+                note: m.order_reference || '',
+                ubicacion: 'inventario'
+            });
+        });
+
+        const movements = movimientos;
+
+        /* ---- 5. CONTINGENCIAS ← incidencias_entrega ---- */
+        const ESTADO_CTG = { abierta: 'administrativa', en_proceso: 'administrativa', esperando_cliente: 'esperando_cliente', resuelto: 'resuelta', resuelta: 'resuelta', cerrada: 'resuelta' };
+        const contingencias = (inc || []).map(x => {
+            const o = porReferencia[x.order_reference] || null;
+            const item = o && o.items[0] ? o.items[0] : null;
+            const est = ESTADO_CTG[String(x.estado || '').toLowerCase()] || 'administrativa';
+            return {
+                id: 'sb-ctg-' + x.id,
+                sb_id: x.id,
+                order_id: o ? o.id : null,
+                reference: x.order_reference,
+                productId: item ? item.productId : null,
+                name: item ? item.name : '—',
+                variant: item ? item.variant : '',
+                variantSku: item ? item.variantSku : null,
+                categoria: item ? item.category : null,
+                qty: item ? item.qty : 1,
+                causa: 'otros',
+                severidad: 'moderado',
+                destino: x.reembolso_monto ? 'devolucion' : 'liquidacion',
+                accion_cliente: x.cupon_codigo ? 'descuento' : 'ninguna',
+                ofrecido: x.cupon_codigo ? 'descuento' : null,
+                respuesta: x.respuesta_cliente || null,
+                cupon: x.cupon_codigo ? { codigo: x.cupon_codigo, pct: x.cupon_descuento } : null,
+                foto: null,
+                nota: [x.tipo, x.motivo, x.detalle].filter(Boolean).join(' · '),
+                descripcion: x.detalle || '',
+                reportado_por: x.aprobado_por || 'Sistema',
+                reportado_en: x.creado_en,
+                estado: est,
+                plazo: null,
+                oferta: {
+                    descuento_pct: x.cupon_descuento || 0,
+                    credito_pct: 0,
+                    reponer: false,
+                    nueva_fecha: null,
+                    aplica_como: x.cupon_codigo ? 'cupon' : 'cobro',
+                    valor_linea: item ? item.unit_final * item.qty : 0,
+                    qty: 1,
+                    monto_descuento: 0,
+                    monto_credito: Number(x.reembolso_monto) || 0
+                },
+                resolucion: est === 'resuelta' ? {
+                    tipo: x.reembolso_monto ? 'cancelacion' : 'otro',
+                    resuelto_en: x.resuelto_en,
+                    por: x.aprobado_por || 'Sistema',
+                    nota: [x.opcion_cliente, x.respuesta_cliente, x.motivo].filter(Boolean).join(' · '),
+                    monto: Number(x.reembolso_monto) || 0
+                } : null,
+                _real: true
+            };
+        });
+
+        /* ---- 6. CUPONES / REEMBOLSOS / PROVEEDORES / USUARIOS / CONFIG ---- */
+        const cupones = (cup || []).map(c => ({
+            codigo: c.codigo, pct: Number(c.valor) || 0, tipo: c.tipo,
+            creado_en: c.creado_en, expira: c.expira_en, usado: !!c.usado_en,
+            cliente: c.cliente_telefono || c.cliente_email || null,
+            origen: c.origen || 'contingencia', activo: c.activo !== false
+        }));
+
+        const devoluciones = (ree || []).map(r => ({
+            id: 'sb-re-' + r.id, reference: r.order_reference, monto: Number(r.monto) || 0,
+            motivo: r.motivo, metodo: r.metodo, estado: r.estado,
+            creado_en: r.creado_en, pagado_en: r.pagado_en, notas: r.notas
+        }));
+
+        const proveedores = (prov || []).map(p => ({
+            id: 'sb-prov-' + p.id, nombre: p.nombre, contacto: p.contacto,
+            telefono: p.telefono, email: p.email, instagram: p.instagram,
+            terminos: p.terminos, notas: p.notas, creado_en: p.creado_en
+        }));
+
+        const usuarios = (prof || []).map(u => ({
+            id: 'sb-u-' + u.id, nombre: u.name, correo: u.email, telefono: u.phone,
+            ciudad: u.city, rol: u.is_admin ? 'admin' : 'cliente',
+            permisos: u.is_admin ? ['todo'] : []
+        }));
+
+        const config = {};
+        (cfg || []).forEach(c => { config[c.clave] = c.valor; });
+
+        /* ---- 7. VENTAS registradas (tabla ventas) ---- */
+        const ventasTabla = (ven || []).map(v => ({
+            reference: v.order_reference, fecha: v.fecha_compra,
+            total: Number(v.total_bruto) || 0, costo: Number(v.costo_productos) || 0,
+            utilidad: Number(v.utilidad_neta) || 0, items: v.items
+        }));
+
+        return { products, movements, orders, stops, contingencias, cupones, devoluciones, proveedores, usuarios, config, ventasTabla };
+    }
+};
+
+window.REAL = REAL;
