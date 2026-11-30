@@ -46,13 +46,44 @@
     .hora-card--activo { border-color:#ff9686; background:#ffece8; font-weight:700; color:#b9453a; }
         .checkout-step__intro { font-weight:600; font-size:.92rem; color:#3a3230; margin-bottom:12px; }
     /* Encuesta de perfilamiento (3 preguntas) */
-    #encuesta-box { background:#fff7f5; border:1.5px solid #ffd9d2; border-radius:14px; padding:14px; }
-    #encuesta-box .enc-q { margin-bottom:10px; }
-    #encuesta-box .enc-q__t { display:block; font-size:.8rem; font-weight:700; color:#3a3230; margin-bottom:6px; }
-    #encuesta-box .enc-opts { display:flex; flex-wrap:wrap; gap:6px; }
-    #encuesta-box .enc-opts label { display:inline-flex; align-items:center; gap:5px; font-size:.78rem; padding:6px 10px; border:1.5px solid #ecd9d5; border-radius:999px; background:#fff; cursor:pointer; }
-    #encuesta-box .enc-opts input { accent-color:#ff9686; margin:0; }
-    #encuesta-box .enc-opts label:has(input:checked) { border-color:#ff9686; background:#ffece8; font-weight:700; }
+    /* ---- Encuesta de bienvenida (tarjetas, un toque por pregunta) ---- */
+    .enc { background:linear-gradient(180deg,#fff8f6 0%,#fff 70%); border:1.5px solid #ffe1da; border-radius:18px; padding:14px 14px 12px; margin:6px 0 14px; }
+    .enc__gift { display:flex; gap:10px; align-items:center; margin-bottom:12px; }
+    .enc__gift-ico { font-size:1.5rem; line-height:1; filter:drop-shadow(0 2px 4px rgba(255,150,134,.35)); }
+    .enc__gift-txt b { display:block; font-size:.86rem; color:#3a3230; }
+    .enc__gift-txt small { font-size:.74rem; color:#8a6b66; line-height:1.35; display:block; }
+    .enc__bar { height:5px; border-radius:99px; background:#ffe6e0; overflow:hidden; margin-bottom:14px; }
+    .enc__bar span { display:block; height:100%; width:0; background:linear-gradient(90deg,#ffb3a6,#ff9686); border-radius:99px; transition:width .35s ease; }
+    .enc__step { display:none; }
+    .enc__step.on { display:block; animation:encIn .28s ease both; }
+    @keyframes encIn { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+    .enc__q { font-size:.88rem; font-weight:700; color:#3a3230; margin-bottom:10px; }
+    .enc__opts { display:grid; gap:8px; }
+    .enc__opts--2 { grid-template-columns:1fr 1fr; }
+    .enc__opts--3 { grid-template-columns:1fr 1fr 1fr; }
+    .enc__opts--chips { display:flex; flex-wrap:wrap; gap:6px; }
+    .enc-opt { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; padding:13px 8px;
+               border:1.5px solid #f0e2de; border-radius:14px; background:#fff; cursor:pointer; font:inherit;
+               transition:transform .12s ease, border-color .18s ease, background .18s ease, box-shadow .18s ease; }
+    .enc-opt i { font-style:normal; font-size:1.35rem; line-height:1; }
+    .enc-opt span { font-size:.76rem; font-weight:600; color:#3a3230; text-align:center; line-height:1.2; }
+    .enc-opt:hover { border-color:#ffc9bf; }
+    .enc-opt:active { transform:scale(.97); }
+    .enc-opt.on { border-color:#ff9686; background:#fff2ef; box-shadow:0 6px 16px rgba(255,150,134,.28); }
+    .enc-opt.on span { color:#8a3b2c; }
+    .enc-opt--sm { flex-direction:row; gap:6px; padding:11px 8px; }
+    .enc-opt--sm i { font-size:1.05rem; }
+    .enc-opt--sm span { font-size:.72rem; }
+    .enc-opt--chip { flex-direction:row; padding:9px 13px; border-radius:999px; }
+    .enc-opt--chip span { font-size:.76rem; }
+    .enc__listo { display:none; align-items:center; gap:8px; margin-top:12px; padding:10px 12px; border-radius:12px;
+                  background:#eafaf0; border:1px solid #bfe8cd; color:#17663a; font-size:.78rem; font-weight:600; }
+    .enc__listo.on { display:flex; animation:encIn .3s ease both; }
+    .enc__back { display:block; margin:10px auto 0; background:none; border:none; color:#a08b86; font:inherit;
+                 font-size:.74rem; cursor:pointer; padding:4px; }
+    .enc__back:hover { color:#8a3b2c; }
+    @keyframes encShake { 0%,100%{transform:none} 20%{transform:translateX(-4px)} 40%{transform:translateX(4px)} 60%{transform:translateX(-3px)} 80%{transform:translateX(3px)} }
+    .enc--nudge { animation:encShake .38s ease; border-color:#ffb3a6; }
     .checkout-step__intro small { display:block; font-weight:400; font-size:.78rem; color:#8a6b66; margin-top:3px; line-height:1.45; }
     .checkout-step__continue { margin-top:14px; }
     .checkout-details { margin-top:12px; padding:10px 12px; border:1px solid #eee; border-radius:10px; }
@@ -1150,39 +1181,68 @@
                 <label>Contraseña</label>
                 <input type="password" id="register-password" placeholder="Mínimo 6 caracteres" required minlength="6">
             </div>
-            <!-- ENCUESTA DE PERFILAMIENTO · 3 preguntas · recompensa: cupón 10% -->
-            <div class="form-group" id="encuesta-box">
-                <label style="margin-bottom:4px;">Encuesta rápida 🎁</label>
-                <small style="display:block;margin-bottom:10px;font-size:.76rem;color:#8a6b66;">3 preguntas y te damos un cupón de <b>10%</b> (válido 30 días, un solo uso).</small>
-
-                <div class="enc-q">
-                    <span class="enc-q__t">1 · ¿Qué te interesa ver primero?</span>
-                    <div class="enc-opts">
-                        <label><input type="radio" name="enc-interes" value="ropa"><span>Ropa</span></label>
-                        <label><input type="radio" name="enc-interes" value="accesorios"><span>Accesorios</span></label>
-                        <label><input type="radio" name="enc-interes" value="maquillaje"><span>Maquillaje</span></label>
-                        <label><input type="radio" name="enc-interes" value="skincare"><span>Skincare</span></label>
+            <!-- ENCUESTA DE PERFILAMIENTO · 3 toquecitos · recompensa: cupón 10% -->
+            <div class="enc" id="encuesta-box">
+                <div class="enc__gift">
+                    <span class="enc__gift-ico">🎁</span>
+                    <div class="enc__gift-txt">
+                        <b>Tu regalo de bienvenida</b>
+                        <small>3 toquecitos y te damos <b>10%</b> en tu primera compra</small>
                     </div>
                 </div>
 
-                <div class="enc-q">
-                    <span class="enc-q__t">2 · ¿Cómo nos conociste?</span>
-                    <div class="enc-opts">
-                        <label><input type="radio" name="enc-origen" value="instagram"><span>Instagram</span></label>
-                        <label><input type="radio" name="enc-origen" value="amiga"><span>Una amiga</span></label>
-                        <label><input type="radio" name="enc-origen" value="otro"><span>Otro lado</span></label>
+                <div class="enc__bar"><span id="encBar"></span></div>
+
+                <div class="enc__step on" data-step="0">
+                    <div class="enc__q">¿Qué te gustaría ver primero?</div>
+                    <div class="enc__opts enc__opts--2">
+                        <button type="button" class="enc-opt" data-q="interes" data-v="ropa"><i>👗</i><span>Ropa</span></button>
+                        <button type="button" class="enc-opt" data-q="interes" data-v="accesorios"><i>👜</i><span>Accesorios</span></button>
+                        <button type="button" class="enc-opt" data-q="interes" data-v="maquillaje"><i>💄</i><span>Maquillaje</span></button>
+                        <button type="button" class="enc-opt" data-q="interes" data-v="skincare"><i>🧴</i><span>Skincare</span></button>
                     </div>
                 </div>
 
-                <div class="enc-q">
-                    <span class="enc-q__t">3 · ¿En qué rango de edad estás?</span>
-                    <div class="enc-opts">
-                        <label><input type="radio" name="enc-edad" value="menos18"><span>Menos de 18</span></label>
-                        <label><input type="radio" name="enc-edad" value="18-24"><span>18 – 24</span></label>
-                        <label><input type="radio" name="enc-edad" value="25-34"><span>25 – 34</span></label>
-                        <label><input type="radio" name="enc-edad" value="35-44"><span>35 – 44</span></label>
-                        <label><input type="radio" name="enc-edad" value="45+"><span>45 o más</span></label>
+                <div class="enc__step" data-step="1">
+                    <div class="enc__q">¿Cómo llegaste hasta acá?</div>
+                    <div class="enc__opts enc__opts--3">
+                        <button type="button" class="enc-opt enc-opt--sm" data-q="origen" data-v="instagram"><i>📱</i><span>Instagram</span></button>
+                        <button type="button" class="enc-opt enc-opt--sm" data-q="origen" data-v="amiga"><i>💬</i><span>Una amiga</span></button>
+                        <button type="button" class="enc-opt enc-opt--sm" data-q="origen" data-v="otro"><i>✨</i><span>De casualidad</span></button>
                     </div>
+                </div>
+
+                <div class="enc__step" data-step="2">
+                    <div class="enc__q">¿Cuántos años tenés?</div>
+                    <div class="enc__opts enc__opts--chips">
+                        <button type="button" class="enc-opt enc-opt--chip" data-q="edad" data-v="menos18"><span>Menos de 18</span></button>
+                        <button type="button" class="enc-opt enc-opt--chip" data-q="edad" data-v="18-24"><span>18 – 24</span></button>
+                        <button type="button" class="enc-opt enc-opt--chip" data-q="edad" data-v="25-34"><span>25 – 34</span></button>
+                        <button type="button" class="enc-opt enc-opt--chip" data-q="edad" data-v="35-44"><span>35 – 44</span></button>
+                        <button type="button" class="enc-opt enc-opt--chip" data-q="edad" data-v="45+"><span>45 o más</span></button>
+                    </div>
+                </div>
+
+                <div class="enc__listo" id="encListo">
+                    <span>✨</span> ¡Listo! Tu 10% se activa al crear la cuenta.
+                </div>
+
+                <button type="button" class="enc__back" id="encBack" hidden>← Volver</button>
+
+                <!-- radios ocultos: los lee leerEncuesta(), no cambia nada del guardado -->
+                <div class="enc__radios" hidden aria-hidden="true">
+                    <input type="radio" name="enc-interes" value="ropa">
+                    <input type="radio" name="enc-interes" value="accesorios">
+                    <input type="radio" name="enc-interes" value="maquillaje">
+                    <input type="radio" name="enc-interes" value="skincare">
+                    <input type="radio" name="enc-origen" value="instagram">
+                    <input type="radio" name="enc-origen" value="amiga">
+                    <input type="radio" name="enc-origen" value="otro">
+                    <input type="radio" name="enc-edad" value="menos18">
+                    <input type="radio" name="enc-edad" value="18-24">
+                    <input type="radio" name="enc-edad" value="25-34">
+                    <input type="radio" name="enc-edad" value="35-44">
+                    <input type="radio" name="enc-edad" value="45+">
                 </div>
             </div>
 
@@ -1370,6 +1430,6 @@
 
 <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="scripts.js?v=20261130cuenta"></script>
+<script src="scripts.js?v=20261130encuesta"></script>
 </body>
 </html>

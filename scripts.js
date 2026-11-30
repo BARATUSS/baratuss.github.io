@@ -1685,7 +1685,9 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
     if (!encuesta) {
         const box = $('encuesta-box');
         if (box) box.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        showToast('🎁 Respondé las 3 preguntas para recibir tu cupón de 10%');
+        const faltan = 3 - encRespuestas().filter(Boolean).length;
+        encuestaRecordar(encPasoPendiente());
+        showToast(faltan === 1 ? '🎁 Te falta 1 toquecito para tu 10%' : `🎁 Te faltan ${faltan} toquecitos para tu 10%`);
         return;
     }
 
@@ -1747,6 +1749,77 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
    (si la tabla no existe todavía, la respuesta no se pierde:
    queda en localStorage y se reintenta después).
    ============================================================ */
+/* ============================================================
+   ENCUESTA DE BIENVENIDA — 3 pasos, un toque por pregunta
+   Las respuestas se guardan en los radios ocultos de siempre
+   (enc-interes / enc-origen / enc-edad): leerEncuesta() y el
+   guardado en `encuestas_perfil` siguen igual.
+   ============================================================ */
+const ENC_PASOS = ['interes', 'origen', 'edad'];
+let encPasoActual = 0;
+
+function encRespuestas() {
+    return ENC_PASOS.map(q => document.querySelector('input[name="enc-' + q + '"]:checked')?.value || null);
+}
+
+function encPasoPendiente() {
+    const r = encRespuestas();
+    const i = r.findIndex(x => !x);
+    return i < 0 ? ENC_PASOS.length - 1 : i;
+}
+
+function encuestaIrA(n) {
+    encPasoActual = Math.max(0, Math.min(ENC_PASOS.length - 1, n));
+    const resp = encRespuestas();
+
+    document.querySelectorAll('.enc__step').forEach(p => {
+        p.classList.toggle('on', Number(p.dataset.step) === encPasoActual);
+    });
+    document.querySelectorAll('.enc-opt').forEach(b => {
+        const idx = ENC_PASOS.indexOf(b.dataset.q);
+        b.classList.toggle('on', resp[idx] === b.dataset.v);
+    });
+
+    const hechas = resp.filter(Boolean).length;
+    const bar = document.getElementById('encBar');
+    if (bar) bar.style.width = Math.round(hechas / ENC_PASOS.length * 100) + '%';
+
+    const listo = document.getElementById('encListo');
+    if (listo) listo.classList.toggle('on', hechas === ENC_PASOS.length);
+
+    const back = document.getElementById('encBack');
+    if (back) back.hidden = encPasoActual === 0;
+}
+
+function elegirEncuesta(boton) {
+    if (!boton) return;
+    const q = boton.dataset.q, v = boton.dataset.v;
+    const input = document.querySelector('input[name="enc-' + q + '"][value="' + v + '"]');
+    if (input) input.checked = true;
+
+    encuestaIrA(encPasoActual);          // pinta la elegida y la barra
+    const siguiente = encPasoPendiente();
+    setTimeout(() => encuestaIrA(siguiente), 230);   // pasa sola a la que falta
+}
+
+// Un solo listener para toda la encuesta
+document.addEventListener('click', (ev) => {
+    const opt = ev.target.closest && ev.target.closest('.enc-opt');
+    if (opt) { ev.preventDefault(); elegirEncuesta(opt); return; }
+    const back = ev.target.closest && ev.target.closest('#encBack');
+    if (back) { ev.preventDefault(); encuestaIrA(encPasoActual - 1); }
+});
+
+function encuestaRecordar(n) {
+    const box = document.getElementById('encuesta-box');
+    if (box) {
+        box.classList.remove('enc--nudge');
+        void box.offsetWidth;
+        box.classList.add('enc--nudge');
+    }
+    encuestaIrA(n);
+}
+
 function leerEncuesta() {
     const v = (n) => document.querySelector('input[name="' + n + '"]:checked')?.value || null;
     const r = { interes: v('enc-interes'), origen: v('enc-origen'), edad: v('enc-edad') };
@@ -4251,6 +4324,7 @@ document.getElementById('open-register').addEventListener('click', (e) => {
     document.getElementById('reset-form').style.display = 'none';
     document.getElementById('auth-title').textContent = 'Crear cuenta';
     openModal('auth');
+    setTimeout(() => { try { encuestaIrA(encPasoPendiente()); } catch (e) { } }, 60);
 });
 document.getElementById('logout-btn').addEventListener('click', (e) => { e.preventDefault(); logoutUser(); });
 
