@@ -506,3 +506,18 @@ body {
 .offline.on { display: block; }
 
 @media print { .foot, .top__links { display: none; } }
+
+/* ---------- Asistencias de entrega ---------- */
+.asist-banner { margin:0 0 12px; padding:10px 12px; border-radius:12px; font-size:.82rem; line-height:1.35; }
+.asist-banner--vacio { display:none; }
+.asist-banner--ok { background:#e8f7ee; border:1px solid #b7e2c6; color:#17663a; }
+.asist-banner--block { background:#fdecec; border:1px solid #f3c2c2; color:#8f2323; }
+.asist-banner small { opacity:.8; }
+
+.asist { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-top:6px; }
+.asist__lbl { font-size:.72rem; color:#6b6b76; min-width:104px; }
+.asist__b { width:34px; height:30px; border-radius:9px; border:1.5px solid #e6e1df; background:#fff; font-size:.9rem; cursor:pointer; padding:0; }
+.asist__b.on.asist__b--ok { border-color:#39a463; background:#e8f7ee; }
+.asist__b.on.asist__b--no { border-color:#e0a63a; background:#fff6e3; }
+.asist__b.on.asist__b--reag { border-color:#5a83d8; background:#eef3ff; }
+.pkg__go--lock { opacity:.55; cursor:not-allowed; background:#e9e5e3 !important; color:#6b6b76 !important; }

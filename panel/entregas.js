@@ -100,6 +100,8 @@
         const fila = (o, done) => {
             const due = Store.amountDue(o);
             const cash = !done && due > 0;
+            // Candado de asistencia: sin confirmación del cliente el paquete no se entrega
+            const confirmado = done || !window.Asistencias || Asistencias.puedeEntregar(o.reference);
             return `<div class="pkg${done ? ' pkg--done' : ''}">
                 <div class="pkg__main">
                     <div class="pkg__name">${esc(o.customer_name)}</div>
@@ -113,7 +115,10 @@
                 ${done
                     ? `<span class="pkg__due pkg__due--paid">${due > 0 ? money(due) + ' por cobrar' : 'Pagado'}</span>`
                     : `<span class="pkg__due">${cash ? money(due) : ''}</span>
-                       <button class="pkg__go" data-open="${o.id}">${cash ? 'Cobrar' : 'Entregar'}</button>`}
+                       ${confirmado
+                           ? `<button class="pkg__go" data-open="${o.id}">${cash ? 'Cobrar' : 'Entregar'}</button>`
+                           : `<button class="pkg__go pkg__go--lock" disabled title="El cliente no ha confirmado">Esperando ✅</button>`}`}
+                ${done ? '' : (window.Asistencias ? Asistencias.botonera(o) : '')}
             </div>`;
         };
 
@@ -126,6 +131,9 @@
             html += hechos.map(o => fila(o, true)).join('');
         }
         $('list').innerHTML = html;
+
+        // Banner de asistencias: dice si se puede salir a repartir
+        if (window.Asistencias) Asistencias.render(pendientes);
     }
 
     function render() {

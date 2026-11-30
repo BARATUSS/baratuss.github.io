@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ff9686">
 <title>Entrega · Baratuss</title>
-<link rel="stylesheet" href="entregas.css?v=20261124m">
+<link rel="stylesheet" href="entregas.css?v=20261130a">
 </head>
 <body>
 
@@ -41,6 +41,7 @@
 </div>
 
 <div class="list">
+    <div id="asistBanner" class="asist-banner"></div>
     <div class="list__title" id="pendingTitle">Por entregar</div>
     <div id="list"></div>
 </div>
@@ -75,7 +76,8 @@
 </script>
 <script src="store.js"></script>
 <script src="real.js"></script>
-<script src="entregas.js?v=20261124m"></script>
+<script src="asistencias.js?v=20261130a"></script>
+<script src="entregas.js?v=20261130a"></script>
 <script>
     document.addEventListener('DOMContentLoaded', () => {
         if (typeof REAL === 'undefined' || REAL.modo() !== 'real') return;

@@ -1,0 +1,309 @@
+/* ============================================================
+   MI CUENTA — pedidos, favoritos, cupones, facturas y datos
+   ------------------------------------------------------------
+   Lee con la sesión del cliente (RLS: cada quien ve lo suyo).
+   Novedades: compara el estado del pedido con el último visto
+   guardado en este dispositivo y marca los que cambiaron.
+   ============================================================ */
+(function () {
+    'use strict';
+
+    const SUPABASE_URL = 'https://lizybztwnlrlvsrmgnug.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_m85uJKNu8Izi5ujT8ukWWQ_XvEMOToA';
+    const KEY_VISTO = 'cuenta_pedidos_visto_v1';
+
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const money = n => '$' + Number(n || 0).toFixed(2);
+
+    let sb = null, yo = null, perfil = null;
+
+    function toast(m) {
+        const t = $('toast');
+        if (!t) return;
+        t.textContent = m; t.className = 'toast on';
+        clearTimeout(toast._t);
+        toast._t = setTimeout(() => { t.className = 'toast'; }, 2600);
+    }
+
+    const ESTADOS = {
+        pendiente: ['Pendiente', 'warn'],
+        pagado: ['Pagado', 'ok'],
+        aprobado: ['Pagado', 'ok'],
+        preparando: ['Preparando', 'warn'],
+        listo: ['Listo para entrega', 'ok'],
+        en_ruta: ['En ruta', 'ok'],
+        enviado: ['En camino', 'ok'],
+        entregado: ['Entregado', 'ok'],
+        cancelado: ['Cancelado', 'bad'],
+        rechazado: ['Pago rechazado', 'bad'],
+        devuelto: ['Devuelto', 'bad'],
+    };
+
+    function chip(status) {
+        const [txt, cls] = ESTADOS[status] || [status || '—', ''];
+        return `<span class="chip ${cls ? 'chip--' + cls : ''}">${esc(txt)}</span>`;
+    }
+
+    const fmtFecha = iso => iso
+        ? new Date(iso).toLocaleDateString('es-SV', { day: '2-digit', month: 'short', year: 'numeric' })
+        : '';
+
+    /* ---------------- novedades (notificación de compra) ---------------- */
+    function visto() {
+        try { return JSON.parse(localStorage.getItem(KEY_VISTO)) || {}; } catch (e) { return {}; }
+    }
+    function marcarVisto(ref, status) {
+        const v = visto(); v[ref] = status;
+        try { localStorage.setItem(KEY_VISTO, JSON.stringify(v)); } catch (e) { }
+    }
+
+    /* ---------------- pedidos ---------------- */
+    async function cargarPedidos() {
+        const cont = $('listaPedidos');
+        const { data, error } = await sb.from('orders')
+            .select('id,reference,total,status,payment_status,created_at,delivery_point,delivery_type,items,factura_numero')
+            .eq('user_id', yo.id)
+            .order('created_at', { ascending: false })
+            .limit(60);
+
+        if (error) { cont.innerHTML = `<div class="empty">No se pudieron cargar tus pedidos (${esc(error.message)}).</div>`; return; }
+        if (!data || !data.length) {
+            cont.innerHTML = `<div class="empty">Todavía no tenés pedidos.<br><a href="index.html">Ver la tienda →</a></div>`;
+            return;
+        }
+
+        const v = visto();
+        let nuevas = 0;
+        cont.innerHTML = data.map(o => {
+            const cambio = v[o.reference] && v[o.reference] !== o.status;
+            if (cambio) nuevas++;
+            let items = [];
+            try {
+                items = typeof o.items === 'string' ? JSON.parse(o.items) : (o.items || []);
+            } catch (e) { items = []; }
+            const lista = (items || []).slice(0, 6).map(it => {
+                const nom = it.name || it.nombre || ('Producto ' + (it.id || ''));
+                const qty = it.qty || it.cantidad || 1;
+                const talla = it.size || it.talla ? ` · ${esc(it.size || it.talla)}` : '';
+                return `<li><span>${esc(nom)}${talla} ×${qty}</span></li>`;
+            }).join('');
+            return `<div class="card">
+                <div class="card__top">
+                    <div>
+                        <div class="card__ref">${esc(o.reference)} ${cambio ? '<span class="chip chip--ok">actualizado</span>' : ''}</div>
+                        <div class="card__fecha">${fmtFecha(o.created_at)}${o.delivery_point ? ' · ' + esc(o.delivery_point) : ''}</div>
+                    </div>
+                    <div class="card__total">${money(o.total)}</div>
+                </div>
+                <div style="margin-top:8px">${chip(o.status)}</div>
+                ${lista ? `<ul class="card__items">${lista}</ul>` : ''}
+            </div>`;
+        }).join('');
+
+        const b = $('bPedidos');
+        if (b) b.innerHTML = nuevas ? `<span class="badge">${nuevas}</span>` : '';
+        if (nuevas) {
+            $('novedades').innerHTML = `<div class="aviso"><b>Tenés ${nuevas} pedido(s) con novedades.</b> Te marcamos cuáles cambiaron de estado.</div>`;
+        }
+        // lo visto se actualiza al abrir la pestaña de pedidos
+        data.forEach(o => marcarVisto(o.reference, o.status));
+    }
+
+    /* ---------------- favoritos ---------------- */
+    async function cargarFavoritos() {
+        const cont = $('listaFav');
+        const { data: favs, error } = await sb.from('wishlists').select('id,product_id,created_at').eq('user_id', yo.id);
+        if (error) { cont.innerHTML = `<div class="empty">No se pudieron cargar tus favoritos.</div>`; return; }
+        if (!favs || !favs.length) {
+            cont.innerHTML = `<div class="empty">Todavía no guardaste favoritos.</div>`;
+            return;
+        }
+        const ids = favs.map(f => f.product_id).filter(Boolean);
+        let prods = [];
+        if (ids.length) {
+            const r = await sb.from('inventory').select('id,nombre,sale_price,imagen_url,stock,estado').in('id', ids);
+            prods = r.data || [];
+        }
+        const porId = {};
+        prods.forEach(p => { porId[p.id] = p; });
+
+        cont.innerHTML = favs.map(f => {
+            const p = porId[f.product_id];
+            if (!p) return '';
+            const agotado = Number(p.stock || 0) <= 0;
+            return `<div class="card fav">
+                <img src="${esc(p.imagen_url || '')}" alt="" onerror="this.style.visibility='hidden'">
+                <div style="flex:1">
+                    <div class="fav__name">${esc(p.nombre)}</div>
+                    <div class="fav__price">${money(p.sale_price)} ${agotado ? '<span class="chip chip--bad">agotado</span>' : ''}</div>
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
+                    <a class="btn btn--ghost btn--sm" href="index.html">Ver</a>
+                    <button class="btn btn--ghost btn--sm" data-quitar="${f.id}">Quitar</button>
+                </div>
+            </div>`;
+        }).join('') || `<div class="empty">Todavía no guardaste favoritos.</div>`;
+
+        const b = $('bFav');
+        if (b) b.innerHTML = favs.length ? `<span class="badge">${favs.length}</span>` : '';
+    }
+
+    async function quitarFavorito(id) {
+        const { error } = await sb.from('wishlists').delete().eq('id', id).eq('user_id', yo.id);
+        if (error) { toast('No se pudo quitar'); return; }
+        toast('Quitado de favoritos');
+        cargarFavoritos();
+    }
+
+    /* ---------------- cupones ---------------- */
+    async function cargarCupones() {
+        const cont = $('listaCupones');
+        const correo = (perfil && perfil.email) || (yo.email || '');
+        let filas = [];
+        const r1 = await sb.from('cupones').select('codigo,valor,tipo,expira_en,usado_en,activo').eq('user_id', yo.id);
+        if (!r1.error && r1.data) filas = r1.data;
+        if (!filas.length && correo) {
+            const r2 = await sb.from('cupones').select('codigo,valor,tipo,expira_en,usado_en,activo').eq('cliente_email', correo);
+            if (!r2.error && r2.data) filas = r2.data;
+        }
+        if (!filas.length) {
+            cont.innerHTML = `<div class="empty">No tenés cupones por ahora.<br>Al registrarte ganás 10% de bienvenida.</div>`;
+            return;
+        }
+        const hoy = Date.now();
+        cont.innerHTML = filas.map(c => {
+            const vencido = c.expira_en && new Date(c.expira_en).getTime() < hoy;
+            const usado = !!c.usado_en;
+            const estado = usado ? '<span class="chip chip--bad">usado</span>' : (vencido ? '<span class="chip chip--bad">vencido</span>' : '<span class="chip chip--ok">disponible</span>');
+            const cuando = c.expira_en ? 'Vence ' + fmtFecha(c.expira_en) : 'Sin vencimiento';
+            return `<div class="card cupon">
+                <div class="cupon__code">${esc(c.codigo)}</div>
+                <div style="flex:1">
+                    <div class="fav__name">${c.tipo === 'porcentaje' ? Number(c.valor) + '% de descuento' : money(c.valor) + ' de descuento'}</div>
+                    <div class="mini">${cuando} ${estado}</div>
+                </div>
+                ${!usado && !vencido ? `<button class="btn btn--ghost btn--sm" data-copiar="${esc(c.codigo)}">Copiar</button>` : ''}
+            </div>`;
+        }).join('');
+        const b = $('bCup');
+        const libres = filas.filter(c => !c.usado_en && (!c.expira_en || new Date(c.expira_en).getTime() >= hoy)).length;
+        if (b) b.innerHTML = libres ? `<span class="badge">${libres}</span>` : '';
+    }
+
+    /* ---------------- facturas ---------------- */
+    async function cargarFacturas() {
+        const cont = $('listaFacturas');
+        const correo = (perfil && perfil.email) || (yo.email || '');
+        if (!correo) { cont.innerHTML = `<div class="empty">No hay facturas a tu nombre.</div>`; return; }
+        const { data, error } = await sb.from('fac_facturas')
+            .select('numero,numero_control,fecha_emision,total,estado,pdf_url')
+            .eq('email_cliente', correo)
+            .order('fecha_emision', { ascending: false })
+            .limit(40);
+        if (error) { cont.innerHTML = `<div class="empty">No se pudieron cargar tus facturas.</div>`; return; }
+        if (!data || !data.length) { cont.innerHTML = `<div class="empty">Todavía no tenés facturas emitidas.</div>`; return; }
+        cont.innerHTML = data.map(f => `<div class="card">
+            <div class="card__top">
+                <div>
+                    <div class="card__ref">Factura ${esc(f.numero || '—')}</div>
+                    <div class="card__fecha">${fmtFecha(f.fecha_emision)}</div>
+                </div>
+                <div class="card__total">${money(f.total)}</div>
+            </div>
+            <div class="row">
+                ${f.pdf_url ? `<a class="btn btn--ghost btn--sm" href="${esc(f.pdf_url)}" target="_blank" rel="noopener">Ver PDF</a>` : '<span class="mini">Sin PDF adjunto</span>'}
+            </div>
+        </div>`).join('');
+    }
+
+    /* ---------------- mis datos ---------------- */
+    async function cargarDatos() {
+        const { data } = await sb.from('profiles')
+            .select('name,email,phone,address,city,dui')
+            .eq('id', yo.id).maybeSingle();
+        perfil = data || {};
+        $('dNombre').value = perfil.name || '';
+        $('dCorreo').value = perfil.email || yo.email || '';
+        $('dTelefono').value = perfil.phone || '';
+        $('dDireccion').value = perfil.address || '';
+        $('dCiudad').value = perfil.city || '';
+        const nom = (perfil.name || '').split(' ')[0];
+        if (nom) $('hola').textContent = 'Hola, ' + nom;
+    }
+
+    async function guardarDatos() {
+        const cambios = {
+            phone: ($('dTelefono').value || '').trim() || null,
+            address: ($('dDireccion').value || '').trim() || null,
+            city: ($('dCiudad').value || '').trim() || null,
+        };
+        const { error } = await sb.from('profiles').update(cambios).eq('id', yo.id);
+        if (error) { toast('No se pudo guardar: ' + error.message); return; }
+        toast('Datos guardados');
+        cargarDatos();
+    }
+
+    /* ---------------- arranque ---------------- */
+    async function init() {
+        if (!window.supabase || !window.supabase.createClient) {
+            $('listaPedidos').innerHTML = '<div class="empty">Falta cargar la librería. Recargá la página.</div>';
+            return;
+        }
+        sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        const { data: ses } = await sb.auth.getSession();
+        yo = ses && ses.session ? ses.session.user : null;
+
+        if (!yo) {
+            $('sinSesion').hidden = false;
+            $('conSesion').hidden = true;
+            $('holaSub').textContent = 'Iniciá sesión para ver tus pedidos y cupones.';
+            return;
+        }
+
+        $('sinSesion').hidden = true;
+        $('conSesion').hidden = false;
+        $('btnSalir').hidden = false;
+
+        await cargarDatos();
+        cargarPedidos();
+        cargarFavoritos();
+        cargarCupones();
+        cargarFacturas();
+    }
+
+    document.addEventListener('click', (ev) => {
+        const tab = ev.target.closest && ev.target.closest('.tab');
+        if (tab) {
+            const id = tab.getAttribute('data-tab');
+            document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t === tab));
+            document.querySelectorAll('.panel').forEach(p => p.classList.toggle('on', p.id === 'p-' + id));
+            if (id === 'pedidos') { $('novedades').innerHTML = ''; cargarPedidos(); }
+            if (id === 'favoritos') cargarFavoritos();
+            if (id === 'cupones') cargarCupones();
+            if (id === 'facturas') cargarFacturas();
+            if (id === 'datos') cargarDatos();
+            return;
+        }
+        const q = ev.target.closest && ev.target.closest('[data-quitar]');
+        if (q) { quitarFavorito(q.getAttribute('data-quitar')); return; }
+        const c = ev.target.closest && ev.target.closest('[data-copiar]');
+        if (c) {
+            const code = c.getAttribute('data-copiar');
+            try { navigator.clipboard.writeText(code); toast('Código copiado: ' + code); }
+            catch (e) { toast('Código: ' + code); }
+            return;
+        }
+    });
+
+    const salir = $('btnSalir');
+    if (salir) salir.addEventListener('click', async () => {
+        if (sb) await sb.auth.signOut();
+        location.href = 'index.html';
+    });
+
+    const guardar = $('btnGuardarDatos');
+    if (guardar) guardar.addEventListener('click', guardarDatos);
+
+    init();
+})();
