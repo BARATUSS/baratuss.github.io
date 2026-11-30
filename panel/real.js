@@ -57,7 +57,12 @@ const REAL = {
     SB_URL: 'https://lizybztwnlrlvsrmgnug.supabase.co',
     SB_ANON: 'sb_publishable_m85uJKNu8Izi5ujT8ukWWQ_XvEMOToA',
 
-    fuente() { return (typeof window !== 'undefined' && window.PANEL_FUENTE) || 'proxy'; },
+    fuente() {
+        if (window.PANEL_FUENTE) return window.PANEL_FUENTE;
+        /* Red de seguridad: publicado no existe el proxy local, así que va directo */
+        const h = location.hostname;
+        return (h === '127.0.0.1' || h === 'localhost' || h === '') ? 'proxy' : 'directo';
+    },
 
     async token() {
         try {
@@ -162,7 +167,11 @@ const REAL = {
     /* ---------------- cargar todo y poblar el panel ---------------- */
     async cargar() {
         const [inv, ord, inc, cup, ree, des, mov, prov, prof, cfg, ven] = await Promise.all([
-            this.tabla('inventory?select=*&order=id.desc&limit=2000'),
+            this.tabla('inventory?select=*&order=id.desc&limit=2000').catch(e => {
+                this.ultimoError = e.message;
+                this.falloInventario = true;
+                return [];
+            }),
             this.tabla('orders?select=*&order=created_at.desc&limit=2000').catch(() => []),
             this.tabla('incidencias_entrega?select=*&order=creado_en.desc&limit=500').catch(() => []),
             this.tabla('cupones?select=*&order=creado_en.desc&limit=500').catch(() => []),
@@ -195,6 +204,9 @@ const REAL = {
 
         /* Rastro para la interfaz */
         window.__real = {
+            origen: this.fuente(),
+            error: this.ultimoError || null,
+            conInventarioReal: datos.products.some(p => p.inventario_id),
             cargado: new Date().toISOString(),
             productos: datos.products.length,
             pedidos: datos.orders.length,

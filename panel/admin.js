@@ -365,7 +365,8 @@ function renderInventario() {
                 <td>
                     <div class="prod-cell">
                         <div class="prod-cell__ico">${p.image_url
-                ? `<img class="prod-cell__img" src="${esc(p.image_url)}" alt="" loading="lazy">`
+                ? `<img class="prod-cell__img" src="${esc(p.image_url)}" alt="" loading="lazy"
+                        onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:'${CAT_ICON[p.category] || '🛍️'}'}))">`
                 : CAT_ICON[p.category]}</div>
                         <div>
                             <div class="prod-cell__name">${esc(p.name)}</div>
@@ -2195,6 +2196,29 @@ document.addEventListener('DOMContentLoaded', () => {
             renderOrdersBadge();
             renderGroupBadge();
             renderCurrent();
+
+            const aviso = document.getElementById('modoRealAviso');
+            if (info && !info.conInventarioReal) {
+                /* Llegaron los datos de ejemplo: se dice en pantalla, no se disimula */
+                if (aviso) {
+                    aviso.hidden = false;
+                    aviso.style.background = '#fef2f2';
+                    aviso.style.borderBottomColor = '#fecaca';
+                    aviso.style.color = '#991b1b';
+                    aviso.innerHTML = '<b>⚠ No se pudo leer Supabase</b> · ' +
+                        (info.error || 'sin detalle') +
+                        '<span>Estás viendo los productos de ejemplo. Origen: ' + info.origen + '</span>';
+                }
+                toast('⚠ No se pudo leer Supabase: ' + (info.error || ''), true);
+                return;
+            }
+
+            if (aviso) {
+                aviso.innerHTML = '<b>🔌 Datos reales de Baratuss</b> · ' +
+                    info.productos + ' productos · ' + info.fotos + ' con foto · ' +
+                    info.pedidos + ' pedidos' +
+                    '<span>Las vistas Insumos, Promociones, Asesores y Calendario siguen con datos de ejemplo porque su tabla aún no existe.</span>';
+            }
             toast('🔌 Datos reales · ' + info.productos + ' productos · ' +
                 info.pedidos + ' pedidos · ' + info.fotos + ' con foto');
         }).catch((e) => {

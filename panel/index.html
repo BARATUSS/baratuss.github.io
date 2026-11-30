@@ -28,8 +28,8 @@
 })();
 </script>
 <title>Panel — Baratuss</title>
-<link rel="stylesheet" href="styles.css?v=20261130a">
-<link rel="stylesheet" href="admin.css?v=20261130a">
+<link rel="stylesheet" href="styles.css?v=20261130b">
+<link rel="stylesheet" href="admin.css?v=20261130b">
 </head>
 <body>
 
@@ -1435,22 +1435,25 @@
     <script>
         window.PANEL_FUENTE = 'directo';
         window.PANEL_MODO_DEFECTO = 'real';
-        window.__sb = window.supabase.createClient('https://lizybztwnlrlvsrmgnug.supabase.co', 'sb_publishable_m85uJKNu8Izi5ujT8ukWWQ_XvEMOToA');
+        window.__sb = window.supabase
+            ? window.supabase.createClient('https://lizybztwnlrlvsrmgnug.supabase.co', 'sb_publishable_m85uJKNu8Izi5ujT8ukWWQ_XvEMOToA')
+            : null;
+        window.__sinSupabaseJs = !window.supabase;
     </script>
-    <script src="store.js?v=20261130a"></script>
-    <script src="real.js?v=20261130a"></script>
-<script src="contingencias.js?v=20261130a"></script>
-<script src="admin.js?v=20261130a"></script>
-<script src="resultados.js?v=20261130a"></script>
-<script src="promos.js?v=20261130a"></script>
-<script src="analisis.js?v=20261130a"></script>
-<script src="operacion.js?v=20261130a"></script>
-    <script src="catalogo.js?v=20261130a"></script>
-    <script src="insumos.js?v=20261130a"></script>
-    <script src="ventas.js?v=20261130a"></script>
-<script src="cancelaciones.js?v=20261130a"></script>
-<script src="calendario.js?v=20261130a"></script>
-<script src="negocio.js?v=20261130a"></script>
-<script src="contingencias-ui.js?v=20261130a"></script>
+    <script src="store.js?v=20261130b"></script>
+    <script src="real.js?v=20261130b"></script>
+<script src="contingencias.js?v=20261130b"></script>
+<script src="admin.js?v=20261130b"></script>
+<script src="resultados.js?v=20261130b"></script>
+<script src="promos.js?v=20261130b"></script>
+<script src="analisis.js?v=20261130b"></script>
+<script src="operacion.js?v=20261130b"></script>
+    <script src="catalogo.js?v=20261130b"></script>
+    <script src="insumos.js?v=20261130b"></script>
+    <script src="ventas.js?v=20261130b"></script>
+<script src="cancelaciones.js?v=20261130b"></script>
+<script src="calendario.js?v=20261130b"></script>
+<script src="negocio.js?v=20261130b"></script>
+<script src="contingencias-ui.js?v=20261130b"></script>
 </body>
 </html>
