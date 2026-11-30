@@ -1278,11 +1278,79 @@ function renderPuntosCards() {
     cont.innerHTML = html;
 }
 
+/* ============================================================
+   HORA EXACTA DEL DÍA ELEGIDO
+   El mapa pide bloques de 30 minutos: Mié 9:00-12:00 / 14:00-16:00 /
+   19:00-21:00 · Sáb 9:00-11:00 / 12:30-14:00.
+   Los turnos se generan desde la ventana que tiene cada punto.
+   ============================================================ */
+function horariosDelPunto(valor) {
+    const m = /\((\d{2}):(\d{2})\s*-\s*(\d{2}):(\d{2})\)/.exec(String(valor || ''));
+    if (!m) return [];
+    const desde = Number(m[1]) * 60 + Number(m[2]);
+    const hasta = Number(m[3]) * 60 + Number(m[4]);
+    const lista = [];
+    for (let t = desde; t <= hasta; t += 30) {
+        const h = Math.floor(t / 60), mm = t % 60;
+        const h12 = ((h + 11) % 12) + 1;
+        const suf = h < 12 ? 'AM' : 'PM';
+        lista.push({
+            valor: String(h).padStart(2, '0') + ':' + String(mm).padStart(2, '0'),
+            texto: h12 + ':' + String(mm).padStart(2, '0') + ' ' + suf,
+        });
+    }
+    return lista;
+}
+
+function renderHorasPuntos() {
+    const sel = $('checkout-point');
+    const cont = $('horas-cards');
+    const grupo = $('checkout-hora-group');
+    const campo = $('checkout-hora');
+    if (!sel || !cont || !grupo || !campo) return;
+
+    const lista = horariosDelPunto(sel.value);
+    if (!lista.length) {
+        grupo.style.display = 'none';
+        cont.innerHTML = '';
+        campo.value = '';
+        return;
+    }
+    grupo.style.display = '';
+    const actual = campo.value;
+    cont.innerHTML = lista.map(h =>
+        `<button type="button" class="hora-card${h.valor === actual ? ' hora-card--activo' : ''}"
+                 data-valor="${h.valor}" onclick="elegirHora(this)">${h.texto}</button>`
+    ).join('');
+    if (actual && !lista.some(h => h.valor === actual)) campo.value = '';
+}
+
+function elegirHora(btn) {
+    const campo = $('checkout-hora');
+    if (!campo || !btn) return;
+    campo.value = btn.dataset.valor;
+    document.querySelectorAll('.hora-card').forEach(b => b.classList.toggle('hora-card--activo', b === btn));
+    updateCheckoutUI();
+}
+
+// Punto + hora en un solo texto (lo que se guarda en el pedido)
+function puntoElegido() {
+    const dm = document.querySelector('input[name="delivery-method"]:checked')?.value || 'punto';
+    const selC807 = $('checkout-c807-point');
+    if (dm === 'c807') {
+        return (selC807 && selC807.value) ? selC807.value : 'Agencia C807';
+    }
+    const base = ($('checkout-point') && $('checkout-point').value) ? $('checkout-point').value : 'Punto BARATUSS';
+    const hora = ($('checkout-hora') && $('checkout-hora').value) ? $('checkout-hora').value : '';
+    return hora ? base + ' · ' + hora : base;
+}
+
 function elegirPunto(btn) {
     const sel = $('checkout-point');
     if (!sel || !btn) return;
     sel.value = btn.dataset.valor;
     if (typeof showPointWhatsApp === 'function') showPointWhatsApp();
+    if (typeof renderHorasPuntos === 'function') renderHorasPuntos();
     document.querySelectorAll('.punto-card').forEach(b => {
         const activo = b === btn;
         b.classList.toggle('punto-card--activo', activo);
@@ -2922,6 +2990,8 @@ function iniciarCheckoutPasos() {
     _coConfirmado = false;
     codigoAplicado = null;
     if ($('cupon-select')) $('cupon-select').value = '';
+    if ($('checkout-hora')) $('checkout-hora').value = '';
+    if ($('checkout-hora-group')) $('checkout-hora-group').style.display = 'none';
 
     // Se ocultan TODAS las secciones y se muestran solo las de esta compra
     document.querySelectorAll('.checkout-step').forEach(sec => {
@@ -2998,7 +3068,14 @@ function continuarPaso(i) {
     }
     if (paso.id === 'step-entrega') {
         const dm = document.querySelector('input[name="delivery-method"]:checked')?.value || 'punto';
-        const punto = dm === 'c807' ? ($('checkout-c807-point')?.value || 'Agencia C807') : ($('checkout-point')?.value || 'Punto BARATUSS');
+        // Con retiro en punto hay que elegir la HORA exacta, no solo el día
+        if (dm === 'punto' && !($('checkout-hora') && $('checkout-hora').value)) {
+            const cuadro = $('checkout-hora-group');
+            if (cuadro) { cuadro.style.display = ''; cuadro.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+            showToast('⏰ Elegí la hora de tu entrega');
+            return;
+        }
+        const punto = puntoElegido();
         marcarCompletado(i, '📦 ' + (dm === 'c807' ? 'Agencia C807 · ' + punto : punto));
         siguiente();
         cargarCuponesCheckout();
@@ -3033,7 +3110,7 @@ function renderResumenFinal() {
     const box = $('checkout-resumen-final');
     if (!box) return;
     const dm = document.querySelector('input[name="delivery-method"]:checked')?.value || 'punto';
-    const punto = dm === 'c807' ? ($('checkout-c807-point')?.value || 'Agencia C807') : ($('checkout-point')?.value || 'Punto BARATUSS');
+    const punto = puntoElegido();
     const pm = document.querySelector('input[name="pay-method"]:checked')?.value || 'tarjeta';
     const nombre = ($('checkout-name').value || '').trim() || '—';
     const tel = normalizarTelefono($('checkout-phone').value);
@@ -3199,6 +3276,7 @@ function pintarCheckoutAbierto() {
     consultarBienvenida();          // 10% de bienvenida: consulta y refresca el total
     mostrarResumenCompra();
     renderPuntosCards();            // días/puntos con la fecha real de la próxima entrega
+    renderHorasPuntos();            // turnos de 30 min del punto que esté elegido
     toggleFacturaUI();
     if (typeof showPointWhatsApp === 'function') showPointWhatsApp();
     reservarCarrito();              // aparta 5 min (el primero que llega gana)
@@ -3278,7 +3356,7 @@ function updateCheckoutUI() {
     // Si ya completó entrega y cambió el método de pago, refresco el chip del paso 1
     if (checkoutCompletados['step-entrega']) {
         const dm2 = document.querySelector('input[name="delivery-method"]:checked')?.value || 'punto';
-        const punto2 = dm2 === 'c807' ? ($('checkout-c807-point')?.value || 'Agencia C807') : ($('checkout-point')?.value || 'Punto BARATUSS');
+        const punto2 = puntoElegido();
         checkoutResumenes['step-entrega'] = '📦 ' + (dm2 === 'c807' ? 'Agencia C807 · ' + punto2 : punto2);
         refrescarPasos();
     }
@@ -3302,7 +3380,7 @@ async function wompiCheckout() {
     const phone = datos.tel;
     const deliveryMethod = document.querySelector('input[name="delivery-method"]:checked').value;
     const isC807 = deliveryMethod === 'c807';
-    const punto = isC807 ? ($('checkout-c807-point').value || 'Agencia C807') : ($('checkout-point').value || 'Punto BARATUSS');
+    const punto = puntoElegido();
     const fee = isC807 ? C807_FEE : 0;
     const baseTotal = getCartTotal();
     const descCuponTarjeta = descuentoCodigo(baseTotal);
@@ -3432,7 +3510,7 @@ async function cashCheckout() {
     if (!fac.ok) { showToast(fac.error); return; }
 
     // Efectivo: siempre retiro en punto BARATUSS (C807 no existe con efectivo)
-    const punto = $('checkout-point').value || 'Punto BARATUSS';
+    const punto = puntoElegido();
     const fee = 0; // puntos BARATUSS son gratis
     
     const items = [...cart];

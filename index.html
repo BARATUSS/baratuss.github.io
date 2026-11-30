@@ -40,7 +40,11 @@
     .checkout-step--done { border-color:#e0f0e6; }
     .checkout-step--done .checkout-step__num { background:#1a7f4b; color:#fff; }
     .checkout-step--done .checkout-step__estado { color:#1a7f4b; font-weight:700; }
-    .checkout-step__intro { font-weight:600; font-size:.92rem; color:#3a3230; margin-bottom:12px; }
+.horas-cards { display:flex; flex-wrap:wrap; gap:6px; }
+    .hora-card { font-size:.78rem; padding:7px 12px; border:1.5px solid #ecd9d5; border-radius:999px; background:#fff; cursor:pointer; color:#3a3230; }
+    .hora-card:hover { border-color:#ffb3a8; }
+    .hora-card--activo { border-color:#ff9686; background:#ffece8; font-weight:700; color:#b9453a; }
+        .checkout-step__intro { font-weight:600; font-size:.92rem; color:#3a3230; margin-bottom:12px; }
     /* Encuesta de perfilamiento (3 preguntas) */
     #encuesta-box { background:#fff7f5; border:1.5px solid #ffd9d2; border-radius:14px; padding:14px; }
     #encuesta-box .enc-q { margin-bottom:10px; }
@@ -745,17 +749,24 @@
                     <!-- Tarjetas dinámicas de día/punto. El <select> de abajo queda OCULTO como fuente de
                          datos (misma lógica de siempre: cashCheckout/wompiCheckout leen su .value). -->
                     <div id="puntos-cards" class="puntos-cards"></div>
+
+                    <!-- HORA EXACTA dentro del día elegido (turnos de 30 minutos) -->
+                    <div class="form-group" id="checkout-hora-group" style="display:none;margin-top:14px;">
+                        <label>Elegí la hora <small style="opacity:.7;">(turnos de 30 minutos)</small></label>
+                        <div id="horas-cards" class="horas-cards"></div>
+                        <input type="hidden" id="checkout-hora" value="">
+                    </div>
                     <select id="checkout-point" onchange="showPointWhatsApp()" style="display:none;">
                         <optgroup label="📅 Miércoles — entrega con Cindy">
-                            <option value="Mié — Metrocentro (08:00-12:00)">Metrocentro San Salvador · 08:00–12:00</option>
-                            <option value="Mié — Plaza Merliot (14:00-17:00)">Plaza Merliot · 14:00–17:00</option>
+                            <option value="Mié — Metrocentro (09:00-12:00)">Metrocentro San Salvador · 09:00–12:00</option>
+                            <option value="Mié — Plaza Merliot (14:00-16:00)">Plaza Merliot · 14:00–16:00</option>
                         </optgroup>
                         <optgroup label="📅 Sábado — entrega con Cindy">
-                            <option value="Sáb — Metrocentro (08:00-10:00)">Metrocentro San Salvador · 08:00–10:00</option>
-                            <option value="Sáb — Plaza Merliot (12:00-14:00)">Plaza Merliot · 12:00–14:00</option>
+                            <option value="Sáb — Metrocentro (09:00-11:00)">Metrocentro San Salvador · 09:00–11:00</option>
+                            <option value="Sáb — Plaza Merliot (12:30-14:00)">Plaza Merliot · 12:30–14:00</option>
                         </optgroup>
-                        <optgroup label="🏠 Casa Matriz — Santa Tecla">
-                            <option value="Casa Matriz — coordinar hora">Casa Matriz (Santa Tecla) · coordinamos la hora por WhatsApp</option>
+                        <optgroup label="🏠 Casa Matriz — Santa Tecla (noche)">
+                            <option value="Casa Matriz (19:00-21:00)">Casa Matriz (Santa Tecla) · 07:00–09:00 PM</option>
                         </optgroup>
                     </select>
                     <small style="opacity:.7;display:block;margin-top:6px;">
@@ -1358,6 +1369,6 @@
 
 <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="scripts.js?v=20261130lugares"></script>
+<script src="scripts.js?v=20261130horas"></script>
 </body>
 </html>
