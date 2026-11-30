@@ -117,6 +117,7 @@ async function loadProductsFromSupabase() {
                 reservadoToken: p.reservado_token || null
             }));
             renderProducts(currentFilter);
+            ajustarCarritoAlStock(true);   // un carrito viejo no puede pedir más de lo que hay
             updateCartUI();
         }
     } catch (e) {
@@ -141,14 +142,8 @@ async function loadProductsFromSupabase() {
                     if (detailProduct && detailProduct.id === nuevo.id && detailStock) {
                         detailStock.textContent = stockNuevo <= 0 ? '❌ Agotado' : (stockNuevo <= 3 ? `⚠️ Solo quedan ${stockNuevo}` : `✅ Disponible (${stockNuevo})`);
                     }
-                    // Quitar del carrito si se agotó
-                    const enCarrito = cart.filter(i => i.id === nuevo.id);
-                    if (enCarrito.length && stockNuevo <= 0) {
-                        cart = cart.filter(i => i.id !== nuevo.id);
-                        saveCart();
-                        updateCartUI();
-                        showToast('😔 Un artículo de tu carrito se agotó y fue removido');
-                    }
+                    // Si otro comprador se llevó unidades, el carrito se ajusta al stock real
+                    ajustarCarritoAlStock(true);
                 }
             }
         ).subscribe();
@@ -1111,12 +1106,53 @@ function removeFromCart(key) {
 function updateQty(key, delta) {
     const item = cart.find(i => i.key === key);
     if (!item) return;
+
+    // 🛒 TOPE REAL DE INVENTARIO: el "+" del carrito no puede pasar de lo que hay.
+    // Si solo existe 1 unidad, la segunda se rechaza (antes sumaba y quedaba descuadrado
+    // con el inventario). Se cuenta el total del producto entre todas sus tallas.
+    if (delta > 0) {
+        const prod = products.find(p => p.id === item.id);
+        if (!prod) { showToast('❌ Este producto ya no está disponible'); removeFromCart(key); return; }
+        const stockDisp = prod ? Math.max(0, Number(prod.stock) || 0) : 0;
+        const totalEnCarrito = cart.filter(i => i.id === item.id).reduce((s, i) => s + (i.qty || 0), 0);
+        if (stockDisp <= 0) { showToast('❌ Se agotó mientras lo mirabas'); return; }
+        if (totalEnCarrito >= stockDisp) {
+            showToast('⚠️ Solo hay ' + stockDisp + (stockDisp === 1 ? ' unidad' : ' unidades') + ' de este producto');
+            return;
+        }
+    }
+
     item.qty += delta;
     if (item.qty <= 0) { removeFromCart(key); return; }
+    item.reservadoHasta = Date.now() + RESERVA_MINUTOS * 60 * 1000;
     saveCart(); updateCartUI();
+    // La reserva de 5 min se renueva con la cantidad nueva
+    reservarMiCarrito([{ id: item.id, qty: item.qty }]);
 }
 function getCartTotal() { return cart.reduce((sum, item) => sum + item.price * item.qty, 0); }
 function saveCart() { localStorage.setItem('baratuss_cart', JSON.stringify(cart)); }
+
+// 🛒 El carrito nunca puede pedir más de lo que hay en inventario.
+// Se corre al cargar la página (por si quedó guardado un carrito viejo con 2 de 1),
+// al cambiar el stock en vivo y antes de abrir el checkout.
+function ajustarCarritoAlStock(avisar) {
+    if (!Array.isArray(products) || products.length === 0) return false;   // catálogo aún sin cargar
+    let cambio = false;
+    cart = cart.filter(item => {
+        const prod = products.find(p => p.id === item.id);
+        if (!prod) { cambio = true; return false; }                        // ya no existe / está pausado
+        const stock = Math.max(0, Number(prod.stock) || 0);
+        if (stock <= 0) { cambio = true; return false; }                    // agotado
+        if ((item.qty || 1) > stock) { item.qty = stock; cambio = true; }   // recorta al tope
+        return true;
+    });
+    if (cambio) {
+        saveCart();
+        updateCartUI();
+        if (avisar) showToast('🛒 Ajustamos tu carrito al inventario disponible');
+    }
+    return cambio;
+}
 
 // Quita del carrito los productos cuya reserva de 5 min ya venció, para que no
 // queden "fantasmas" que se vean en el carrito pero ya estén libres en la tienda.
@@ -1141,7 +1177,13 @@ function updateCartUI() {
         return;
     }
     cartFooter.style.display = 'block';
-    cartItems.innerHTML = cart.map(item => `
+    cartItems.innerHTML = cart.map(item => {
+        // Tope por producto: si ya está todo lo que hay, el "+" se apaga
+        const prod = products.find(p => p.id === item.id);
+        const tope = prod ? Math.max(0, Number(prod.stock) || 0) : 0;
+        const enCarrito = cart.filter(i => i.id === item.id).reduce((s, i) => s + (i.qty || 0), 0);
+        const lleno = prod ? enCarrito >= tope : false;
+        return `
         <div class="cart-item">
             <div class="cart-item__img">${item.image ? `<img src="${item.image}" alt="${item.name}" class="cart-item__photo" onerror="this.replaceWith(document.createTextNode('🛍️'))">` : (item.emoji || '🛍️')}</div>
             <div class="cart-item__info">
@@ -1150,12 +1192,13 @@ function updateCartUI() {
                 <div class="cart-item__qty">
                     <button onclick="updateQty('${item.key}', -1)">−</button>
                     <span>${item.qty}</span>
-                    <button onclick="updateQty('${item.key}', 1)">+</button>
+                    <button onclick="updateQty('${item.key}', 1)" ${lleno ? 'disabled title="Ya está todo el inventario disponible" style="opacity:.35;cursor:not-allowed;"' : ''}>+</button>
                 </div>
+                ${lleno ? `<div class="cart-item__tope" style="font-size:.72rem;color:#b07b3a;margin-top:4px;">Máximo disponible: ${tope}</div>` : ''}
             </div>
             <button class="cart-item__remove" onclick="removeFromCart('${item.key}')"><i class="fas fa-trash-alt"></i></button>
-        </div>
-    `).join('');
+        </div>`;
+    }).join('');
     cartTotal.textContent = `$${getCartTotal().toFixed(2)}`;
 }
 
@@ -1269,7 +1312,7 @@ function quitarDelCheckout(key) {
 }
 
 // ===== CART SIDEBAR =====
-function openCart() { limpiarReservasExpiradas(); cartSidebar.classList.add('open'); cartOverlay.classList.add('open'); document.body.style.overflow = 'hidden'; videoCarrito('play'); }
+function openCart() { limpiarReservasExpiradas(); ajustarCarritoAlStock(false); cartSidebar.classList.add('open'); cartOverlay.classList.add('open'); document.body.style.overflow = 'hidden'; videoCarrito('play'); }
 // 🎬 El video del carrito arranca al abrirlo y se pausa al cerrarlo (así no gasta datos ✅)
 function videoCarrito(accion) {
     const v = document.getElementById('cart-video-el');
