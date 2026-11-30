@@ -69,32 +69,66 @@
         },
 
         esReal() {
-            try { return typeof REAL !== 'undefined' && REAL && typeof REAL.tabla === 'function' && Store && Store.modo === 'real'; }
-            catch (e) { return false; }
+            try {
+                if (typeof REAL === 'undefined' || !REAL || typeof REAL.tabla !== 'function') return false;
+                if (typeof Store === 'undefined' || !Store) return false;
+                if (typeof Store.esReal === 'function') return Store.esReal();
+                return Store.modo === 'real';
+            } catch (e) { return false; }
+        },
+
+        leerLocal() {
+            let raw = null;
+            try { raw = JSON.parse(localStorage.getItem(KEY)); } catch (e) { raw = null; }
+            if (!Array.isArray(raw) || !raw.length) {
+                raw = SEED.map((s, i) => Object.assign({ id: i + 1, activo: true }, s));
+                this.datos = raw;
+                this.guardarLocal();
+            }
+            return raw;
         },
 
         async cargar() {
+            let filas = null;
+            this.enNube = false;
             if (this.esReal()) {
                 try {
-                    const filas = await REAL.tabla('lugares_entrega?select=*&order=orden.asc,id.asc');
-                    this.datos = (filas || []).map(f => Object.assign({}, f, {
-                        hora_desde: this.hhmm(f.hora_desde),
-                        hora_hasta: this.hhmm(f.hora_hasta),
-                    }));
+                    filas = await REAL.tabla('lugares_entrega?select=*&order=orden.asc,id.asc');
                     this.error = '';
                 } catch (e) {
                     this.error = String(e.message || e);
-                    this.datos = [];
+                    filas = null;
                 }
+            }
+            if (Array.isArray(filas) && filas.length) {
+                this.datos = filas.map(f => Object.assign({}, f, {
+                    hora_desde: this.hhmm(f.hora_desde),
+                    hora_hasta: this.hhmm(f.hora_hasta),
+                }));
+                this.enNube = true;
+                this.guardarLocal();          // copia local de respaldo
             } else {
-                let raw = null;
-                try { raw = JSON.parse(localStorage.getItem(KEY)); } catch (e) { raw = null; }
-                if (!raw) { raw = SEED.map((s, i) => Object.assign({ id: i + 1, activo: true }, s)); this.guardarLocal(); }
-                this.datos = raw;
+                // Sin tabla (o modo muestra): se trabaja con lo guardado en este dispositivo.
+                this.datos = this.leerLocal();
             }
             this.cargado = true;
             this.render();
             return this.datos;
+        },
+
+        /* Aplica un cambio en la lista local (siempre funciona) */
+        aplicarLocal(datos) {
+            if (this.editando) {
+                const i = this.datos.findIndex(x => String(x.id) === String(this.editando));
+                if (i >= 0) this.datos[i] = Object.assign({}, this.datos[i], datos);
+            } else {
+                const id = Math.max(0, ...this.datos.map(x => Number(x.id) || 0)) + 1;
+                datos.id = id;
+                datos.orden = this.datos.length + 1;
+                datos.activo = datos.activo !== false;
+                this.datos.push(datos);
+            }
+            this.guardarLocal();
         },
 
         guardarLocal() {
@@ -105,13 +139,21 @@
             const cont = gid('lugLista');
             if (!cont) return;
 
+            let cabecera = '';
             if (this.error) {
-                cont.innerHTML = `<div class="lug-aviso">No se pudo leer la tabla <b>lugares_entrega</b>: ${esc(this.error)}.<br>
-                    Corré el SQL <code>2026-11-30_lugares_entrega.sql</code> en Supabase.</div>`;
-                return;
+                cabecera = `<div class="lug-aviso">
+                    <b>Casa Matriz y los demás lugares se guardan en este dispositivo.</b><br>
+                    Para que la tienda y otros dispositivos los vean falta crear la tabla en Supabase.
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+                        <a class="btn btn--ghost btn--xs" href="https://supabase.com/dashboard/project/lizybztwnlrlvsrmgnug/sql/new" target="_blank" rel="noopener">Abrir SQL Editor</a>
+                        <button class="btn btn--ghost btn--xs" type="button" onclick="Lugares.copiarSQL()">Copiar el SQL</button>
+                    </div>
+                    <small style="display:block;margin-top:6px;opacity:.75;">(${esc(this.error)})</small>
+                </div>`;
             }
+
             if (!this.datos.length) {
-                cont.innerHTML = `<div class="lug-aviso">Todavía no hay lugares. Agregá el primero con el botón de arriba.</div>`;
+                cont.innerHTML = cabecera + `<div class="lug-aviso">Todavía no hay lugares. Agregá el primero con el botón de arriba.</div>`;
                 return;
             }
 
@@ -136,7 +178,32 @@
             }).join('');
 
             const faltan = this.datos.filter(l => !l.direccion).length;
-            cont.innerHTML = (faltan ? `<div class="lug-aviso lug-aviso--suave">Faltan ${faltan} dirección(es) por poner. Casa Matriz es tu casa: agregala con el link de Google Maps.</div>` : '') + filas;
+            cont.innerHTML = cabecera
+                + (faltan ? `<div class="lug-aviso lug-aviso--suave">Faltan ${faltan} dirección(es) por poner. Casa Matriz es tu casa: agregala con el link de Google Maps.</div>` : '')
+                + filas;
+        },
+
+        copiarSQL() {
+            const sql = [
+                'create table if not exists public.lugares_entrega (',
+                '  id bigint generated by default as identity primary key,',
+                '  nombre text not null, dia text, hora_desde time, hora_hasta time,',
+                '  direccion text, maps_url text, lat double precision, lng double precision,',
+                '  activo boolean not null default true, orden int not null default 0,',
+                '  creado_en timestamptz not null default now()',
+                ');',
+                'alter table public.lugares_entrega enable row level security;',
+                'create policy "lugares_lee_todos" on public.lugares_entrega for select to anon, authenticated using (true);',
+                'create policy "lugares_admin_escribe" on public.lugares_entrega for all to authenticated',
+                '  using (exists (select 1 from public.profiles p where p.id = auth.uid() and p.is_admin = true))',
+                '  with check (exists (select 1 from public.profiles p where p.id = auth.uid() and p.is_admin = true));'
+            ].join('\n');
+            try {
+                navigator.clipboard.writeText(sql);
+                _avisar('SQL copiado — pegalo en el SQL Editor de Supabase');
+            } catch (e) {
+                _avisar('No se pudo copiar; usá el archivo del repositorio', true);
+            }
         },
 
         abrir(id) {
@@ -187,69 +254,60 @@
             };
         },
 
+        /* Guarda SIEMPRE en este dispositivo; si la tabla existe, también en Supabase */
         async guardar() {
             const datos = this.leerForm();
             if (!datos) return;
+            const editando = this.editando;
 
-            if (this.esReal()) {
-                try {
-                    if (this.editando) {
-                        await REAL.escribir('PATCH', 'lugares_entrega?id=eq.' + this.editando, datos);
-                    } else {
-                        datos.orden = (this.datos.reduce((m, l) => Math.max(m, Number(l.orden) || 0), 0) || 0) + 1;
-                        await REAL.escribir('POST', 'lugares_entrega', datos);
-                    }
-                    this.cerrar();
-                    await this.cargar();
-                    _avisar('Lugar guardado');
-                } catch (e) {
-                    _avisar('No se pudo guardar: ' + e.message, true);
-                }
-                return;
-            }
-
-            // modo muestra
-            if (this.editando) {
-                const i = this.datos.findIndex(x => String(x.id) === String(this.editando));
-                if (i >= 0) this.datos[i] = Object.assign({}, this.datos[i], datos);
-            } else {
-                const id = Math.max(0, ...this.datos.map(x => Number(x.id) || 0)) + 1;
-                datos.id = id;
-                datos.orden = this.datos.length + 1;
-                this.datos.push(datos);
-            }
-            this.guardarLocal();
+            this.aplicarLocal(datos);
             this.cerrar();
             this.render();
             _avisar('Lugar guardado');
+
+            if (!this.esReal()) return;
+            try {
+                if (editando) {
+                    await REAL.escribir('PATCH', 'lugares_entrega?id=eq.' + editando, datos);
+                } else {
+                    const copia = Object.assign({}, datos);
+                    delete copia.id;
+                    copia.orden = this.datos.length;
+                    await REAL.escribir('POST', 'lugares_entrega', copia);
+                }
+                this.error = '';
+                await this.cargar();
+                _avisar('Lugar guardado y publicado en la tienda');
+            } catch (e) {
+                this.error = String(e.message || e);
+                this.render();
+            }
         },
 
         async alternar(id) {
             const l = this.datos.find(x => String(x.id) === String(id));
             if (!l) return;
             const nuevo = l.activo === false;
-            if (this.esReal()) {
-                try { await REAL.escribir('PATCH', 'lugares_entrega?id=eq.' + id, { activo: nuevo }); await this.cargar(); }
-                catch (e) { _avisar('No se pudo cambiar: ' + e.message, true); }
-                return;
-            }
             l.activo = nuevo;
             this.guardarLocal();
             this.render();
+            if (!this.esReal()) return;
+            try { await REAL.escribir('PATCH', 'lugares_entrega?id=eq.' + id, { activo: nuevo }); }
+            catch (e) { this.error = String(e.message || e); this.render(); }
         },
 
         async eliminar() {
             if (!this.editando) return;
             if (!confirm('¿Borrar este lugar? No se puede deshacer.')) return;
-            if (this.esReal()) {
-                try { await REAL.escribir('DELETE', 'lugares_entrega?id=eq.' + this.editando); this.cerrar(); await this.cargar(); _avisar('Lugar borrado'); }
-                catch (e) { _avisar('No se pudo borrar: ' + e.message, true); }
-                return;
-            }
-            this.datos = this.datos.filter(x => String(x.id) !== String(this.editando));
+            const id = this.editando;
+            this.datos = this.datos.filter(x => String(x.id) !== String(id));
             this.guardarLocal();
             this.cerrar();
             this.render();
+            _avisar('Lugar borrado');
+            if (!this.esReal()) return;
+            try { await REAL.escribir('DELETE', 'lugares_entrega?id=eq.' + id); }
+            catch (e) { this.error = String(e.message || e); this.render(); }
         },
 
         /* Abre Google Maps con la dirección escrita (para sacar el link) */
