@@ -651,14 +651,24 @@
                                 Confirmar ✅
                             </button>
                         </div>
+                        <button type="button" id="verif-correo-reenviar" onclick="enviarCodigoCorreo()" hidden
+                                style="display:block;width:100%;margin-top:9px;padding:11px;border:1.5px solid #3a52a8;border-radius:10px;background:#fff;color:#3a52a8;font-weight:700;font-size:.84rem;cursor:pointer;">
+                            🔄 Reenviar código
+                        </button>
                         <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:9px;">
                             <small style="font-size:.73rem;color:#6b7280;line-height:1.45;flex:1;min-width:180px;">
                                 ¿No te llegó? Mirá en <b>Spam</b> o <b>Promociones</b>. Pasados <b>30 s</b> podés pedir otro código con el mismo botón.
                             </small>
-                            <button type="button" onclick="document.getElementById('checkout-verif-email').value='';document.getElementById('checkout-verif-email').focus();document.getElementById('verif-correo-msg').textContent='✏️ Escribí el correo correcto y tocá “Enviarme el código”.';"
-                                    style="background:none;border:none;padding:0;color:#3a52a8;font:inherit;font-size:.73rem;font-weight:700;text-decoration:underline;cursor:pointer;">
-                                ✏️ Usar otro correo
-                            </button>
+                            <div style="display:flex;gap:12px;flex-wrap:wrap;">
+                                <button type="button" onclick="document.getElementById('checkout-verif-email').value='';document.getElementById('checkout-verif-email').focus();document.getElementById('verif-correo-msg').textContent='✏️ Escribí el correo correcto y tocá “Enviarme el código”.';"
+                                        style="background:none;border:none;padding:0;color:#3a52a8;font:inherit;font-size:.73rem;font-weight:700;text-decoration:underline;cursor:pointer;">
+                                    ✏️ Usar otro correo
+                                </button>
+                                <button type="button" onclick="const r=document.querySelector('input[name=verif-medio][value=whatsapp]');if(r){r.checked=true;}cambiarMedioVerificacion();"
+                                        style="background:none;border:none;padding:0;color:#25a35a;font:inherit;font-size:.73rem;font-weight:700;text-decoration:underline;cursor:pointer;">
+                                    💬 Mejor confirmo por WhatsApp
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -1439,6 +1449,6 @@
 
 <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="scripts.js?v=20261130codigo"></script>
+<script src="scripts.js?v=20261130reenvio"></script>
 </body>
 </html>

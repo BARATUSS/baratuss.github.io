@@ -2909,6 +2909,8 @@ function elegirVerificacionCorreo() {
     if (grupo) grupo.scrollIntoView({ behavior: 'smooth', block: 'center' });
     const input = $('checkout-verif-email');
     if (input) setTimeout(() => input.focus(), 350);
+    // Apenas abre, preguntamos si ese correo ya está confirmado (para no pedir códigos al aire)
+    setTimeout(() => { try { revisarPanelCorreo(); } catch (e) { } }, 400);
 }
 
 async function correoEstaVerificado(correo) {
@@ -2923,26 +2925,85 @@ async function correoEstaVerificado(correo) {
     } catch (_e) { return true; }   // si no se puede consultar, NO bloquear la venta
 }
 
-/* Cuenta atrás del botón de reenvío (30 s por defecto) */
+/* ============================================================
+   VERIFICACIÓN POR CORREO — estado claro, sin mentir nunca
+   Estados del panel:
+     inicial   → "Enviarme el código"
+     enviado   → "🔄 Reenviar código" + cuenta atrás (30 s)
+     verificado→ ✅ ya confirmado, sin botones de envío
+   ============================================================ */
 let verifCorreoTimer = null;
+
+function correoValido(c) { return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(c || '').trim()); }
+
+function pintarCorreoVerificado() {
+    const msg = $('verif-correo-msg');
+    if (msg) msg.innerHTML = '✅ <b>Este correo ya está confirmado.</b> No hace falta ningún código: seguí con tu pedido 💗';
+    const enviar = $('verif-correo-enviar'); if (enviar) enviar.style.display = 'none';
+    const re = $('verif-correo-reenviar'); if (re) { re.hidden = true; re.disabled = true; }
+    const inp = $('verif-correo-codigo'); if (inp) { inp.value = ''; inp.disabled = true; }
+    const conf = $('verif-correo-confirmar'); if (conf) conf.style.display = 'none';
+    clearInterval(verifCorreoTimer);
+}
+
+function pintarCorreoInicial() {
+    const enviar = $('verif-correo-enviar'); if (enviar) { enviar.style.display = ''; enviar.disabled = false; enviar.textContent = 'Enviarme el código 📧'; }
+    const re = $('verif-correo-reenviar'); if (re) { re.hidden = true; re.disabled = false; }
+    const inp = $('verif-correo-codigo'); if (inp) inp.disabled = false;
+    const conf = $('verif-correo-confirmar'); if (conf) { conf.style.display = ''; conf.textContent = 'Confirmar ✅'; }
+    clearInterval(verifCorreoTimer);
+}
+
+/* El botón de reenvío cuenta 30 s y después se habilita */
 function arrancarCuentaReenvio(segundos) {
-    const btn = $('verif-correo-enviar');
-    if (!btn) return;
+    const re = $('verif-correo-reenviar');
+    const enviar = $('verif-correo-enviar');
+    if (!re) return;
+    if (enviar) enviar.style.display = 'none';     // ya se envió: manda el de reenvío
+    re.hidden = false;
     clearInterval(verifCorreoTimer);
     let s = Math.max(0, Number(segundos) || 30);
     const pintar = () => {
         if (s > 0) {
-            btn.disabled = true;
-            btn.textContent = 'Reenviar en 0:' + String(s).padStart(2, '0');
+            re.disabled = true;
+            re.textContent = '🔄 Reenviar en 0:' + String(s).padStart(2, '0');
             s--;
         } else {
             clearInterval(verifCorreoTimer);
-            btn.disabled = false;
-            btn.textContent = 'Reenviar código 📧';
+            re.disabled = false;
+            re.textContent = '🔄 Reenviar código';
         }
     };
     pintar();
     verifCorreoTimer = setInterval(pintar, 1000);
+}
+
+/* Le pregunta al servidor si ese correo ya está confirmado (para no mostrar botones al aire) */
+async function estadoCorreoVerif(correo) {
+    try {
+        const r = await fetch(VERIF_ESTADO_URL, {
+            method: 'POST', headers: HEADERS_PAGOS,
+            body: JSON.stringify({ correo: String(correo || '').trim().toLowerCase() })
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!d || !d.interruptor) return 'desconocido';
+        if (d.interruptor !== 'activo') return 'libre';
+        return d.correo_verificado ? 'verificado' : 'pendiente';
+    } catch (_e) { return 'desconocido'; }
+}
+
+async function revisarPanelCorreo() {
+    const correo = ($('checkout-verif-email').value || '').trim().toLowerCase();
+    if (!correoValido(correo)) return;
+    const estado = await estadoCorreoVerif(correo);
+    if (estado === 'verificado') { pintarCorreoVerificado(); return; }
+    if (estado === 'pendiente') {
+        pintarCorreoInicial();
+        const msg = $('verif-correo-msg');
+        if (msg && /ya está confirmado/i.test(msg.textContent)) {
+            msg.textContent = '💗 Te mandamos un código de 6 números a tu correo.';
+        }
+    }
 }
 
 async function enviarCodigoCorreo() {
@@ -2963,12 +3024,11 @@ async function enviarCodigoCorreo() {
 
         // 1) El correo YA estaba confirmado: no se manda nada (y está bien)
         if (d && d.ok && d.motivo === 'ya_verificado') {
-            // El servidor no manda código porque el correo YA está confirmado.
-            $('verif-correo-msg').innerHTML = '✅ <b>Este correo ya está confirmado.</b> No hace falta otro código 💗';
+            // El servidor no manda código porque el correo YA está confirmado:
+            // el panel lo dice y esconde los botones de envío (nunca "te lo mandé" en falso).
+            pintarCorreoVerificado();
             const panel = $('checkout-verificacion-correo');
             if (panel) panel.style.display = 'none';
-            clearInterval(verifCorreoTimer);
-            if (btn) btn.style.display = '';
             showToast('✅ Tu correo ya estaba confirmado');
             return;
         }
@@ -3007,6 +3067,15 @@ async function enviarCodigoCorreo() {
         btn.disabled = false;
     }
 }
+
+// El correo cambió: volvemos al estado inicial y consultamos
+document.addEventListener('change', (ev) => {
+    if (ev.target && ev.target.id === 'checkout-verif-email') {
+        pintarCorreoInicial();
+        $('verif-correo-msg').textContent = '💗 Te mandamos un código de 6 números a tu correo.';
+        revisarPanelCorreo();
+    }
+});
 
 async function confirmarCodigoCorreo() {
     const correo = ($('checkout-verif-email').value || '').trim().toLowerCase();
