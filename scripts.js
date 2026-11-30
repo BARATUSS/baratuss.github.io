@@ -1062,6 +1062,21 @@ async function liberarMiReserva(items) {
 function addToCart(id, size) {
     const product = products.find(p => p.id === id);
     if (!product) return;
+
+    // 👗 TALLA OBLIGATORIA: si el producto tiene tallas, no se puede añadir sin elegir una.
+    // Cualquier botón "Añadir" (tarjeta, favoritos, comprar ahora) pasa por acá, así que
+    // este es el único candado que hace falta. Si no eligió, se abre la ficha para que elija.
+    const tallas = Array.isArray(product.sizes) ? product.sizes.filter(Boolean) : [];
+    if (tallas.length && !size) {
+        showToast('⚠️ Elegí tu talla primero');
+        if (typeof openDetailModal === 'function') openDetailModal(id);
+        return;
+    }
+    if (size && tallas.length && tallas.indexOf(size) < 0) {
+        showToast('❌ Esa talla no está disponible');
+        return;
+    }
+
     const key = size ? id + '-' + size : String(id);
     let existing = cart.find(item => item.key === key);
     const reservaMs = RESERVA_MINUTOS * 60 * 1000;
@@ -1143,6 +1158,9 @@ function ajustarCarritoAlStock(avisar) {
         if (!prod) { cambio = true; return false; }                        // ya no existe / está pausado
         const stock = Math.max(0, Number(prod.stock) || 0);
         if (stock <= 0) { cambio = true; return false; }                    // agotado
+        // Tiene tallas y la línea quedó sin talla (carrito viejo): hay que volver a elegirla
+        const tallas = Array.isArray(prod.sizes) ? prod.sizes.filter(Boolean) : [];
+        if (tallas.length && !item.size) { cambio = true; return false; }
         if ((item.qty || 1) > stock) { item.qty = stock; cambio = true; }   // recorta al tope
         return true;
     });
@@ -3048,9 +3066,12 @@ const _fcoVerMas = $('fco-ver-mas');
 if (_fcoVerMas) _fcoVerMas.addEventListener('click', verMasArticulos);
 
 function openCheckoutModal() {
+    // Antes de cobrar: el carrito tiene que estar en paz con el inventario y con las tallas.
+    // Si hubo que corregir algo (stock o una línea vieja sin talla), se avisa y no se sigue.
+    if (ajustarCarritoAlStock(true)) return;
+    if (cart.length === 0) return;
     // La reserva de 5 minutos se renueva cada vez que abre el checkout
     reservarMiCarrito(cart);
-    if (cart.length === 0) return;
     closeCart();
     // Autocompletar datos del usuario logueado
     if (currentUser) {
