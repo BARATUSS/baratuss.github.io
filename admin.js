@@ -1637,9 +1637,6 @@ const PUNTOS_ENTREGA = [
     { val: 'Plaza Merliot',   destino: 'Jue — Plaza Merliot (17:00-19:00)' },
     { val: 'Metrocentro',     destino: 'Sáb — Metrocentro (10:00-12:00)' },
     { val: 'Casa Matriz',     destino: 'Coordinar — Casa Matriz Santa Tecla' },
-    { val: 'Paseo El Carmen', destino: 'Coordinar — Paseo El Carmen' },
-    { val: 'C.C. La Skina',   destino: 'Coordinar — C.C. La Skina' },
-    { val: 'Santa Tecla',     destino: 'Coordinar — Santa Tecla (personal)' },
     { val: 'Domicilio',       destino: 'Domicilio (motorista) — $2.50' },
 ];
 function destinoPara(punto) {
