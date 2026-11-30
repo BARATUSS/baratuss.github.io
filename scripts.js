@@ -1512,6 +1512,16 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
     // 👤 Nombre de usuario = código de amiga (30-sep-2026): validar y chequear que esté libre.
     const username = (document.getElementById('register-username').value || '').trim().toUpperCase().replace(/[^A-Z0-9._-]/g, '');
     if (username.length < 3) { showToast('👤 Elegí un nombre de usuario de al menos 3 letras o números'); return; }
+
+    // 🎁 Encuesta de perfilamiento: las 3 preguntas se contestan al crear la cuenta
+    const encuesta = leerEncuesta();
+    if (!encuesta) {
+        const box = $('encuesta-box');
+        if (box) box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        showToast('🎁 Respondé las 3 preguntas para recibir tu cupón de 10%');
+        return;
+    }
+
     btn.disabled = true; btn.textContent = 'Creando cuenta...';
 
     try {
@@ -1546,14 +1556,90 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
         return;
     }
     
-    // 🎁 Bienvenida: mandar el cupón de 10% por WhatsApp (al confirmar, no al esperar).
+    // 🎁 Bienvenida + encuesta (los datos se leen ANTES de limpiar el formulario)
     const nuevoUserId = result?.data?.user?.id || null;
+    const correoNuevo = regCorreo();
+    const claveNueva = document.getElementById('register-password').value;
+    guardarEncuesta(nuevoUserId, encuesta, phone);
     enviarCuponBienvenida(phone, name, nuevoUserId).catch(() => {});
-    
-    showToast('✅ Cuenta creada. Revisá tu correo para verificar.');
-    showLoginForm();
     e.target.reset();
+
+    // Entra directo: no la mandamos a "iniciar sesión" otra vez
+    const entra = await loginUser(correoNuevo, claveNueva).catch(() => ({ error: 'no' }));
+    if (entra && !entra.error) {
+        showToast('✅ ¡Cuenta creada! Ya estás dentro · tu cupón de 10% está en Mis cupones 💗');
+    } else {
+        showToast('✅ Cuenta creada. Iniciá sesión para entrar.');
+        showLoginForm();
+    }
 });
+
+/* ============================================================
+   ENCUESTA DE PERFILAMIENTO (3 preguntas) → cupón de 10%
+   Se responde al crear la cuenta. Guarda en `encuestas_perfil`
+   (si la tabla no existe todavía, la respuesta no se pierde:
+   queda en localStorage y se reintenta después).
+   ============================================================ */
+function leerEncuesta() {
+    const v = (n) => document.querySelector('input[name="' + n + '"]:checked')?.value || null;
+    const r = { interes: v('enc-interes'), origen: v('enc-origen'), edad: v('enc-edad') };
+    if (!r.interes || !r.origen || !r.edad) return null;
+    return r;
+}
+
+// Reintenta mandar las encuestas que quedaron guardadas localmente
+async function flushEncuestasPendientes() {
+    let cola = [];
+    try { cola = JSON.parse(localStorage.getItem('baratuss_encuestas_pend') || '[]'); } catch (e) { return; }
+    if (!cola.length) return;
+    const quedan = [];
+    for (const fila of cola) {
+        try {
+            const res = await fetch(SUPABASE_URL + '/rest/v1/encuestas_perfil', {
+                method: 'POST',
+                headers: {
+                    'apikey': SUPABASE_ANON_KEY,
+                    'Authorization': 'Bearer ' + SUPABASE_ANON_KEY,
+                    'Content-Type': 'application/json',
+                    'Prefer': 'return=minimal'
+                },
+                body: JSON.stringify(fila)
+            });
+            if (!res.ok) quedan.push(fila);
+        } catch (e) { quedan.push(fila); }
+    }
+    try { localStorage.setItem('baratuss_encuestas_pend', JSON.stringify(quedan)); } catch (e) { }
+}
+
+async function guardarEncuesta(userId, r, telefono) {
+    const fila = {
+        user_id: userId || null,
+        telefono: telefono || null,
+        interes: r.interes,
+        origen: r.origen,
+        edad: r.edad,
+        creado_en: new Date().toISOString(),
+    };
+    try {
+        const res = await fetch(SUPABASE_URL + '/rest/v1/encuestas_perfil', {
+            method: 'POST',
+            headers: {
+                'apikey': SUPABASE_ANON_KEY,
+                'Authorization': 'Bearer ' + SUPABASE_ANON_KEY,
+                'Content-Type': 'application/json',
+                'Prefer': 'return=minimal'
+            },
+            body: JSON.stringify(fila)
+        });
+        if (res.ok) return true;
+    } catch (e) { /* tabla pendiente o sin red */ }
+    try {
+        const cola = JSON.parse(localStorage.getItem('baratuss_encuestas_pend') || '[]');
+        cola.push(fila);
+        localStorage.setItem('baratuss_encuestas_pend', JSON.stringify(cola));
+    } catch (e) { }
+    return false;
+}
 
 // 🔒 Verificación al crear cuenta (30-sep-2026): conecta los botones.
 $('reg-verif-correo-enviar').addEventListener('click', regVerificarCorreo);
@@ -2745,27 +2831,40 @@ function gateIrRegistro() {
 
 function gateIrInvitado() {
     closePagarGate();
+    checkoutInvitado = true;      // compra sin cuenta: sí se piden edad y datos
     openCheckoutModal();
-    reanudarCheckoutTrasPuerta();
 }
 
 // ===== CHECKOUT PROGRESIVO (24-sep-2026) · 10 pasos colapsables + puerta FIC =====
-const CHECKOUT_PASOS = [
+/* ============================================================
+   PASOS DEL CHECKOUT — se muestran según quién está comprando
+   ------------------------------------------------------------
+   CON SESIÓN  → Pago · Entrega · Cupón · Confirmar · Factura
+                 (nombre, teléfono y DUI salen del perfil: no se preguntan)
+   INVITADA    → Pago · Edad · Datos · Entrega · Cupón · Confirmar · Factura
+   Fuera: "Más artículos" (repetía el carrito) y "Contacto" (repetía los datos).
+   ============================================================ */
+const CHECKOUT_PASOS_TODOS = [
     { id: 'step-pago',      icono: '💳', titulo: 'Pago' },
-    { id: 'step-fve',       icono: '🎂', titulo: 'Edad' },
-    { id: 'step-contacto',  icono: '💌', titulo: 'Datos' },
-    { id: 'step-fco',       icono: '🛍️', titulo: 'Más artículos' },
-    { id: 'step-co',        icono: '📇', titulo: 'Contacto' },
+    { id: 'step-fve',       icono: '🎂', titulo: 'Edad',            soloInvitado: true },
+    { id: 'step-contacto',  icono: '💌', titulo: 'Datos',           soloInvitado: true },
     { id: 'step-entrega',   icono: '📦', titulo: 'Entrega' },
     { id: 'step-cupon',     icono: '🎟️', titulo: 'Cupón' },
     { id: 'step-confirmar', icono: '🛍️', titulo: 'Confirmar' },
     { id: 'step-ffo',       icono: '🧾', titulo: 'Factura' },
     { id: 'step-fcc',       icono: '🏢', titulo: 'Crédito fiscal' },
 ];
+let CHECKOUT_PASOS = [];          // los que aplican a esta compra (se arma al abrir)
+let checkoutInvitado = false;     // true = eligió "seguir como invitada" en la puerta
+
+function pasosCheckout() {
+    const invitada = !currentUser || checkoutInvitado;
+    return CHECKOUT_PASOS_TODOS.filter(p => !p.soloInvitado || invitada);
+}
 let checkoutPasoActual = 0;
 let checkoutCompletados = {};
 let checkoutResumenes = {};
-let _coConfirmado = false;   // CO: si la clienta ya confirmó sus datos bloqueados
+let _coConfirmado = false;
 
 function renderCheckoutProgress() {
     const cont = $('checkout-progress');
@@ -2816,22 +2915,42 @@ function marcarCompletado(i, resumen) {
 }
 
 function iniciarCheckoutPasos() {
+    CHECKOUT_PASOS = pasosCheckout();
     checkoutPasoActual = 0;
     checkoutCompletados = {};
     checkoutResumenes = {};
     _coConfirmado = false;
     codigoAplicado = null;
     if ($('cupon-select')) $('cupon-select').value = '';
-    CHECKOUT_PASOS.forEach((p) => {
-        const sec = $(p.id);
-        if (sec) {
-            sec.classList.remove('checkout-step--active', 'checkout-step--done');
-            const resumen = sec.querySelector('.checkout-step__resumen');
-            if (resumen) resumen.textContent = '';
-        }
+
+    // Se ocultan TODAS las secciones y se muestran solo las de esta compra
+    document.querySelectorAll('.checkout-step').forEach(sec => {
+        sec.style.display = 'none';
+        sec.classList.remove('checkout-step--active', 'checkout-step--done');
+        const resumen = sec.querySelector('.checkout-step__resumen');
+        if (resumen) resumen.textContent = '';
     });
+    CHECKOUT_PASOS.forEach((p, i) => {
+        const sec = $(p.id);
+        if (!sec) return;
+        sec.style.display = '';
+        const num = sec.querySelector('.checkout-step__num');
+        if (num) num.textContent = i + 1;                 // numeración 1..N sin huecos
+        const head = sec.querySelector('.checkout-step__head');
+        if (head) head.onclick = () => editarPaso(i);      // reemplaza el onclick fijo del HTML
+    });
+
+    // Con sesión: los datos ya están en el perfil y el paso "Datos" no existe
+    if (currentUser && !checkoutInvitado) {
+        const perfil = currentUser.profile || {};
+        if (perfil.name && $('checkout-name')) $('checkout-name').value = perfil.name;
+        if (perfil.phone && $('checkout-phone')) $('checkout-phone').value = perfil.phone;
+        if (perfil.dui && $('checkout-dui')) $('checkout-dui').value = perfil.dui;
+    } else {
+        premarcarContacto();
+    }
+
     irAPaso(0);
-    premarcarContacto();   // cliente recurrente verificado → salta contacto
 }
 
 async function premarcarContacto() {
@@ -2839,94 +2958,75 @@ async function premarcarContacto() {
     const nombre = ($('checkout-name').value || '').trim();
     if (!tel || !nombre) return;
     if (await telefonoEstaVerificado(tel)) {
-        marcarCompletado(2, '💌 ' + nombre.split(' ')[0] + ' · ' + tel.slice(3, 7) + '-' + tel.slice(7));
+        const idx = CHECKOUT_PASOS.findIndex(x => x.id === 'step-contacto');
+        if (idx >= 0) marcarCompletado(idx, '💌 ' + nombre.split(' ')[0] + ' · ' + tel.slice(3, 7) + '-' + tel.slice(7));
     }
 }
 
 function continuarPaso(i) {
-    if (i === 0) {
-        // FPP — ¿cómo querés pagar? El método se elige antes que nada; según el
-        // método se habilita/bloquea C807 en Entrega. Al continuar se abre la puerta FIC.
+    const paso = CHECKOUT_PASOS[i];
+    if (!paso) return;
+    const siguiente = () => irAPaso(Math.min(i + 1, CHECKOUT_PASOS.length - 1));
+
+    if (paso.id === 'step-pago') {
+        // FPP — ¿cómo querés pagar? (define si C807 está disponible)
         const pm = document.querySelector('input[name="pay-method"]:checked')?.value || 'tarjeta';
-        marcarCompletado(0, pm === 'tarjeta' ? '💳 Tarjeta (Wompi)' : (pm === 'transferencia' ? '💸 Transferencia' : '💵 Efectivo'));
+        marcarCompletado(i, pm === 'tarjeta' ? '💳 Tarjeta (Wompi)' : (pm === 'transferencia' ? '💸 Transferencia' : '💵 Efectivo'));
         updateCheckoutUI();
-        closeCheckoutModal();   // cierra el checkout mientras la puerta (FIC) decide
-        openPagarGate();
+        siguiente();
         return;
     }
-    if (i === 1) {
-        // FVE — ¿eres menor de edad? El formulario del paso siguiente se ajusta solo.
+    if (paso.id === 'step-fve') {
+        // FVE — ¿menor de edad? El formulario de datos se ajusta solo.
         const esMenor = document.querySelector('input[name="menor-edad"]:checked')?.value === 'si';
-        marcarCompletado(1, esMenor ? '🎂 Menor (con responsable)' : '🎂 Mayor de edad');
+        marcarCompletado(i, esMenor ? '🎂 Menor (con responsable)' : '🎂 Mayor de edad');
         toggleMenorForm();
-        irAPaso(2);
+        siguiente();
         return;
     }
-    if (i === 2) {
-        // FORMULARIO según caso: validar nombre/teléfono/DUI + menor y verificar si hace falta.
+    if (paso.id === 'step-contacto') {
+        // Datos + verificación (solo cuando no hay sesión)
         const datos = validarDatosCompra();
-        if (!datos) { irAPaso(2); return; }
+        if (!datos) return;
         garantizarVerificacion().then(ok => {
-            if (ok) {
-                marcarCompletado(2, '💌 ' + datos.nombre.split(' ')[0] + ' · ' + datos.tel.slice(3, 7) + '-' + datos.tel.slice(7));
-                consultarBienvenida(true);   // 🎁 teléfono verificado → refresca el 10% si aplica
-                _coConfirmado = false;       // al llegar a CO debe confirmar sus datos
-                irAPaso(3);
-            } else {
-                irAPaso(2);   // el bloque de verificación queda visible dentro del paso
-            }
+            if (!ok) return;
+            marcarCompletado(i, '💌 ' + datos.nombre.split(' ')[0] + ' · ' + datos.tel.slice(3, 7) + '-' + datos.tel.slice(7));
+            consultarBienvenida(true);
+            siguiente();
         });
         return;
     }
-    if (i === 3) {
-        // FCO — "seguir con mi compra" (el botón "ver más artículos" cierra el checkout).
-        marcarCompletado(3, '🛍️ Seguir con mi compra');
-        renderCoresumen();   // prepara el resumen de contacto (CO)
-        irAPaso(4);
-        return;
-    }
-    if (i === 4) {
-        // CO — contacto bloqueado: confirmar los datos (Sí/No) antes de seguir.
-        const d = coDatos();
-        if (!d.nombre || !d.tel || !d.dui) { showToast('📝 Completá tus datos antes de confirmar'); irAPaso(2); return; }
-        if (!_coConfirmado) { showToast('🔒 Confirmá si estos son tus datos (Sí o No)'); irAPaso(4); return; }
-        marcarCompletado(4, '📇 ' + (d.nombre.split(' ')[0] || '') + ' · ' + (d.tel ? d.tel.slice(3, 7) + '-' + d.tel.slice(7) : ''));
-        irAPaso(5);
-        return;
-    }
-    if (i === 5) {
-        // FE — entrega: punto BARATUSS o agencia C807 (solo tarjeta).
+    if (paso.id === 'step-entrega') {
         const dm = document.querySelector('input[name="delivery-method"]:checked')?.value || 'punto';
         const punto = dm === 'c807' ? ($('checkout-c807-point')?.value || 'Agencia C807') : ($('checkout-point')?.value || 'Punto BARATUSS');
-        marcarCompletado(5, '📦 ' + (dm === 'c807' ? 'Agencia C807 · ' + punto : punto));
-        irAPaso(6);
-        cargarCuponesCheckout();   // puebla el select con los cupones del cliente
+        marcarCompletado(i, '📦 ' + (dm === 'c807' ? 'Agencia C807 · ' + punto : punto));
+        siguiente();
+        cargarCuponesCheckout();
         updateCheckoutUI();
         return;
     }
-    if (i === 6) {
-        // CU — cupón (select desplegable) — opcional, no bloquea.
-        marcarCompletado(6, codigoEnviado() ? '🎟️ ' + codigoEnviado() : 'Sin cupón');
-        irAPaso(7);
+    if (paso.id === 'step-cupon') {
+        // CU — cupón: se elige de la lista; si no tiene, pasa sin cupón
+        marcarCompletado(i, codigoEnviado() ? '🎟️ ' + codigoEnviado() : 'Sin cupón');
+        siguiente();
         renderResumenFinal();
         updateCheckoutUI();
         return;
     }
-    if (i === 7) {
-        // CCO — confirmación: revisar el resumen y pasar a factura.
-        marcarCompletado(7, '🛍️ Revisá tu pedido');
-        irAPaso(8);
+    if (paso.id === 'step-confirmar') {
+        marcarCompletado(i, '🛍️ Revisá tu pedido');
+        siguiente();
         return;
     }
-    if (i === 8) {
-        // FFO — ¿factura? (radios) → continuar al crédito fiscal.
+    if (paso.id === 'step-ffo') {
+        // FFO — ¿factura? (consumidor final / crédito fiscal / ninguna)
         const tipo = tipoFacturaElegido();
-        marcarCompletado(8, tipo === 'ninguna' ? 'Sin factura' : (tipo === 'ccf' ? '🧾 CCF' : '🧾 Consumidor final'));
-        irAPaso(9);
+        marcarCompletado(i, tipo === 'ninguna' ? 'Sin factura' : (tipo === 'ccf' ? '🧾 CCF' : '🧾 Consumidor final'));
+        siguiente();
         toggleFacturaUI();
         return;
     }
-    // i === 9 (FCC): último paso — se confirma con el botón "Confirmar pedido", no con "Continuar".
+    // step-fcc: último paso, se cierra con el botón "Confirmar pedido".
 }
 
 function renderResumenFinal() {
@@ -2958,16 +3058,23 @@ function renderResumenFinal() {
 }
 
 document.querySelectorAll('.checkout-step__continue').forEach(btn => {
-    btn.addEventListener('click', () => continuarPaso(Number(btn.getAttribute('data-paso'))));
+    btn.addEventListener('click', () => {
+        // El índice depende de qué pasos se muestran, así que se resuelve por id
+        const sec = btn.closest('.checkout-step');
+        let idx = sec ? CHECKOUT_PASOS.findIndex(p => p.id === sec.id) : -1;
+        if (idx < 0) idx = Number(btn.getAttribute('data-paso'));
+        continuarPaso(idx);
+    });
 });
 const _omitirCupon = $('cupon-omitir');
 if (_omitirCupon) _omitirCupon.addEventListener('click', (e) => { e.preventDefault(); continuarPaso(6); });
 
 // ===== PUERTA (FIC) → REANUDAR EN FVE (paso 1) =====
 function reanudarCheckoutTrasPuerta() {
+    if (!CHECKOUT_PASOS.length) return;
     const pm = document.querySelector('input[name="pay-method"]:checked')?.value || 'tarjeta';
     marcarCompletado(0, pm === 'tarjeta' ? '💳 Tarjeta (Wompi)' : (pm === 'transferencia' ? '💸 Transferencia' : '💵 Efectivo'));
-    irAPaso(1);
+    irAPaso(Math.min(1, CHECKOUT_PASOS.length - 1));
     updateCheckoutUI();
 }
 
@@ -3067,30 +3174,37 @@ if (_fcoVerMas) _fcoVerMas.addEventListener('click', verMasArticulos);
 
 function openCheckoutModal() {
     // Antes de cobrar: el carrito tiene que estar en paz con el inventario y con las tallas.
-    // Si hubo que corregir algo (stock o una línea vieja sin talla), se avisa y no se sigue.
     if (ajustarCarritoAlStock(true)) return;
     if (cart.length === 0) return;
-    // La reserva de 5 minutos se renueva cada vez que abre el checkout
+
+    // ═══ FIC · ¿YA TIENE SESIÓN? ═══
+    // Con sesión se pasa directo a pagar: no se pregunta nada, no se verifican
+    // datos ni se repite el formulario. Sin sesión se pregunta UNA sola vez.
+    if (!currentUser && !checkoutInvitado) {
+        closeCart();
+        openPagarGate();
+        return;
+    }
+    if (currentUser) checkoutInvitado = false;
+
     reservarMiCarrito(cart);
     closeCart();
-    // Autocompletar datos del usuario logueado
-    if (currentUser) {
-        const p = currentUser.profile || {};
-        $('checkout-name').value = p.name || '';
-        $('checkout-phone').value = p.phone || '';
-        $('checkout-dui').value = p.dui || '';
-    }
-    iniciarCheckoutPasos();   // 10 pasos: arranca en FPP (¿cómo quieres pagar?)
+    iniciarCheckoutPasos();
+    pintarCheckoutAbierto();
+}
+
+// Todo lo que se refresca al abrir el checkout (lo usan las dos entradas)
+function pintarCheckoutAbierto() {
     updateCheckoutUI();
-    consultarBienvenida();   // 🎁 10% de bienvenida: consulta el estado del teléfono y refresca el total
+    consultarBienvenida();          // 10% de bienvenida: consulta y refresca el total
     mostrarResumenCompra();
-    renderPuntosCards();   // tarjetas de día/punto con la fecha real de la próxima entrega
-    toggleFacturaUI();     // estado inicial del bloque de comprobante
+    renderPuntosCards();            // días/puntos con la fecha real de la próxima entrega
+    toggleFacturaUI();
     if (typeof showPointWhatsApp === 'function') showPointWhatsApp();
-    reservarCarrito(); // NUEVO: reserva los productos por 5 min (el primero que llega gana)
+    reservarCarrito();              // aparta 5 min (el primero que llega gana)
     $('checkout-overlay').style.display = '';
     $('checkout-modal').style.display = '';
-    // 🔐 Reset de los bloques de verificación (se muestran solo si hace falta)
+    // Los bloques de verificación arrancan ocultos (solo salen si hacen falta)
     if ($('checkout-verificacion')) $('checkout-verificacion').style.display = 'none';
     if ($('checkout-verificacion-correo')) $('checkout-verificacion-correo').style.display = 'none';
     if ($('checkout-correo-verif-group')) $('checkout-correo-verif-group').style.display = 'none';
@@ -4014,3 +4128,6 @@ function initApp() {
 }
 
 initApp();
+
+// Reintenta subir encuestas que hayan quedado pendientes (si la tabla ya existe)
+setTimeout(() => { try { flushEncuestasPendientes(); } catch (e) { } }, 4000);

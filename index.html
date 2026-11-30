@@ -41,6 +41,14 @@
     .checkout-step--done .checkout-step__num { background:#1a7f4b; color:#fff; }
     .checkout-step--done .checkout-step__estado { color:#1a7f4b; font-weight:700; }
     .checkout-step__intro { font-weight:600; font-size:.92rem; color:#3a3230; margin-bottom:12px; }
+    /* Encuesta de perfilamiento (3 preguntas) */
+    #encuesta-box { background:#fff7f5; border:1.5px solid #ffd9d2; border-radius:14px; padding:14px; }
+    #encuesta-box .enc-q { margin-bottom:10px; }
+    #encuesta-box .enc-q__t { display:block; font-size:.8rem; font-weight:700; color:#3a3230; margin-bottom:6px; }
+    #encuesta-box .enc-opts { display:flex; flex-wrap:wrap; gap:6px; }
+    #encuesta-box .enc-opts label { display:inline-flex; align-items:center; gap:5px; font-size:.78rem; padding:6px 10px; border:1.5px solid #ecd9d5; border-radius:999px; background:#fff; cursor:pointer; }
+    #encuesta-box .enc-opts input { accent-color:#ff9686; margin:0; }
+    #encuesta-box .enc-opts label:has(input:checked) { border-color:#ff9686; background:#ffece8; font-weight:700; }
     .checkout-step__intro small { display:block; font-weight:400; font-size:.78rem; color:#8a6b66; margin-top:3px; line-height:1.45; }
     .checkout-step__continue { margin-top:14px; }
     .checkout-details { margin-top:12px; padding:10px 12px; border:1px solid #eee; border-radius:10px; }
@@ -1129,6 +1137,42 @@
                 <label>Contraseña</label>
                 <input type="password" id="register-password" placeholder="Mínimo 6 caracteres" required minlength="6">
             </div>
+            <!-- ENCUESTA DE PERFILAMIENTO · 3 preguntas · recompensa: cupón 10% -->
+            <div class="form-group" id="encuesta-box">
+                <label style="margin-bottom:4px;">Encuesta rápida 🎁</label>
+                <small style="display:block;margin-bottom:10px;font-size:.76rem;color:#8a6b66;">3 preguntas y te damos un cupón de <b>10%</b> (válido 30 días, un solo uso).</small>
+
+                <div class="enc-q">
+                    <span class="enc-q__t">1 · ¿Qué te interesa ver primero?</span>
+                    <div class="enc-opts">
+                        <label><input type="radio" name="enc-interes" value="ropa"><span>Ropa</span></label>
+                        <label><input type="radio" name="enc-interes" value="accesorios"><span>Accesorios</span></label>
+                        <label><input type="radio" name="enc-interes" value="maquillaje"><span>Maquillaje</span></label>
+                        <label><input type="radio" name="enc-interes" value="skincare"><span>Skincare</span></label>
+                    </div>
+                </div>
+
+                <div class="enc-q">
+                    <span class="enc-q__t">2 · ¿Cómo nos conociste?</span>
+                    <div class="enc-opts">
+                        <label><input type="radio" name="enc-origen" value="instagram"><span>Instagram</span></label>
+                        <label><input type="radio" name="enc-origen" value="amiga"><span>Una amiga</span></label>
+                        <label><input type="radio" name="enc-origen" value="otro"><span>Otro lado</span></label>
+                    </div>
+                </div>
+
+                <div class="enc-q">
+                    <span class="enc-q__t">3 · ¿En qué rango de edad estás?</span>
+                    <div class="enc-opts">
+                        <label><input type="radio" name="enc-edad" value="menos18"><span>Menos de 18</span></label>
+                        <label><input type="radio" name="enc-edad" value="18-24"><span>18 – 24</span></label>
+                        <label><input type="radio" name="enc-edad" value="25-34"><span>25 – 34</span></label>
+                        <label><input type="radio" name="enc-edad" value="35-44"><span>35 – 44</span></label>
+                        <label><input type="radio" name="enc-edad" value="45+"><span>45 o más</span></label>
+                    </div>
+                </div>
+            </div>
+
             <button type="submit" class="btn btn--primary btn--full" id="register-submit">Crear cuenta</button>
             <p class="auth-form__switch">¿Ya tenés cuenta? <a href="#" id="switch-to-login">Iniciar sesión</a></p>
         </form>
@@ -1313,6 +1357,6 @@
 
 <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="scripts.js?v=20261130talla"></script>
+<script src="scripts.js?v=20261130flujo"></script>
 </body>
 </html>
