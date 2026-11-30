@@ -2923,6 +2923,28 @@ async function correoEstaVerificado(correo) {
     } catch (_e) { return true; }   // si no se puede consultar, NO bloquear la venta
 }
 
+/* Cuenta atrás del botón de reenvío (30 s por defecto) */
+let verifCorreoTimer = null;
+function arrancarCuentaReenvio(segundos) {
+    const btn = $('verif-correo-enviar');
+    if (!btn) return;
+    clearInterval(verifCorreoTimer);
+    let s = Math.max(0, Number(segundos) || 30);
+    const pintar = () => {
+        if (s > 0) {
+            btn.disabled = true;
+            btn.textContent = 'Reenviar en 0:' + String(s).padStart(2, '0');
+            s--;
+        } else {
+            clearInterval(verifCorreoTimer);
+            btn.disabled = false;
+            btn.textContent = 'Reenviar código 📧';
+        }
+    };
+    pintar();
+    verifCorreoTimer = setInterval(pintar, 1000);
+}
+
 async function enviarCodigoCorreo() {
     const correo = ($('checkout-verif-email').value || '').trim().toLowerCase();
     if (!correo || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(correo)) {
@@ -2938,17 +2960,50 @@ async function enviarCodigoCorreo() {
             body: JSON.stringify({ correo, nombre: $('checkout-name').value.trim() })
         });
         const d = await r.json().catch(() => ({}));
+
+        // 1) El correo YA estaba confirmado: no se manda nada (y está bien)
+        if (d && d.ok && d.motivo === 'ya_verificado') {
+            // El servidor no manda código porque el correo YA está confirmado.
+            $('verif-correo-msg').innerHTML = '✅ <b>Este correo ya está confirmado.</b> No hace falta otro código 💗';
+            const panel = $('checkout-verificacion-correo');
+            if (panel) panel.style.display = 'none';
+            clearInterval(verifCorreoTimer);
+            if (btn) btn.style.display = '';
+            showToast('✅ Tu correo ya estaba confirmado');
+            return;
+        }
+
+        // 2) Código nuevo enviado
         if (d && d.ok) {
-            $('verif-correo-msg').textContent = '📬 ¡Listo! Te mandamos un código de 6 números a tu correo. Escribilo acá y dale a Confirmar ✅';
+            const seg = Number(d.segundos_reenvio) || 30;
+            $('verif-correo-msg').innerHTML = '📬 ¡Listo! Te mandamos un <b>código nuevo</b> de 6 números a <b>' + correo + '</b>.<br>'
+                + '<small style="color:#6b7280;">No lo ves? Mirá en <b>Spam / Promociones</b>. Podés pedir otro en ' + seg + ' segundos.</small>';
+            arrancarCuentaReenvio(seg);
+            const inp2 = $('verif-correo-codigo');
+            if (inp2) { inp2.disabled = false; inp2.value = ''; inp2.focus(); }
+            return;
+        }
+
+        // 3) No se pudo: explicar el motivo real
+        const motivo = d && d.motivo;
+        if (motivo === 'cooldown') {
+            const seg = Number(d.segundos_reenvio) || 30;
+            $('verif-correo-msg').textContent = '⏳ Ya te mandamos uno hace un momento. Podés pedir otro en ' + seg + ' segundos.';
+            arrancarCuentaReenvio(seg);
+        } else if (motivo === 'limite_envios' || motivo === 'limite_ip') {
+            $('verif-correo-msg').innerHTML = '⏳ Pediste varios códigos seguidos (el sistema frena para no gastar el correo).<br>'
+                + 'Probá en un rato, confirmá por WhatsApp, o escribile a Cindy 💗';
+            btn.disabled = false;
+        } else if (motivo === 'correo_invalido') {
+            $('verif-correo-msg').textContent = '✏️ Ese correo no parece válido. Revisalo y probá otra vez.';
+            btn.disabled = false;
         } else {
-            const motivo = d && d.motivo;
-            if (motivo === 'cooldown') $('verif-correo-msg').textContent = '⏳ Esperá ' + (d.segundos_reenvio || 30) + ' segundos para pedir otro código.';
-            else if (motivo === 'limite_envios' || motivo === 'limite_ip') $('verif-correo-msg').textContent = '⏳ Pediste muchos códigos seguidos. Escribile a Cindy 💗';
-            else $('verif-correo-msg').textContent = '😕 No pudimos mandar el código. Probá de nuevo o escribile a Cindy 💗';
+            $('verif-correo-msg').innerHTML = '😕 No pudimos mandar el código por correo.<br>'
+                + 'Probá de nuevo en unos segundos o confirmá por WhatsApp 💬';
+            btn.disabled = false;
         }
     } catch (_e) {
         $('verif-correo-msg').textContent = '😕 Error de conexión. Probá de nuevo 💗';
-    } finally {
         btn.disabled = false;
     }
 }
