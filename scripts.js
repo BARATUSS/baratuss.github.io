@@ -1652,11 +1652,25 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
 document.getElementById('register-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const btn = document.getElementById('register-submit');
+    // Muestra el motivo JUSTO arriba del botón (además del aviso flotante),
+    // para que nunca quede un "no pasa nada" sin explicación.
+    const regFalla = (msg) => {
+        const caja = $('register-error');
+        if (caja) {
+            caja.style.display = '';
+            caja.textContent = '⚠️ ' + msg;
+            caja.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        showToast('⚠️ ' + msg);
+        return false;
+    };
+    const regLimpiaError = () => { const caja = $('register-error'); if (caja) { caja.style.display = 'none'; caja.textContent = ''; } };
+    regLimpiaError();
     // 👧 MENOR (30-sep-2026): validar la autorización si dijo que no es mayor de edad.
     const menor = datosRegMenor();
     const duiEl = document.getElementById(menor ? 'register-dui-menor' : 'register-dui');
     const dui = normalizarDUI(duiEl ? duiEl.value : '');
-    if (!dui) { showToast('🪪 Escribí el DUI completo (9 dígitos, ej. 12345678-9)'); return; }
+    if (!dui) { regFalla('Escribí tu DUI completo (9 dígitos, ej. 12345678-9).'); return; }
     if (menor) {
         if (menor.menorNombre.length < 2) { showToast('👧 Escribí el nombre de la menor'); return; }
         if (!menor.menorFechaNac) { showToast('👧 Poné la fecha de nacimiento de la menor'); return; }
@@ -1666,19 +1680,19 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
         if (!menor.responsableTelefono) { showToast('👧 Escribí el teléfono del responsable legal'); return; }
         if (!menor.autorizacion) { showToast('👧 El responsable debe autorizar (marcá la casilla)'); return; }
     } else if (!normalizarTelefono(document.getElementById('register-phone').value)) {
-        showToast('📱 Escribí tu teléfono de 8 dígitos (ej. 7000-0000)'); return;
+        regFalla('Escribí tu teléfono de 8 dígitos (ej. 7000-0000).'); return;
     }
     // 🔒 VERIFICACIÓN (30-sep-2026): mayor un medio · menor correo + 2 teléfonos.
     const verif = await regVerificacionCompleta();
     if (!verif.ok) {
         const target = $('register-email') || $('register-phone');
         if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        showToast('🔒 Confirmá los datos de contacto para crear la cuenta');
+        regFalla('Falta confirmar ' + (verif.faltan.indexOf('medio') >= 0 ? 'tu correo o tu WhatsApp' : verif.faltan.join(' y ')) + ': tocá «Confirmar» en el recuadro de arriba.');
         return;
     }
     // 👤 Nombre de usuario = código de amiga (30-sep-2026): validar y chequear que esté libre.
     const username = (document.getElementById('register-username').value || '').trim().toUpperCase().replace(/[^A-Z0-9._-]/g, '');
-    if (username.length < 3) { showToast('👤 Elegí un nombre de usuario de al menos 3 letras o números'); return; }
+    if (username.length < 3) { regFalla('Elegí un nombre de usuario de al menos 3 letras o números (es tu código de amiga).'); return; }
 
     // 🎁 Encuesta de perfilamiento: las 3 preguntas se contestan al crear la cuenta
     const encuesta = leerEncuesta();
@@ -1687,7 +1701,7 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
         if (box) box.scrollIntoView({ behavior: 'smooth', block: 'center' });
         const faltan = 3 - encRespuestas().filter(Boolean).length;
         encuestaRecordar(encPasoPendiente());
-        showToast(faltan === 1 ? '🎁 Te falta 1 toquecito para tu 10%' : `🎁 Te faltan ${faltan} toquecitos para tu 10%`);
+        regFalla(faltan === 1 ? 'Te falta 1 respuesta de la encuesta (arriba) para crear la cuenta.' : 'Te faltan ' + faltan + ' respuestas de la encuesta (arriba).');
         return;
     }
 
@@ -1701,7 +1715,7 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
         }).then(r => r.json()).catch(() => ({}));
         if (disp && disp.ok === true && disp.disponible === false) {
             btn.disabled = false; btn.textContent = 'Crear cuenta';
-            showToast('❌ Ese nombre de usuario ya está en uso. Elegí otro.');
+            regFalla('Ese nombre de usuario ya está en uso. Probá con otro (ej. tu nombre + números).');
             return;
         }
     } catch (_e) { /* si no se pudo consultar, seguimos; el servidor de todos modos guarda el código */ }
@@ -1721,7 +1735,14 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
     btn.disabled = false; btn.textContent = 'Crear cuenta';
     
     if (result.error) {
-        showToast('❌ ' + result.error);
+        const err = String(result.error);
+        if (/already registered|already exists|ya registrado|User already/i.test(err)) {
+            regFalla('Ese correo ya tiene cuenta. Entrá con «Iniciar sesión» o probá con otro correo.');
+        } else if (/password/i.test(err) && /6|weak|short/i.test(err)) {
+            regFalla('La contraseña es muy corta: usá 6 caracteres o más.');
+        } else {
+            regFalla('No pudimos crear la cuenta: ' + err);
+        }
         return;
     }
     
@@ -1734,6 +1755,7 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
     e.target.reset();
 
     // Entra directo: no la mandamos a "iniciar sesión" otra vez
+    regLimpiaError();
     const entra = await loginUser(correoNuevo, claveNueva).catch(() => ({ error: 'no' }));
     if (entra && !entra.error) {
         showToast('✅ ¡Cuenta creada! Ya estás dentro · tu cupón de 10% está en Mis cupones 💗');
@@ -1797,42 +1819,43 @@ function elegirEncuesta(boton) {
     const input = document.querySelector('input[name="enc-' + q + '"][value="' + v + '"]');
     if (input) input.checked = true;
 
-    const wrap = $('encRefWrap');
-    if (wrap) wrap.hidden = !(q === 'origen' && v === 'amiga');
-
     encuestaIrA(encPasoActual);          // pinta la elegida y la barra
 
-    // 🎁 "Una amiga": se queda en el paso para que pueda (si quiere) poner el código.
-    // Es opcional: la estadística ya quedó guardada con el toque.
-    if (q === 'origen' && v === 'amiga') {
-        const inp = $('enc-ref-codigo');
-        if (inp) setTimeout(() => inp.focus(), 260);
-        return;
+    // 🎁 Si dijo «una amiga», se resalta (no se esconde) el campo del código de abajo.
+    // Nunca frena la encuesta: 3 toques y listo.
+    const wrap = $('encRefWrap');
+    const inp = $('enc-ref-codigo');
+    if (wrap) {
+        const esAmiga = (q === 'origen' && v === 'amiga');
+        wrap.style.borderColor = esAmiga ? '#ff9686' : '#ffd9d2';
+        wrap.style.boxShadow = esAmiga ? '0 0 0 3px rgba(255,150,134,.18)' : 'none';
+        if (esAmiga && inp) setTimeout(() => inp.focus(), 260);
     }
 
     const siguiente = encPasoPendiente();
     setTimeout(() => encuestaIrA(siguiente), 230);   // pasa sola a la que falta
 }
 
-// Sigue desde el paso «Una amiga»: guarda el código (o lo salta) y avanza
-function encuestaAvanzarDesdeAmiga(saltar) {
+// Enter en el campo del código: lo guarda y sigue (no frena nada)
+document.addEventListener('DOMContentLoaded', () => {
+    const inp = $('enc-ref-codigo');
+    if (!inp) return;
+    inp.addEventListener('blur', encuestaGuardarCodigoAmiga);
+    inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); encuestaGuardarCodigoAmiga(); } });
+});
+
+function encuestaGuardarCodigoAmiga() {
     const inp = $('enc-ref-codigo');
     const msg = $('enc-ref-msg');
     const codigo = (inp && inp.value ? inp.value : '').trim().toUpperCase().replace(/[^A-Z0-9._-]/g, '');
-    if (!saltar && codigo) {
-        if (codigo.length < 3) {
-            if (msg) msg.textContent = '🤔 Ese código es muy corto. Es su nombre de usuario (ej. CINDY).';
-            return;
-        }
-        if (inp) inp.value = codigo;
-        try { localStorage.setItem('baratuss_referido', codigo); } catch (e) { }
-        if (msg) msg.style.color = '#1a7f4b', msg.textContent = '✅ Guardado. Tu 10% se aplica al pagar con su código.';
-    } else if (saltar) {
-        try { localStorage.removeItem('baratuss_referido'); } catch (e) { }
-        if (inp) inp.value = '';
+    if (!codigo) { try { localStorage.removeItem('baratuss_referido'); } catch (e) { } return; }
+    if (codigo.length < 3) {
+        if (msg) { msg.style.color = '#b9453a'; msg.textContent = '🤔 Ese código es muy corto: es su nombre de usuario (ej. CINDY93).'; }
+        return;
     }
-    const siguiente = encPasoPendiente();
-    encuestaIrA(siguiente >= 0 ? siguiente : ENC_PASOS.length - 1);
+    if (inp) inp.value = codigo;
+    try { localStorage.setItem('baratuss_referido', codigo); } catch (e) { }
+    if (msg) { msg.style.color = '#1a7f4b'; msg.textContent = '✅ Guardado. Las dos ganan 10% en la primera compra.'; }
 }
 
 // Un solo listener para toda la encuesta
@@ -1857,14 +1880,11 @@ function leerEncuesta() {
     const v = (n) => document.querySelector('input[name="' + n + '"]:checked')?.value || null;
     const r = { interes: v('enc-interes'), origen: v('enc-origen'), edad: v('enc-edad') };
     if (!r.interes || !r.origen || !r.edad) return null;
-    // 🎁 Solo si dijo «una amiga»: su código (opcional). No afecta las estadísticas.
-    if (r.origen === 'amiga') {
-        const inp = document.getElementById('enc-ref-codigo');
-        const c = (inp && inp.value ? inp.value : '').trim().toUpperCase().replace(/[^A-Z0-9._-]/g, '');
-        r.codigo_referido = c.length >= 3 ? c : null;
-    } else {
-        r.codigo_referido = null;
-    }
+    // 🎁 Código de amiga (opcional). Se toma si lo escribió, aunque no haya tocado
+    // «Una amiga»: mejor guardarlo que perderle el premio a las dos.
+    const inpRef = document.getElementById('enc-ref-codigo');
+    const cRef = (inpRef && inpRef.value ? inpRef.value : '').trim().toUpperCase().replace(/[^A-Z0-9._-]/g, '');
+    r.codigo_referido = cRef.length >= 3 ? cRef : null;
     return r;
 }
 
