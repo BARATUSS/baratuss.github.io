@@ -243,6 +243,8 @@ const REAL = {
         }
 
         const datos = this.mapear({ inv, ord, inc, cup, ree, des, mov, prov, prof, cfg, ven });
+        /* Quien entra al panel publicado es la administradora: se le da el rol completo. */
+        try { if (this.fuente() === 'directo' && typeof Store !== 'undefined' && Store.setRole) Store.setRole('admin'); } catch (e) { }
         Store.hydrate(datos);
         this.ultimos = datos;
         this.aplicarNegocio(datos);

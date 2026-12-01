@@ -191,6 +191,101 @@
             return SB + '/storage/v1/object/public/contingencias/' + nombre;
         },
 
+
+        /* ---------- Ficha rápida desde el pedido (modal) ---------- */
+        abrir(reference) {
+            if (!reference) { alert('No encontré el pedido.'); return; }
+            const prev = document.getElementById('ctgModal');
+            if (prev) prev.remove();
+
+            const caja = document.createElement('div');
+            caja.id = 'ctgModal';
+            caja.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;padding:0';
+            caja.innerHTML = `
+            <div style="background:var(--card,#fff);width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px 16px 22px">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                    <h3 style="margin:0;font-size:17px">⚠️ Contingencia · ${esc(reference)}</h3>
+                    <button type="button" id="ctgX" style="border:0;background:none;font-size:22px;cursor:pointer">✕</button>
+                </div>
+                <p class="muted" style="margin:0 0 12px;font-size:13px">Al guardar sale el mensaje a la clienta y queda el registro.</p>
+
+                <label style="display:block;font-size:13px;margin-bottom:8px">Causa
+                    <select id="mCausa" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border,#ddd)">
+                        ${CAUSAS.map(c => `<option value="${c[0]}">${c[1]}</option>`).join('')}
+                    </select>
+                </label>
+
+                <label style="display:block;font-size:13px;margin-bottom:8px">Nivel
+                    <select id="mNivel" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border,#ddd)">
+                        <option value="leve">Leve · 10% de descuento</option>
+                        <option value="moderado">Moderado · 15%</option>
+                        <option value="grave">Grave · sin stock (devolución o cupón)</option>
+                    </select>
+                </label>
+
+                <label style="display:block;font-size:13px;margin-bottom:8px">¿Se repone?
+                    <select id="mRepo" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border,#ddd)">
+                        <option value="0">No se repone</option>
+                        <option value="15">Sí · 15 días hábiles</option>
+                        <option value="10">Sí · 10 días hábiles</option>
+                        <option value="7">Sí · 7 días</option>
+                    </select>
+                </label>
+
+                <label style="display:block;font-size:13px;margin-bottom:8px">Detalle (opcional)
+                    <input id="mDetalle" placeholder="Ej: hilo suelto en el ruedo" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border,#ddd)">
+                </label>
+
+                <label style="display:block;font-size:13px;margin-bottom:8px">Foto
+                    <input type="file" id="mFoto" accept="image/*" style="width:100%;margin-top:4px">
+                    <img id="mFotoPrev" alt="" style="display:none;max-width:150px;border-radius:10px;margin-top:8px">
+                </label>
+
+                <div id="mEstado" style="font-size:13px;min-height:18px;margin:6px 0 10px"></div>
+                <button type="button" id="mGuardar" class="btn btn--primary" style="width:100%;padding:13px">⚠️ Guardar y avisar a la clienta</button>
+            </div>`;
+            document.body.appendChild(caja);
+
+            const cerrar = () => caja.remove();
+            caja.querySelector('#ctgX').onclick = cerrar;
+            caja.addEventListener('click', ev => { if (ev.target === caja) cerrar(); });
+
+            const fin = caja.querySelector('#mFoto');
+            fin.addEventListener('change', () => {
+                const f = fin.files && fin.files[0];
+                const pv = caja.querySelector('#mFotoPrev');
+                if (!f || !pv) return;
+                pv.src = URL.createObjectURL(f); pv.style.display = 'block';
+            });
+
+            const btn = caja.querySelector('#mGuardar');
+            const est = caja.querySelector('#mEstado');
+            btn.onclick = async () => {
+                btn.disabled = true; btn.textContent = 'Guardando…';
+                try {
+                    let foto = '';
+                    if (fin.files && fin.files[0]) { est.textContent = 'Subiendo la foto…'; foto = await this.subirFoto(fin.files[0]); }
+                    est.textContent = 'Mandando el aviso…';
+                    const r = await invocar('reportar', {
+                        reference: reference,
+                        motivo: caja.querySelector('#mCausa').value,
+                        nivel: caja.querySelector('#mNivel').value,
+                        detalle: caja.querySelector('#mDetalle').value.trim(),
+                        foto_url: foto,
+                        reposicion_dias: Number(caja.querySelector('#mRepo').value) || 0,
+                    });
+                    est.innerHTML = r.avisado_cliente
+                        ? '✅ Mensaje enviado a la clienta.'
+                        : '✅ Registrado. ⚠️ WhatsApp cerrado: avisale vos.';
+                    if (typeof toast === 'function') toast(r.avisado_cliente ? '⚠️ Contingencia avisada' : '⚠️ Contingencia registrada');
+                    setTimeout(() => { cerrar(); if (typeof renderPedidos === 'function') renderPedidos(); if (window.CtgReal) CtgReal.cargar(); }, 1200);
+                } catch (e) {
+                    est.textContent = '❌ ' + e.message;
+                    btn.disabled = false; btn.textContent = '⚠️ Guardar y avisar a la clienta';
+                }
+            };
+        },
+
         async declarar() {
             const ref = $('ctgPedido') ? $('ctgPedido').value : '';
             const estado = $('ctgEstado');

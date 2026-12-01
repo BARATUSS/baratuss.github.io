@@ -1933,7 +1933,16 @@ function bind() {
     /* Contingencia: un solo delegado para la tabla de escritorio y las tarjetas del teléfono */
     document.addEventListener('click', (e) => {
         const ctg = e.target.closest('[data-ctg]');
-        if (ctg) { e.preventDefault(); e.stopPropagation(); abrirCtgQuick(ctg.dataset.ctg); return; }
+        if (ctg) {
+            e.preventDefault(); e.stopPropagation();
+            /* En modo real se abre la ficha verdadera: guarda y manda el mensaje. */
+            if (typeof REAL !== 'undefined' && REAL.fuente && REAL.fuente() === 'directo' && window.CtgReal) {
+                const o = (Store.orders || []).find(x => x.id === ctg.dataset.ctg);
+                CtgReal.abrir((o && o.reference) || ctg.dataset.ctg);
+                return;
+            }
+            abrirCtgQuick(ctg.dataset.ctg); return;
+        }
         const back = e.target.closest('[data-ctgback]');
         if (back) {
             e.preventDefault(); e.stopPropagation();
