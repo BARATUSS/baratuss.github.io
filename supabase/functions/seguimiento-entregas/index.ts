@@ -140,10 +140,43 @@ function textoNatural(paso: string, nombre: string, ref: string, monto: string,
 
 // Envía el paso: si el cliente ya escribió (ventana de 24 h) manda TEXTO natural;
 // si no, usa la plantilla aprobada (única forma fuera de la ventana).
+/* Botones para apretar (sólo dentro de la ventana de 24 h). */
+function botonesDe(paso: string): { id: string; titulo: string }[] {
+  if (paso === 'confirmacion') return [{ id: 'conf_si', titulo: '✅ Sí, ahí estaré' }, { id: 'conf_no', titulo: '🔁 Quiero cambiar' }];
+  if (paso === 'recordatorio') return [{ id: 'conf_si', titulo: '✅ Confirmo' }, { id: 'conf_no', titulo: '🔁 Cambiar día' }];
+  return [];
+}
+
+async function enviarBotones(tel: string, texto: string, botones: { id: string; titulo: string }[], etiqueta = ''): Promise<string | null> {
+  if (!WA_TOKEN || !PHONE_ID) return null;
+  try {
+    const r = await fetch(`https://graph.facebook.com/v21.0/${PHONE_ID}/messages`, {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + WA_TOKEN, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        to: normalizarTel(tel),
+        type: 'interactive',
+        interactive: {
+          type: 'button',
+          body: { text: texto },
+          action: { buttons: botones.slice(0, 3).map(x => ({ type: 'reply', reply: { id: x.id, title: String(x.titulo).slice(0, 20) } })) },
+        },
+      }),
+    });
+    const d = await r.json();
+    const wamid = d?.messages?.[0]?.id ? String(d.messages[0].id) : null;
+    console.log('WA BTN', etiqueta, wamid ? 'OK' : JSON.stringify(d).slice(0, 160));
+    return wamid;
+  } catch (e) { console.log('error WA btn', String(e)); return null; }
+}
+
 async function enviarPaso(tel: string, paso: string, params: string[], etiqueta: string,
                           natural: string, extra: string[] = []): Promise<Envio | null> {
   if (natural && await ventanaAbierta(tel)) {
-    const wamid = await enviarTexto(tel, natural, etiqueta);
+    /* Con la ventana abierta se manda con BOTONES: la clienta sólo aprieta. */
+    const btn = botonesDe(paso);
+    const wamid = btn.length ? await enviarBotones(tel, natural, btn, etiqueta) : await enviarTexto(tel, natural, etiqueta);
     if (wamid) return { wamid, plantilla: 'texto-libre', texto: natural };
   }
   return await enviarConRespaldo(tel, paso, params, etiqueta, extra);

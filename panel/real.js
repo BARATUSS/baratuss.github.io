@@ -567,6 +567,33 @@ const REAL = {
             const destino = stopPorReferencia[o.reference];
             const stop = destino ? porDestino[destino] : null;
 
+            /* ---- HISTORIAL DEL PAQUETE ----
+               Todo lo que le pasó, en orden: creación, avisos enviados,
+               contingencias, cambios de estado y entrega. */
+            const hist = [];
+            hist.push({ fecha: o.created_at, icono: '🛒', titulo: 'Pedido creado', detalle: Number(o.total || 0).toFixed(2) });
+            const filaDesp = (des || []).find(d => d.order_reference === o.reference);
+            if (filaDesp && filaDesp.notas) {
+                String(filaDesp.notas).split('\n').forEach(linea => {
+                    const t = String(linea || '').trim();
+                    if (!t) return;
+                    const mf = t.match(/(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/);
+                    const fecha = mf ? mf[1] + 'T' + mf[2] + ':00' : null;
+                    const limpio = mf ? t.replace(mf[0], '').trim() : t;
+                    const ic = (limpio.match(/^[^\w\s]{1,2}/) || [''])[0];
+                    hist.push({ fecha, icono: ic || '•', titulo: limpio.replace(/^[^\w\s]{1,2}\s*/, ''), detalle: '' });
+                });
+            }
+            (inc || []).filter(x => x.order_reference === o.reference).forEach(x => {
+                hist.push({
+                    fecha: x.creado_en, icono: '⚠️',
+                    titulo: 'Contingencia: ' + String(x.motivo || ''),
+                    detalle: String(x.nivel_propuesto || '') + (x.nivel_aprobado ? ' · aprobado ' + x.nivel_aprobado : '') + ' · ' + String(x.estado || ''),
+                });
+            });
+            const historial = hist.map(x => Object.assign({}, x, { fecha: x.fecha && String(x.fecha).length <= 10 ? x.fecha + 'T12:00:00' : x.fecha }))
+                .sort((a2, b2) => new Date(a2.fecha || 0) - new Date(b2.fecha || 0));
+
             return {
                 id: 'sb-' + o.id,
                 reference: o.reference,
@@ -605,7 +632,7 @@ const REAL = {
                 updated_at: o.updated_at || o.created_at,
                 cancel_motivo: estado === 'cancelado' ? (o.status === 'vencido' ? 'vencido' : 'otro') : null,
                 cancel_quien: estado === 'cancelado' ? 'cliente' : null,
-                history: [],
+                history: historial,
                 _status_real: o.status
             };
         });

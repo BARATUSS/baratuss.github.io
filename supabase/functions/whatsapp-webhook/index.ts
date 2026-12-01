@@ -41,6 +41,10 @@ type Clase = 'confirmacion' | 'pregunta' | 'cambio' | 'otro';
 function clasificar(texto: string, idBoton?: string): Clase {
   const t = ((idBoton || '') + ' ' + (texto || '')).toLowerCase().trim();
   const cambio = ['no puedo', 'cambiar', 'reprogram', 'otro dia', 'otro día', 'moveme', 'pasemos', 'no llego', 'mejor otro', 'no voy', 'necesito cambiar'];
+  /* Botones de los avisos de entrega (recordatorio / confirmación 2 h) */
+  if (idBoton === 'conf_si') return 'confirmacion';
+  if (idBoton === 'conf_no') return 'cambio';
+
   const confirmacion = ['gracias', 'ahí los espero', 'ahi los espero', 'los espero', 'ok', 'perfecto', 'sí', 'si', 'confirmo', 'confirmado', 'de acuerdo', 'dale', 'esta bien', 'está bien', 'excelente', 'muy amables', '👍', '✅', 'ahí estaré', 'ahi estare', 'estaré', 'estare'];
   const pregunta = ['?', '¿', 'cuando', 'cuándo', 'donde', 'dónde', 'hora', 'como llego', 'cómo llego', 'direccion', 'dirección'];
   for (const c of cambio) if (t.includes(c)) return 'cambio';
@@ -971,9 +975,9 @@ serve(async (req) => {
               if (!respondidoConf) {
                 const quien = await personaEntrega(destino, (desp as any).created_at || '');
                 const ok = await responderWhatsApp(tel,
-                  '¡Gracias a vos, ' + nombre + '! 🛍️ Te esperamos: ' + destino +
-                  '. Te entrega ' + quien.nombre + ' · ' + quien.tel +
-                  '. ¡Que la disfrutes! 💛');
+                  '¡Gracias ' + nombre + '! 💛 Quedás *confirmada* para ' + destino + '.\n\n' +
+                  '⏰ Te escribo de nuevo *2 horas antes* con un botón para confirmar que ahí vas a estar.\n' +
+                  '🚚 Te entrega ' + quien.nombre + ' · ' + quien.tel + '\n\n¡Que la disfrutes! 🛍️');
                 if (ok) { notas += '\n📤 RESP-CONF ' + sello; respondidos++; }
               }
               await supabase.from('despachos').update({ notas: notas.trim().slice(-4000), visto: false }).eq('id', (desp as any).id);

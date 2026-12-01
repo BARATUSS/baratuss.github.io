@@ -1546,6 +1546,22 @@ function renderOrderDetail(id) {
     /* Línea de tiempo */
     $('ordTimeline').innerHTML = renderTimeline(o);
 
+    /* Historial real del paquete (avisos, contingencias, cambios) */
+    if ($('ordHistorial')) {
+        const h = Array.isArray(o.history) ? o.history : [];
+        $('ordHistorial').innerHTML = h.length
+            ? h.map(ev => `
+                <div style="display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-bottom:1px dashed var(--border,#eee)">
+                    <div style="font-size:16px;line-height:1.2">${ev.icono || '•'}</div>
+                    <div style="flex:1;min-width:0">
+                        <div style="font-weight:700;font-size:13px">${esc(ev.titulo || '')}</div>
+                        ${ev.detalle ? `<div style="font-size:12px;color:var(--muted-fg,#777)">${esc(ev.detalle)}</div>` : ''}
+                    </div>
+                    <div style="font-size:11px;color:var(--muted-fg,#888);white-space:nowrap">${ev.fecha ? fmtDate(ev.fecha) : ''}</div>
+                </div>`).join('')
+            : '<div class="muted" style="padding:8px 0">Sin movimientos registrados todavía.</div>';
+    }
+
     /* Productos */
     $('ordItems').innerHTML = o.items.map(i => `
         <div class="ord-item">
