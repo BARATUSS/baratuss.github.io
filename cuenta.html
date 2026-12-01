@@ -117,25 +117,58 @@ header.cuenta{position:sticky;top:0;z-index:20;background:rgba(253,250,249,.92);
     <section class="panel" id="p-facturas">
       <div id="listaFacturas" class="empty">Cargando…</div>
 
-      <!-- 🏢 COMPROBANTE DE CRÉDITO FISCAL: el formulario vive AQUÍ, no en el checkout -->
-      <div class="card" id="ccfCard" style="margin-top:16px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+      <!-- 🏢 COMPROBANTE DE CRÉDITO FISCAL — formulario tal como lo pidió Cindy -->
+      <div class="card" id="ccfCard" style="margin-top:16px;background:#fdf8c4;border:1px solid #e8df95;border-radius:4px;padding:16px 16px 14px;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
           <div>
-            <div style="font-weight:800;color:#2b1d1a;">🏢 Comprobante de crédito fiscal (CCF)</div>
-            <div style="font-size:.8rem;color:#8a6b66;margin-top:2px;">¿Necesitás CCF para tu compra? Cargá tus datos fiscales.</div>
+            <div style="font-weight:800;color:#2b1d1a;font-size:.95rem;">🏢 Comprobante de crédito fiscal</div>
+            <div style="font-size:.78rem;color:#7a6c3f;margin-top:2px;">Completá tus datos fiscales y tocá ENVIAR.</div>
           </div>
-          <button type="button" class="btn btn--ghost btn--sm" id="ccfToggle">Pedir CCF</button>
+          <button type="button" class="btn btn--ghost btn--sm" id="ccfToggle" style="background:#fff;border:1px solid #d9cf7d;color:#5a4a20;">Pedir CCF</button>
         </div>
 
-        <div id="ccfForm" hidden style="margin-top:14px;padding-top:14px;border-top:1px solid #f0e6e3;">
-          <p style="font-size:.8rem;color:#8a6b66;margin:0 0 10px;">Tal como están en tu registro de contribuyente. Con estos datos emitimos tu CCF.</p>
-          <div class="field"><label>Nombre o razón social</label><input id="ccfRazon" placeholder="Como está en tu registro"></div>
-          <div class="field"><label>NIT</label><input id="ccfNit" placeholder="0614-150590-101-5" inputmode="numeric"></div>
-          <div class="field"><label>NRC (si corresponde)</label><input id="ccfNrc" placeholder="123456-7" inputmode="numeric"></div>
-          <div class="field"><label>Giro o actividad económica</label><input id="ccfGiro" placeholder="Ej: comercio al por menor de ropa"></div>
-          <div class="field"><label>Dirección fiscal</label><input id="ccfDireccion" placeholder="Departamento, municipio y dirección"></div>
-          <p id="ccfMsg" style="font-size:.78rem;margin:6px 0 10px;min-height:16px;"></p>
-          <button type="button" class="btn btn--primary" id="ccfGuardar">Guardar datos fiscales</button>
+        <div id="ccfForm" hidden style="margin-top:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <span style="font-size:.7rem;letter-spacing:.06em;font-weight:800;color:#4a3f18;">COMPROBANTE DE CRÉDITO FISCAL</span>
+            <span style="display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:50%;background:#e8433f;color:#fff;font-size:.62rem;font-weight:900;letter-spacing:.04em;">PDF</span>
+          </div>
+
+          <div style="margin-bottom:11px;">
+            <label style="display:block;font-size:.68rem;letter-spacing:.05em;font-weight:800;color:#3c3410;margin-bottom:4px;">NOMBRE COMPLETO / RAZÓN SOCIAL</label>
+            <input id="ccfRazon" placeholder="" autocomplete="organization"
+                   style="width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid #cfc46e;border-radius:2px;background:#fff;font-size:.9rem;color:#2b1d1a;">
+          </div>
+
+          <div style="margin-bottom:11px;">
+            <label style="display:block;font-size:.68rem;letter-spacing:.05em;font-weight:800;color:#3c3410;margin-bottom:4px;">NIT</label>
+            <input id="ccfNit" inputmode="numeric" placeholder="0614-150590-101-5" autocomplete="off"
+                   style="width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid #cfc46e;border-radius:2px;background:#fff;font-size:.9rem;color:#2b1d1a;">
+          </div>
+
+          <div style="margin-bottom:11px;">
+            <label style="display:block;font-size:.68rem;letter-spacing:.05em;font-weight:800;color:#3c3410;margin-bottom:4px;">NRC (SI CORRESPONDE)</label>
+            <input id="ccfNrc" inputmode="numeric" placeholder="123456-7" autocomplete="off"
+                   style="width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid #cfc46e;border-radius:2px;background:#fff;font-size:.9rem;color:#2b1d1a;">
+          </div>
+
+          <div style="margin-bottom:11px;">
+            <label style="display:block;font-size:.68rem;letter-spacing:.05em;font-weight:800;color:#3c3410;margin-bottom:4px;">GIRO / ACTIVIDAD ECONÓMICA</label>
+            <input id="ccfGiro" placeholder="Comercio al por menor de ropa" autocomplete="off"
+                   style="width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid #cfc46e;border-radius:2px;background:#fff;font-size:.9rem;color:#2b1d1a;">
+          </div>
+
+          <div style="margin-bottom:12px;">
+            <label style="display:block;font-size:.68rem;letter-spacing:.05em;font-weight:800;color:#3c3410;margin-bottom:4px;">DIRECCIÓN</label>
+            <input id="ccfDireccion" placeholder="Departamento, municipio y dirección" autocomplete="street-address"
+                   style="width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid #cfc46e;border-radius:2px;background:#fff;font-size:.9rem;color:#2b1d1a;">
+          </div>
+
+          <p id="ccfMsg" style="font-size:.76rem;margin:0 0 10px;min-height:16px;color:#6b5c25;"></p>
+
+          <div style="display:flex;justify-content:flex-end;">
+            <button type="button" id="ccfGuardar"
+                    style="background:none;border:none;padding:6px 2px;cursor:pointer;font-size:.78rem;font-weight:900;letter-spacing:.09em;color:#2b1d1a;border-bottom:2px solid #2b1d1a;">ENVIAR</button>
+          </div>
         </div>
       </div>
     </section>
@@ -159,6 +192,6 @@ header.cuenta{position:sticky;top:0;z-index:20;background:rgba(253,250,249,.92);
 <div class="toast" id="toast"></div>
 
 <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
-<script src="cuenta.js?v=20261130ccf"></script>
+<script src="cuenta.js?v=20261130ccfform"></script>
 </body>
 </html>

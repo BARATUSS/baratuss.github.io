@@ -304,15 +304,23 @@
         if (giro.length < 3) { msg.textContent = '⚠️ Escribí el giro o actividad económica.'; return; }
         if (dir.length < 5) { msg.textContent = '⚠️ Escribí la dirección fiscal.'; return; }
 
-        msg.style.color = '#8a6b66';
-        msg.textContent = '💾 Guardando…';
+        msg.style.color = '#6b5c25';
+        msg.textContent = '💾 Enviando…';
         const { error } = await sb.from('profiles').update({
             ccf_razon_social: razon, ccf_nit: nit, ccf_nrc: nrc,
             ccf_giro: giro, ccf_direccion: dir,
         }).eq('id', yo.id);
         if (error) { msg.style.color = '#b9453a'; msg.textContent = '⚠️ No se pudo guardar: ' + error.message; return; }
+
+        // La solicitud queda registrada para emitir el CCF en PDF
+        const { error: err2 } = await sb.from('ccf_solicitudes').insert({
+            user_id: yo.id, email: (perfil && perfil.email) || (yo.email || ''),
+            razon_social: razon, nit, nrc, giro, direccion: dir, estado: 'pendiente',
+        });
         msg.style.color = '#1a7f4b';
-        msg.textContent = '✅ Datos fiscales guardados. Los usamos para emitir tu CCF.';
+        msg.textContent = err2
+            ? '✅ Datos guardados. (No pudimos registrar la solicitud: ' + err2.message + ')'
+            : '✅ ¡Enviado! Emitimos tu CCF y te llega en PDF a ' + ((perfil && perfil.email) || yo.email || 'tu correo') + '.';
         perfil.ccf_razon_social = razon; perfil.ccf_nit = nit; perfil.ccf_nrc = nrc;
         perfil.ccf_giro = giro; perfil.ccf_direccion = dir;
         $('ccfToggle').textContent = 'Editar datos';
