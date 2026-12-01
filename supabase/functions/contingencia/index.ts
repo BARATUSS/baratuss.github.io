@@ -491,8 +491,18 @@ async function guardarIncidencia(fila: Record<string, unknown>) {
 }
 
 async function actualizarIncidencia(id: number, cambios: Record<string, unknown>) {
-  await supabase.from('incidencias_entrega')
-    .update({ ...cambios, actualizado_en: new Date().toISOString() }).eq('id', id);
+  const { data: filas } = await supabase.from('incidencias_entrega')
+    .update({ ...cambios, actualizado_en: new Date().toISOString() }).eq('id', id)
+    .select('id, order_reference, estado');
+
+  /* Si la incidencia se CIERRA, el pedido vuelve a su flujo: se apaga la marca
+     de contingencia para que el panel lo devuelva a Pedidos. La marca ⚠️ visual
+     queda igual porque conserva nivel y destino. */
+  const CIERRAN = ['resuelto', 'resuelta', 'anulada', 'cancelado_cliente', 'reembolso_pendiente'];
+  const fila = Array.isArray(filas) ? filas[0] : null;
+  if (fila && fila.order_reference && CIERRAN.indexOf(String(fila.estado || '')) !== -1) {
+    await supabase.from('orders').update({ contingencia_activo: false }).eq('reference', fila.order_reference);
+  }
 }
 
 // ========================================================================

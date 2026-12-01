@@ -1258,9 +1258,16 @@ function renderOrdersTable() {
                     }
                     return `<span style="color:var(--green);font-weight:800;">✔</span>`;
                 })()}
-                ${(puede && o.state !== 'cancelado') ? (o.state === 'contingencia'
-                    ? `<button class="ord-acc__mini" data-ctgback="${o.id}" title="Devolver el pedido a su etapa anterior">↩ volver al flujo</button>`
-                    : `<button class="ord-acc__mini" data-ctg="${o.id}" title="Enviar este pedido a contingencias">⚠ contingencia</button>`) : ''}
+                ${(() => {
+                    if (!puede || o.state === 'cancelado') return '';
+                    const real = (typeof REAL !== 'undefined' && REAL.fuente && REAL.fuente() === 'directo');
+                    if (o.state === 'contingencia') {
+                        return real
+                            ? `<span class="ord-acc__mini" style="cursor:default" title="Se resuelve con la respuesta de la clienta o cuando repongamos">⚠ en contingencia</span>`
+                            : `<button class="ord-acc__mini" data-ctgback="${o.id}" title="Devolver el pedido a su etapa anterior">↩ volver al flujo</button>`;
+                    }
+                    return `<button class="ord-acc__mini" data-ctg="${o.id}" title="Enviar este pedido a contingencias">⚠ contingencia</button>`;
+                })()}
                 </div>
             </td>
         </tr>`;

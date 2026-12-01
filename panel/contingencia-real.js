@@ -278,7 +278,13 @@
                         ? '✅ Mensaje enviado a la clienta.'
                         : '✅ Registrado. ⚠️ WhatsApp cerrado: avisale vos.';
                     if (typeof toast === 'function') toast(r.avisado_cliente ? '⚠️ Contingencia avisada' : '⚠️ Contingencia registrada');
-                    setTimeout(() => { cerrar(); if (typeof renderPedidos === 'function') renderPedidos(); if (window.CtgReal) CtgReal.cargar(); }, 1200);
+                    setTimeout(async () => {
+                        cerrar();
+                        try { if (typeof REAL !== 'undefined' && REAL.cargar) await REAL.cargar(); } catch (e) { }
+                        if (typeof renderPedidos === 'function') renderPedidos();
+                        try { renderGroupBadge(); } catch (e) { }
+                        if (window.CtgReal) CtgReal.cargar();
+                    }, 1200);
                 } catch (e) {
                     est.textContent = '❌ ' + e.message;
                     btn.disabled = false; btn.textContent = '⚠️ Guardar y avisar a la clienta';

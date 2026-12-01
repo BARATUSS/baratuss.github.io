@@ -532,6 +532,16 @@ const REAL = {
         /* ---- 3. PEDIDOS ---- */
         const ESTADO = { nuevo: 'nuevo', pendiente: 'preparacion', preparando: 'preparacion', listo: 'listo', salio: 'salio', entregado: 'entregado', vencido: 'cancelado', cancelado: 'cancelado' };
         const CANAL = { 'retiro-punto': 'punto', punto: 'punto', retiro: 'punto', agencia: 'agencia', domicilio: 'domicilio', 'envio-domicilio': 'domicilio' };
+        /* Pedidos con contingencia ABIERTA: salen de su etapa y pasan a Contingencia
+           hasta que se resuelva (la clienta acepta, o reponemos). */
+        const CTG_CERRADA = ['resuelto', 'resuelta', 'anulada', 'cancelado_cliente', 'reembolso_pendiente'];
+        const ctgAbierta = {};
+        (inc || []).forEach(x => {
+            if (!x || !x.order_reference) return;
+            if (CTG_CERRADA.indexOf(String(x.estado || '')) !== -1) return;
+            ctgAbierta[x.order_reference] = String(x.estado || 'abierta');
+        });
+
         const orders = (ord || []).map(o => {
             const items = (o.items || []).map(i => {
                 const p = porInventarioId[i.id] || porInventarioId[Number(i.id)];
@@ -552,6 +562,7 @@ const REAL = {
             });
             const subtotal = arr(items).reduce((a, i) => a + i.unit_final * i.qty, 0);
             const estado = ESTADO[o.status] || 'preparacion';
+            const enCtg = o.contingencia_activo === true || !!ctgAbierta[o.reference];
             const canal = CANAL[o.delivery_type] || 'punto';
             const destino = stopPorReferencia[o.reference];
             const stop = destino ? porDestino[destino] : null;
@@ -575,8 +586,9 @@ const REAL = {
                 items, discount: Number(o.cupon_descuento) || 0,
                 subtotal: Math.round(subtotal * 100) / 100,
                 total: Number(o.total) || Math.round(subtotal * 100) / 100,
-                state: estado,
-                prev_state: null,
+                state: enCtg ? 'contingencia' : estado,
+                prev_state: enCtg ? estado : null,
+                contingencia_estado: enCtg ? (ctgAbierta[o.reference] || 'contingencia') : null,
                 stop_id: stop ? stop.id : null,
                 slot: stop ? stop.slot : null,
                 created_at: o.created_at,
