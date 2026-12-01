@@ -44,6 +44,8 @@ serve(async (req) => {
 
   const to = String(payload.to || '').replace(/\D/g, '');
   const texto = String(payload.texto || '').trim();
+  /* Si viene una imagen pública, se manda como foto con el texto de pie. */
+  const imagen = String(payload.imagen || '').trim();
 
   if (!/^\d{8,15}$/.test(to)) return json({ ok: false, error: 'numero invalido' }, 400);
   if (!texto) return json({ ok: false, error: 'texto vacio' }, 400);
@@ -54,12 +56,9 @@ serve(async (req) => {
   const resp = await fetch(`${GRAPH}/${PHONE_ID}/messages`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${WA_TOKEN}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      messaging_product: 'whatsapp',
-      to,
-      type: 'text',
-      text: { body: texto, preview_url: true }
-    })
+    body: JSON.stringify(imagen && /^https:\/\//.test(imagen)
+      ? { messaging_product: 'whatsapp', to, type: 'image', image: { link: imagen, caption: texto } }
+      : { messaging_product: 'whatsapp', to, type: 'text', text: { body: texto, preview_url: true } })
   });
   const data = await resp.json().catch(() => ({}));
 
@@ -74,7 +73,7 @@ serve(async (req) => {
     wa_message_id: waId,
     telefono: to,
     texto,
-    tipo: 'text',
+    tipo: imagen && /^https:\/\//.test(imagen) ? 'image' : 'text',
     direccion: 'saliente',
     phone_number_id: PHONE_ID,
     leido: true,
