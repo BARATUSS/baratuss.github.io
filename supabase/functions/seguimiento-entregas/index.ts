@@ -203,10 +203,13 @@ function fechaBloque(destino: string, createdAt: string): Date | null {
 }
 
 function horaInicio(destino: string): number {
-  const d = destino || '';
-  if (d.includes('08:00')) return 8;
-  if (d.includes('12:00')) return 12;
-  if (d.includes('14:00')) return 14;
+  const d = String(destino || '');
+  /* 1) La hora EXACTA que eligió la clienta: "… (09:00-12:00) · 09:00" */
+  const exacta = d.match(/·\s*(\d{1,2}):(\d{2})\s*$/);
+  if (exacta) return Number(exacta[1]) + Number(exacta[2]) / 60;
+  /* 2) Si viene solo el rango, se toma la apertura: "(14:00-16:00)" */
+  const rango = d.match(/(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})/);
+  if (rango) return Number(rango[1]) + Number(rango[2]) / 60;
   return 8;
 }
 
@@ -414,7 +417,7 @@ serve(async (_req) => {
     // (2) RECORDATORIO el día antes (mañana y tarde)
     const difDias = Math.round((fecha.getTime() - new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), hoy.getUTCDate())).getTime()) / MS_DIA);
     if (difDias === 1) {
-      if (hora < 12 && !notas.includes('RECORD-AM') && !pedidosRecAM.has(ref)) {
+      if (hora >= 8 && hora < 12 && !notas.includes('RECORD-AM') && !pedidosRecAM.has(ref)) {
         if (await reclamarPedido(ref, notas, '📤 RECORD-AM ' + sello, 'RECORD-AM')) {
           const env = await enviarPaso(tel, 'recordatorio', [nombre, fechaLarga, destino], 'RECORD-AM',
             textoNatural('recordatorio', nombre, ref, '', fechaLarga, destino));
@@ -427,7 +430,7 @@ serve(async (_req) => {
             log.push('RECORD-AM FALLO (se reintenta) -> ' + tel);
           }
         }
-      } else if (hora >= 14 && !notas.includes('RECORD-PM') && !pedidosRecPM.has(ref)) {
+      } else if (hora >= 14 && hora < 21 && !notas.includes('RECORD-PM') && !pedidosRecPM.has(ref)) {
         if (await reclamarPedido(ref, notas, '📤 RECORD-PM ' + sello, 'RECORD-PM')) {
           const env = await enviarPaso(tel, 'recordatorio', [nombre, fechaLarga, destino], 'RECORD-PM',
             textoNatural('recordatorio', nombre, ref, '', fechaLarga, destino));
