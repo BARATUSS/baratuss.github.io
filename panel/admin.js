@@ -150,6 +150,11 @@ function renderCurrent() {
     if (VIEW === 'cancelaciones' && typeof Cancelaciones !== 'undefined') Cancelaciones.render();
     if (VIEW === 'pedidos') renderPedidos();
     if (VIEW === 'contingencias') {
+        /* en modo real la maqueta estorba: queda solo la ficha verdadera */
+        if (typeof REAL !== 'undefined' && REAL.fuente && REAL.fuente() === 'directo') {
+            const vc = document.getElementById('view-contingencias');
+            if (vc) Array.from(vc.children).forEach(c => { if (c.id !== 'ctgRealRoot') c.style.display = 'none'; });
+        }
         renderContingencias();
         if (typeof window.CtgReal !== 'undefined') CtgReal.cargar();
         const bn = $('btnNuevaCtg');

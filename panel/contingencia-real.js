@@ -161,7 +161,10 @@
                 }
                 await this.cargar();
             } catch (e) {
-                if (estado) estado.textContent = '❌ ' + e.message;
+                if (String(e.message).indexOf('no_autorizado') >= 0) {
+                    if (estado) estado.innerHTML = '🔒 Necesitás iniciar sesión como administradora.';
+                    if (typeof REAL !== 'undefined' && REAL.abrirLogin) REAL.abrirLogin();
+                } else if (estado) estado.textContent = '❌ ' + e.message;
                 if (btn) { btn.disabled = false; btn.textContent = '⚠️ Declarar y avisar a la clienta'; }
             }
         },

@@ -54,8 +54,6 @@ const REAL = {
          · 'proxy'    → servidor local (la llave de servicio queda del lado del servidor)
          · 'directo'  → Supabase con la llave pública + la sesión del administrador
        El panel que está en el sitio usa 'directo'. */
-    SB_URL: 'https://lizybztwnlrlvsrmgnug.supabase.co',
-    SB_ANON: 'sb_publishable_m85uJKNu8Izi5ujT8ukWWQ_XvEMOToA',
 
     fuente() {
         if (window.PANEL_FUENTE) return window.PANEL_FUENTE;
@@ -64,7 +62,42 @@ const REAL = {
         return (h === '127.0.0.1' || h === 'localhost' || h === '') ? 'proxy' : 'directo';
     },
 
+    /* ---------- SESIÓN SIN DEPENDER DE NINGÚN CDN ----------
+       Se habla directo con la API de Auth de Supabase. Si un día el CDN
+       de supabase-js no carga, el panel igual puede entrar. */
+    SB_URL: 'https://lizybztwnlrlvsrmgnug.supabase.co',
+    SB_ANON: 'sb_publishable_m85uJKNu8Izi5ujT8ukWWQ_XvEMOToA',
+    CLAVE_SESION: 'panel_sesion_baratuss',
+
+    guardarSesion(d) {
+        try {
+            localStorage.setItem(this.CLAVE_SESION, JSON.stringify({
+                access_token: d.access_token,
+                refresh_token: d.refresh_token,
+                expira: Date.now() + ((d.expires_in || 3600) * 1000),
+                email: (d.user && d.user.email) || ''
+            }));
+        } catch (e) { }
+    },
+
+    sesionGuardada() {
+        try { return JSON.parse(localStorage.getItem(this.CLAVE_SESION) || 'null'); } catch (e) { return null; }
+    },
+
     async token() {
+        let s = this.sesionGuardada();
+        if (s && s.access_token) {
+            if (s.expira - 90000 > Date.now()) return s.access_token;
+            try {
+                const r = await fetch(this.SB_URL + '/auth/v1/token?grant_type=refresh_token', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', apikey: this.SB_ANON },
+                    body: JSON.stringify({ refresh_token: s.refresh_token })
+                });
+                if (r.ok) { const d = await r.json(); this.guardarSesion(d); return d.access_token; }
+            } catch (e) { }
+            try { localStorage.removeItem(this.CLAVE_SESION); } catch (e) { }
+        }
         try {
             if (window.__sb) {
                 const { data } = await window.__sb.auth.getSession();
@@ -75,14 +108,20 @@ const REAL = {
     },
 
     async login(correo, clave) {
-        if (!window.__sb) throw new Error('Supabase no cargó');
-        const { data, error } = await window.__sb.auth.signInWithPassword({ email: correo, password: clave });
-        if (error) throw new Error(error.message);
-        return data.session;
+        const r = await fetch(this.SB_URL + '/auth/v1/token?grant_type=password', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', apikey: this.SB_ANON },
+            body: JSON.stringify({ email: correo, password: clave })
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.error_description || d.msg || d.error || 'Correo o contraseña incorrectos');
+        this.guardarSesion(d);
+        return d;
     },
 
     async salir() {
-        if (window.__sb) await window.__sb.auth.signOut();
+        try { localStorage.removeItem(this.CLAVE_SESION); } catch (e) { }
+        try { if (window.__sb) await window.__sb.auth.signOut(); } catch (e) { }
         location.reload();
     },
 
