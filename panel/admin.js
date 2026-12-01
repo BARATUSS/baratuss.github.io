@@ -1347,6 +1347,7 @@ function doPack(id) {
         ? ` · bolsa ${res.insumos.talla === 'grande' ? 'grande' : 'pequeña'} + etiqueta`
         : '';
     toast(`📦 Embalado ${res.order.reference}${extra}${ins}`);
+    sincronizarEstado(res.order);
     if (res.order.token) abrirEtiqueta(res.order.id);
     return res.order;
 }
@@ -1364,6 +1365,36 @@ function abrirEtiqueta(id) {
 }
 
 /* ---------- Avanzar estado ---------- */
+/* ============================================================
+   SINCRONIZAR EL ESTADO CON LA BASE
+   El panel movía el pedido solo en su memoria; la clienta seguía
+   viendo el estado viejo en "Mis pedidos". Esto lo escribe de verdad.
+   ============================================================ */
+const ESTADO_A_BASE = {
+    nuevo: { orden: 'nuevo', despacho: 'pendiente-preparacion' },
+    preparacion: { orden: 'preparando', despacho: 'pendiente-preparacion' },
+    listo: { orden: 'listo', despacho: 'preparado' },
+    salio: { orden: 'salio', despacho: 'salio' },
+    entregado: { orden: 'entregado', despacho: 'entregado' },
+    cancelado: { orden: 'cancelado', despacho: 'cancelado' }
+};
+
+async function sincronizarEstado(o) {
+    if (!o || typeof REAL === 'undefined' || !REAL.fuente || REAL.fuente() !== 'directo') return;
+    const map = ESTADO_A_BASE[o.state];
+    if (!map) return;
+    try {
+        await REAL.escribir('PATCH', 'orders?reference=eq.' + encodeURIComponent(o.reference),
+            { status: map.orden, updated_at: new Date().toISOString() });
+        await REAL.escribir('PATCH', 'despachos?order_reference=eq.' + encodeURIComponent(o.reference),
+            { estado_logistico: map.despacho, updated_at: new Date().toISOString() });
+        const fila = $('ordHistorial');
+        if (fila) { /* se refresca al volver a abrir el detalle */ }
+    } catch (e) {
+        toast('No se pudo guardar el estado en la base: ' + e.message, true);
+    }
+}
+
 function advanceOrder(id, opts) {
     const o = Store.order(id);
     if (!o) return;
@@ -1389,6 +1420,7 @@ function advanceOrder(id, opts) {
     renderPedidos();
     if (ORD_OPEN === id) renderOrderDetail(id);
     renderSession();
+    sincronizarEstado(Store.order(id));
 }
 
 /* ---------- Modal: sale a entrega ---------- */

@@ -118,7 +118,7 @@
         return `<div style="margin-top:10px;padding:9px 11px;border-radius:12px;background:var(--soft,#f8f8f8);border-left:4px solid ${m.tono}">
             <div style="font-weight:800;font-size:13px;color:${m.tono}">${m.icon} ${esc(m.txt)}</div>
             ${entrega}
-            ${eventos.length ? `<details style="margin-top:6px"><summary style="cursor:pointer;font-size:12px;color:var(--muted,#666)">Ver seguimiento (${eventos.length})</summary>
+            ${eventos.length ? `<details open style="margin-top:6px"><summary style="cursor:pointer;font-size:12px;color:var(--muted,#666)">Seguimiento del paquete (${eventos.length})</summary>
                 <div style="margin-top:6px">${eventos.map(e => `<div style="display:flex;gap:8px;font-size:12px;padding:4px 0;border-bottom:1px dashed var(--border,#eee)">
                     <span>${e.i}</span><span style="flex:1">${esc(e.t)}</span>
                     <span style="color:var(--muted,#999);white-space:nowrap">${new Date(e.f).toLocaleDateString('es-SV', { day: '2-digit', month: 'short' })}</span>
@@ -176,7 +176,7 @@
                     </div>
                     <div class="card__total">${money(o.total)}</div>
                 </div>
-                <div style="margin-top:8px">${chip(o.status)}</div>
+                <div style="margin-top:8px">${dspPorRef[o.reference] ? '' : chip(o.status)}</div>
                 ${lista ? `<ul class="card__items">${lista}</ul>` : ''}
                 ${bloquePaquete(o, dspPorRef[o.reference], incPorRef[o.reference] || [])}
             </div>`;
