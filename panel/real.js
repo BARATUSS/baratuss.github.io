@@ -511,13 +511,17 @@ const REAL = {
         (des || []).forEach(d => {
             const destino = d.destino || 'Sin destino';
             if (!porDestino[destino]) {
-                const m = /^(.*?)\s*[—-]\s*(.*?)\s*\((.*)\)$/.exec(destino) || [null, '', destino, ''];
+                const m = /^(.*?)\s*[—–-]\s*(.*?)\s*\(([^)]*)\)/.exec(destino) || [null, '', destino, ''];
+                const slot = (m[3] || '').trim();
+                const partes = slot.split(/[–-]/);
                 porDestino[destino] = {
                     id: 'sb-stop-' + stops.length,
                     date: (d.fecha_programada || (d.created_at || '').slice(0, 10) || ''),
                     day: m[1] || '',
                     place: m[2] || destino,
-                    slot: m[3] || '',
+                    slot: slot,
+                    from: (partes[0] || '').trim(),
+                    to: (partes[1] || '').trim(),
                     cap: 99,
                     blocks: [],
                     notes: 'Derivado de despachos'

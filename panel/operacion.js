@@ -15,7 +15,9 @@ const Operacion = {
         return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     },
     _fechaLarga(iso) {
-        const d = new Date(iso + 'T12:00:00');
+        if (!iso || !/^\d{4}-\d{2}-\d{2}/.test(String(iso))) return 'sin fecha';
+        const d = new Date(String(iso).slice(0, 10) + 'T12:00:00');
+        if (isNaN(d.getTime())) return 'sin fecha';
         const dias = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
         const meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
         return dias[d.getDay()] + ' ' + d.getDate() + ' de ' + meses[d.getMonth()];
@@ -95,9 +97,9 @@ const Operacion = {
                 ${prox ? `
                     <div class="op-card__v op-card__v--sm">${this._fechaLarga(prox.stop.date)}</div>
                     <div class="op-card__p">
-                        ${prox.stop.from}–${prox.stop.to}
+                        ${prox.stop.from && prox.stop.to ? prox.stop.from + '–' + prox.stop.to : (prox.stop.slot || 'horario por definir')}
                         ${prox.stop.place ? ' · 📍 ' + this._esc(prox.stop.place) : ' · <b>sin lugar</b>'}
-                        · <b>${prox.libres} cupo${prox.libres === 1 ? '' : 's'}</b> libre${prox.libres === 1 ? '' : 's'} de ${prox.total}
+                        ${prox.total > 0 ? ' · <b>' + prox.libres + ' cupo' + (prox.libres === 1 ? '' : 's') + '</b> libre' + (prox.libres === 1 ? '' : 's') + ' de ' + prox.total : ''}
                     </div>` : '<div class="op-card__p">No hay turnos programados.</div>'}
             </button>
 
