@@ -2141,16 +2141,33 @@ document.getElementById('open-orders').addEventListener('click', (e) => {
 async function renderOrders() {
     const container = document.getElementById('orders-body');
     const orders = await loadOrders();
-    
+
     if (orders.length === 0) {
         container.innerHTML = '<div class="orders-empty"><i class="fas fa-box-open"></i><p>Todavía no tenés pedidos</p></div>';
         return;
     }
-    
+
+    /* ---- el paquete: dónde va ---- */
+    const client = sb();
+    const refs = orders.map(o => o.reference).filter(Boolean);
+    let despachos = [], incidencias = [];
+    if (refs.length) {
+        const [dsp, inc] = await Promise.all([
+            client.from('despachos').select('order_reference,estado_logistico,fecha_programada,destino,notas,updated_at').in('order_reference', refs),
+            client.from('incidencias_entrega').select('order_reference,estado,motivo,nivel_aprobado,creado_en').in('order_reference', refs)
+        ]);
+        despachos = dsp.data || [];
+        incidencias = inc.data || [];
+    }
+    const dspPorRef = {};
+    despachos.forEach(d => { if (!dspPorRef[d.order_reference] || new Date(d.updated_at) > new Date(dspPorRef[d.order_reference].updated_at)) dspPorRef[d.order_reference] = d; });
+    const incPorRef = {};
+    incidencias.forEach(i => { (incPorRef[i.order_reference] = incPorRef[i.order_reference] || []).push(i); });
+
     container.innerHTML = orders.map(o => `
         <div class="order-card">
             <div class="order-card__header">
-                <span class="order-card__id">#${o.id.slice(0, 8)}</span>
+                <span class="order-card__id">${o.reference || '#' + String(o.id).slice(0, 8)}</span>
                 <span class="order-card__status status--${o.status}">${capitalize(o.status)}</span>
             </div>
             <div class="order-card__items">
@@ -2160,8 +2177,129 @@ async function renderOrders() {
                 <span>${new Date(o.created_at).toLocaleDateString('es-SV', { year: 'numeric', month: 'long', day: 'numeric' })}</span>
                 <strong>$${parseFloat(o.total).toFixed(2)}</strong>
             </div>
+            ${pkgSeguimiento(o, dspPorRef[o.reference], incPorRef[o.reference] || [])}
         </div>
     `).join('');
+
+    container.querySelectorAll('[data-pkg-toggle]').forEach(btn => {
+        btn.onclick = () => {
+            const det = btn.parentElement.querySelector('[data-pkg-detalle]');
+            const rot = btn.querySelector('[data-pkg-rot]');
+            const abre = det.style.display === 'none';
+            det.style.display = abre ? 'block' : 'none';
+            if (rot) rot.textContent = abre ? 'Ocultar ▾' : 'Ver detalle ▾';
+        };
+    });
+}
+
+/* Seguimiento del paquete para el modal de la tienda */
+function pkgSeguimiento(o, d, incs) {
+    if (!d && !incs.length) return '';
+    const PASOS = [
+        { t: 'Nuevo pedido', i: '🆕', sub: 'Recibimos tu pedido.' },
+        { t: 'En preparación', i: '🔨', sub: 'Los productos se están alistando.' },
+        { t: 'Listo para entrega', i: '📦', sub: 'Tu paquete ya está empacado.' },
+        { t: 'Salió', i: '🚚', sub: 'Va en camino a entregarte.' },
+        { t: 'Entregado', i: '📬', sub: '¡Ya lo tenés con vos!' }
+    ];
+    const abierta = incs.find(i => ['resuelto', 'resuelta', 'anulada', 'cancelado_cliente'].indexOf(String(i.estado)) === -1);
+    const e = String((d && d.estado_logistico) || o.status || '');
+    let actual = 1;
+    if (abierta) actual = 1;
+    else if (/entregado/.test(e)) actual = 4;
+    else if (/salio|en_ruta/.test(e)) actual = 3;
+    else if (/preparado|listo/.test(e)) actual = 2;
+
+    const hace = f => {
+        const dd = new Date(f); if (isNaN(dd)) return '';
+        const min = Math.round((Date.now() - dd) / 60000);
+        if (min < 2) return 'ahora';
+        if (min < 60) return 'hace ' + min + ' min';
+        const h = Math.round(min / 60);
+        if (h < 24) return 'hace ' + h + ' h';
+        const dias = Math.round(h / 24);
+        return dias === 1 ? 'ayer' : 'hace ' + dias + ' d';
+    };
+
+    const eventos = [];
+    if (o.created_at) eventos.push({ f: o.created_at, i: '🛒', t: 'Pedido creado', sub: '$' + parseFloat(o.total || 0).toFixed(2) });
+    if (d && d.notas) {
+        String(d.notas).split('\n').forEach(linea => {
+            const t = String(linea || '').trim();
+            if (!t || /cindy|decidir|pulso|interno/i.test(t)) return;
+            const mf = t.match(/(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/);
+            if (!mf) return;
+            const f = mf[1] + 'T' + mf[2] + ':00';
+            const tr =
+                /AGRAD/i.test(t) ? { i: '💛', t: 'Te confirmamos tu pedido' } :
+                /RESP-CONF|CONF.*RESP/i.test(t) ? { i: '✅', t: 'Confirmaste tu entrega' } :
+                /CONF-2H/i.test(t) ? { i: '⏰', t: 'Te pedimos confirmar 2 horas antes' } :
+                /RECORD/i.test(t) ? { i: '⏰', t: 'Te enviamos el recordatorio de entrega' } :
+                /REPROG/i.test(t) ? { i: '📅', t: 'Coordinamos un cambio de fecha' } :
+                /CONTINGENCIA RESUELTA/i.test(t) ? { i: '✅', t: 'La novedad de tu pieza quedó resuelta' } :
+                /CONTINGENCIA/i.test(t) ? { i: '⚠️', t: 'Hubo una novedad con tu pieza y te avisamos' } :
+                /ESPERANDO REPOSICI/i.test(t) ? { i: '⏳', t: 'Estamos reponiendo tu pieza' } :
+                /REPOSICI/i.test(t) ? { i: '📦', t: 'Coordinamos la entrega de tu reposición' } :
+                /REEMPLAZO/i.test(t) ? { i: '📦', t: 'Te enviamos otra pieza igual' } :
+                /ENTREGA AGENDADA|AGENDAD/i.test(t) ? { i: '📅', t: 'Coordinamos la entrega de tu pedido' } :
+                /ENTREGADO/i.test(t) ? { i: '📬', t: 'Entregado' } : null;
+            if (tr) eventos.push({ f, i: tr.i, t: tr.t });
+        });
+    }
+    if (!eventos.some(x => /novedad/i.test(x.t))) {
+        incs.forEach(i => eventos.push({ f: i.creado_en, i: '⚠️', t: 'Novedad con tu pedido: ' + (i.motivo || 'contingencia'), sub: i.nivel_aprobado ? 'resuelta' : '' }));
+    }
+    eventos.sort((a, b) => new Date(a.f) - new Date(b.f));
+
+    const pasos = PASOS.map((p, idx) => {
+        const hecho = idx < actual;
+        const color = hecho || idx === actual ? '#ff9686' : '#e5e7eb';
+        const circulo = `<div style="width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+            background:${hecho ? '#ff9686' : '#fff'};border:2px solid ${color};font-size:14px;
+            color:${hecho ? '#fff' : (idx === actual ? '#ff9686' : '#c9cbd1')}">${hecho ? '✓' : (idx === actual ? p.i : '')}</div>`;
+        const linea = idx < PASOS.length - 1 ? `<div style="flex:1;height:2px;background:${idx < actual ? '#ff9686' : '#eaecef'};margin-top:-16px"></div>` : '';
+        return `<div style="display:flex;align-items:flex-start;flex:${idx < PASOS.length - 1 ? '1' : '0'};min-width:0">
+            <div style="display:flex;flex-direction:column;align-items:center;gap:5px;width:72px">
+                ${circulo}
+                <span style="font-size:9.5px;text-align:center;line-height:1.15;color:${idx === actual ? '#111' : '#8a8f98'};font-weight:${idx === actual ? '700' : '500'}">${p.t}</span>
+            </div>${linea}
+        </div>`;
+    }).join('');
+
+    return `<div style="margin-top:10px">
+        <button type="button" data-pkg-toggle style="width:100%;text-align:left;cursor:pointer;display:flex;align-items:center;gap:8px;
+            padding:9px 11px;border-radius:12px;border:1px solid #eee;background:#fafafa">
+            <span style="font-size:15px">${abierta ? '⚠️' : PASOS[actual].i}</span>
+            <span style="flex:1;min-width:0">
+                <span style="display:block;font-weight:800;font-size:13px;color:${abierta ? '#dc2626' : '#2563eb'}">${abierta ? 'En contingencia' : PASOS[actual].t}</span>
+                ${d && d.destino ? `<span style="display:block;font-size:11.5px;color:#777">${d.destino}</span>` : ''}
+            </span>
+            <span data-pkg-rot style="font-size:11.5px;color:#888;white-space:nowrap">Ver detalle ▾</span>
+        </button>
+        <div data-pkg-detalle style="display:none;margin-top:10px">
+            <div style="background:#eef4fc;border-radius:12px;padding:12px 14px;display:flex;gap:12px;align-items:flex-start">
+                <span style="font-size:22px;line-height:1">${abierta ? '⚠️' : PASOS[actual].i}</span>
+                <div>
+                    <div style="font-weight:800;font-size:14px;color:#1f2937">${abierta ? 'Hay una novedad con tu pedido' : PASOS[actual].t}</div>
+                    <div style="font-size:12px;color:#55607a;margin-top:2px">${abierta ? 'Te escribimos por WhatsApp para resolverlo juntas.' : PASOS[actual].sub}</div>
+                </div>
+            </div>
+            <div style="display:flex;align-items:flex-start;margin:16px 0 6px">${pasos}</div>
+            <div style="margin-top:12px;border:1px solid #eee;border-radius:12px;overflow:hidden">
+                <div style="padding:9px 12px;background:#fafafa;font-weight:800;font-size:12.5px">🕐 Historial del paquete</div>
+                <div style="padding:4px 12px 10px">
+                    ${eventos.map(ev => `<div style="display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid #f3f3f3">
+                        <span style="font-size:14px;line-height:1.2">${ev.i}</span>
+                        <span style="flex:1;min-width:0">
+                            <span style="display:block;font-size:12.5px;font-weight:600;color:#1f2937">${ev.t}</span>
+                            ${ev.sub ? `<span style="display:block;font-size:11px;color:#8a8f98">${ev.sub}</span>` : ''}
+                        </span>
+                        <span style="font-size:10.5px;color:#9aa0a6;white-space:nowrap">${hace(ev.f)}</span>
+                    </div>`).join('') || '<div style="font-size:12px;color:#8a8f98;padding:10px 0">Todavía no hay movimientos.</div>'}
+                </div>
+            </div>
+        </div>
+    </div>`;
 }
 
 // ===== WISHLIST — Open & UI =====
