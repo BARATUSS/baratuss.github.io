@@ -60,30 +60,61 @@
 
     /* ---------------- el paquete: dónde va ---------------- */
     const MAPA_PAQUETE = {
-        'pendiente-preparacion': { txt: 'Por preparar', icon: '🕐', tono: '#f59e0b' },
-        'preparado': { txt: 'Listo', icon: '📦', tono: '#2563eb' },
-        'listo': { txt: 'Listo para entregar', icon: '📦', tono: '#2563eb' },
-        'salio': { txt: 'Salió a entrega', icon: '🚚', tono: '#7c3aed' },
-        'en_ruta': { txt: 'En camino a entregarte', icon: '🚚', tono: '#7c3aed' },
-        'entregado': { txt: 'Entregado', icon: '✅', tono: '#16a34a' },
+        'pendiente-preparacion': { txt: 'En preparación', icon: '🔨', tono: '#2563eb' },
+        'nuevo': { txt: 'Nuevo pedido', icon: '🆕', tono: '#2563eb' },
+        'preparado': { txt: 'Listo para entrega', icon: '📦', tono: '#2563eb' },
+        'listo': { txt: 'Listo para entrega', icon: '📦', tono: '#2563eb' },
+        'salio': { txt: 'Salió', icon: '🚚', tono: '#7c3aed' },
+        'en_ruta': { txt: 'Salió', icon: '🚚', tono: '#7c3aed' },
+        'entregado': { txt: 'Entregado', icon: '📬', tono: '#16a34a' },
         'contingencia': { txt: 'En contingencia', icon: '⚠️', tono: '#dc2626' },
         'reprogramado': { txt: 'Reprogramado', icon: '📅', tono: '#f59e0b' },
-        'cancelado': { txt: 'Cancelado', icon: '✕', tono: '#dc2626' },
-        'no-retirado': { txt: 'No retirado', icon: '⌛', tono: '#dc2626' },
-        'vencido': { txt: 'Vencido', icon: '⌛', tono: '#dc2626' },
-        'no-disponible': { txt: 'No disponible', icon: '⌛', tono: '#dc2626' }
+        'cancelado': { txt: 'Cancelado', icon: '✕', tono: '#dc2626' }
     };
 
-    function bloquePaquete(o, d, incs) {
-        if (!d && !incs.length) return '';
-        const abierta = incs.find(i => ['resuelto', 'resuelta', 'anulada', 'cancelado_cliente'].indexOf(String(i.estado)) === -1);
-        const clave = abierta ? 'contingencia' : (d ? String(d.estado_logistico || '') : '');
-        const m = MAPA_PAQUETE[clave] || { txt: clave || 'Por preparar', icon: '📦', tono: '#6b7280' };
-        const entrega = d && d.destino ? `<div style="font-size:12px;color:var(--muted,#777);margin-top:2px">${esc(d.destino)}</div>` : '';
+    const PASOS = [
+        { k: 'nuevo', t: 'Nuevo pedido', i: '🆕', sub: 'Recibimos tu pedido.' },
+        { k: 'preparacion', t: 'En preparación', i: '🔨', sub: 'Los productos se están alistando.' },
+        { k: 'listo', t: 'Listo para entrega', i: '📦', sub: 'Tu paquete ya está empacado.' },
+        { k: 'salio', t: 'Salió', i: '🚚', sub: 'Va en camino a entregarte.' },
+        { k: 'entregado', t: 'Entregado', i: '📬', sub: '¡Ya lo tenés con vos!' }
+    ];
 
-        /* Solo se muestran cosas que la clienta puede leer: nunca notas internas */
+    const ABIERTOS = new Set();
+
+    function pasoDe(o, d, abierta) {
+        const e = String((d && d.estado_logistico) || o.status || '');
+        if (abierta) return 1;
+        if (/entregado/.test(e)) return 4;
+        if (/salio|en_ruta|en camino/.test(e)) return 3;
+        if (/preparado|listo|empacado/.test(e)) return 2;
+        if (/preparacion|pendiente|nuevo|proceso/.test(e)) return /pendiente-preparacion/.test(e) ? 1 : 1;
+        return 1;
+    }
+
+    function hace(f) {
+        const d = new Date(f);
+        if (isNaN(d)) return '';
+        const min = Math.round((Date.now() - d.getTime()) / 60000);
+        if (min < 2) return 'ahora';
+        if (min < 60) return 'hace ' + min + ' min';
+        const h = Math.round(min / 60);
+        if (h < 24) return 'hace ' + h + ' h';
+        const dias = Math.round(h / 24);
+        return dias === 1 ? 'ayer' : 'hace ' + dias + ' d';
+    }
+
+    function bloquePaquete(o, d, incs) {
+        const abierta = incs.find(i => ['resuelto', 'resuelta', 'anulada', 'cancelado_cliente'].indexOf(String(i.estado)) === -1);
+        const clave = abierta ? 'contingencia' : (d ? String(d.estado_logistico || '') : String(o.status || ''));
+        const m = MAPA_PAQUETE[clave] || { txt: 'En preparación', icon: '🔨', tono: '#2563eb' };
+        const actual = pasoDe(o, d, abierta);
+        const abierto = ABIERTOS.has(o.reference);
+        const entrega = d && d.destino ? `${esc(d.destino)}` : (o.delivery_point ? esc(o.delivery_point) : '');
+
+        /* --- historial: solo lo que la clienta puede leer --- */
         const eventos = [];
-        if (o.created_at) eventos.push({ f: o.created_at, i: '🛒', t: 'Pedido recibido' });
+        if (o.created_at) eventos.push({ f: o.created_at, i: '🛒', t: 'Pedido creado', sub: money(o.total) });
         if (d && d.notas) {
             String(d.notas).split('\n').forEach(linea => {
                 const t = String(linea || '').trim();
@@ -94,7 +125,7 @@
                 const f = mf[1] + 'T' + mf[2] + ':00';
                 const traducido =
                     /AGRAD/i.test(t) ? { i: '💛', t: 'Te confirmamos tu pedido' } :
-                    /CONF-2H|CONF\b/i.test(t) && /RESP/i.test(t) ? { i: '✅', t: 'Confirmaste tu entrega' } :
+                    /RESP-CONF|CONF.*RESP/i.test(t) ? { i: '✅', t: 'Confirmaste tu entrega' } :
                     /CONF-2H/i.test(t) ? { i: '⏰', t: 'Te pedimos confirmar 2 horas antes' } :
                     /RECORD/i.test(t) ? { i: '⏰', t: 'Te enviamos el recordatorio de entrega' } :
                     /REPROG/i.test(t) ? { i: '📅', t: 'Coordinamos un cambio de fecha' } :
@@ -104,7 +135,7 @@
                     /REPOSICI/i.test(t) ? { i: '📦', t: 'Coordinamos la entrega de tu reposición' } :
                     /REEMPLAZO/i.test(t) ? { i: '📦', t: 'Te enviamos otra pieza igual' } :
                     /ENTREGA AGENDADA|AGENDAD/i.test(t) ? { i: '📅', t: 'Coordinamos la entrega de tu pedido' } :
-                    /ENTREGADO/i.test(t) ? { i: '✅', t: 'Entregado' } : null;
+                    /ENTREGADO/i.test(t) ? { i: '📬', t: 'Entregado' } : null;
                 if (!traducido) return;
                 eventos.push({ f, i: traducido.i, t: traducido.t });
             });
@@ -113,20 +144,68 @@
         if (!yaHayNovedad) {
             incs.forEach(i => eventos.push({
                 f: i.creado_en, i: '⚠️',
-                t: 'Novedad con tu pedido: ' + String(i.motivo || 'contingencia') + (i.nivel_aprobado ? ' · resuelta con ' + i.nivel_aprobado : '')
+                t: 'Novedad con tu pedido: ' + String(i.motivo || 'contingencia'),
+                sub: i.nivel_aprobado ? 'resuelta · ' + String(i.estado) : String(i.estado)
             }));
         }
         eventos.sort((a, b) => new Date(a.f) - new Date(b.f));
 
-        return `<div style="margin-top:10px;padding:9px 11px;border-radius:12px;background:var(--soft,#f8f8f8);border-left:4px solid ${m.tono}">
-            <div style="font-weight:800;font-size:13px;color:${m.tono}">${m.icon} ${esc(m.txt)}</div>
-            ${entrega}
-            ${eventos.length ? `<details open style="margin-top:6px"><summary style="cursor:pointer;font-size:12px;color:var(--muted,#666)">Seguimiento del paquete (${eventos.length})</summary>
-                <div style="margin-top:6px">${eventos.map(e => `<div style="display:flex;gap:8px;font-size:12px;padding:4px 0;border-bottom:1px dashed var(--border,#eee)">
-                    <span>${e.i}</span><span style="flex:1">${esc(e.t)}</span>
-                    <span style="color:var(--muted,#999);white-space:nowrap">${new Date(e.f).toLocaleDateString('es-SV', { day: '2-digit', month: 'short' })}</span>
-                </div>`).join('')}</div>
-            </details>` : ''}
+        /* --- barra de pasos --- */
+        const pasos = PASOS.map((p, idx) => {
+            const hecho = idx < actual, esActual = idx === actual && actual < 4;
+            const color = hecho || idx === actual ? '#ff9686' : '#e5e7eb';
+            const icono = hecho ? '✓' : (idx === actual ? p.i : '');
+            const circulo = `<div style="width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+                background:${hecho ? '#ff9686' : (esActual ? '#fff' : '#fff')};border:2px solid ${color};
+                color:${hecho ? '#fff' : (idx === actual ? '#ff9686' : '#c9cbd1')};font-size:${hecho ? '16px' : '15px'};
+                ${esActual ? 'box-shadow:0 0 0 4px rgba(255,150,134,.18)' : ''}">${icono}</div>`;
+            const linea = idx < PASOS.length - 1
+                ? `<div style="flex:1;height:2px;background:${idx < actual ? '#ff9686' : '#eaecef'};margin-top:-18px"></div>` : '';
+            return `<div style="display:flex;align-items:flex-start;flex:${idx < PASOS.length - 1 ? '1' : '0'};min-width:0">
+                <div style="display:flex;flex-direction:column;align-items:center;gap:6px;width:86px">
+                    ${circulo}
+                    <span style="font-size:10.5px;text-align:center;line-height:1.15;color:${idx === actual ? '#111' : '#8a8f98'};font-weight:${idx === actual ? '700' : '500'}">${p.t}</span>
+                </div>${linea}
+            </div>`;
+        }).join('');
+
+        return `<div data-pkg="${esc(o.reference)}" style="margin-top:10px">
+            <button type="button" class="pkg__bar" data-pkg-toggle="${esc(o.reference)}"
+                style="width:100%;text-align:left;cursor:pointer;display:flex;align-items:center;gap:8px;
+                padding:9px 11px;border-radius:12px;border:1px solid var(--border,#eee);background:var(--soft,#fafafa)">
+                <span style="font-size:15px">${m.icon}</span>
+                <span style="flex:1;min-width:0">
+                    <span style="display:block;font-weight:800;font-size:13px;color:${m.tono}">${esc(m.txt)}</span>
+                    ${entrega ? `<span style="display:block;font-size:11.5px;color:var(--muted,#777)">${entrega}</span>` : ''}
+                </span>
+                <span style="font-size:11.5px;color:var(--muted,#888);white-space:nowrap">${abierto ? 'Ocultar' : 'Ver detalle'} ▾</span>
+            </button>
+
+            <div data-pkg-detalle style="display:${abierto ? 'block' : 'none'};margin-top:10px">
+                <div style="background:#eef4fc;border-radius:12px;padding:12px 14px;display:flex;gap:12px;align-items:flex-start">
+                    <span style="font-size:24px;line-height:1">${abierta ? '⚠️' : PASOS[actual].i}</span>
+                    <div>
+                        <div style="font-weight:800;font-size:15px;color:#1f2937">${esc(abierta ? 'Hay una novedad con tu pedido' : PASOS[actual].t)}</div>
+                        <div style="font-size:12.5px;color:#55607a;margin-top:2px">${esc(abierta ? 'Te escribimos por WhatsApp para resolverlo juntas.' : PASOS[actual].sub)}</div>
+                    </div>
+                </div>
+
+                <div style="display:flex;align-items:flex-start;margin:18px 0 6px">${pasos}</div>
+
+                <div style="margin-top:14px;border:1px solid var(--border,#eee);border-radius:12px;overflow:hidden">
+                    <div style="padding:9px 12px;background:var(--soft,#fafafa);font-weight:800;font-size:13px">🕐 Historial del paquete</div>
+                    <div style="padding:4px 12px 10px">
+                        ${eventos.map(e => `<div style="display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid var(--border,#f0f0f0)">
+                            <span style="font-size:15px;line-height:1.2">${e.i}</span>
+                            <span style="flex:1;min-width:0">
+                                <span style="display:block;font-size:13px;font-weight:600;color:#1f2937">${esc(e.t)}</span>
+                                ${e.sub ? `<span style="display:block;font-size:11.5px;color:#8a8f98">${esc(e.sub)}</span>` : ''}
+                            </span>
+                            <span style="font-size:11px;color:#9aa0a6;white-space:nowrap">${hace(e.f)}</span>
+                        </div>`).join('') || '<div style="font-size:12.5px;color:#8a8f98;padding:10px 0">Todavía no hay movimientos.</div>'}
+                    </div>
+                </div>
+            </div>
         </div>`;
     }
 
@@ -184,6 +263,31 @@
                 ${bloquePaquete(o, dspPorRef[o.reference], incPorRef[o.reference] || [])}
             </div>`;
         }).join('');
+
+        /* abrir / cerrar el detalle del pedido */
+        cont.querySelectorAll('[data-pkg-toggle]').forEach(btn => {
+            btn.onclick = () => {
+                const ref = btn.getAttribute('data-pkg-toggle');
+                const det = btn.parentElement.querySelector('[data-pkg-detalle]');
+                const rot = btn.querySelector('span:last-child');
+                const abre = det.style.display === 'none';
+                det.style.display = abre ? 'block' : 'none';
+                if (abre) ABIERTOS.add(ref); else ABIERTOS.delete(ref);
+                if (rot) rot.textContent = abre ? 'Ocultar ▾' : 'Ver detalle ▾';
+            };
+        });
+
+        /* tocar la tarjeta también abre el detalle */
+        cont.querySelectorAll('.card').forEach(card => {
+            const btn = card.querySelector('[data-pkg-toggle]');
+            if (!btn) return;
+            card.style.cursor = 'pointer';
+            card.addEventListener('click', ev => {
+                if (ev.target.closest('[data-pkg-detalle]')) return;
+                if (ev.target.closest('button') || ev.target.closest('a')) return;
+                btn.click();
+            });
+        });
 
         const b = $('bPedidos');
         if (b) b.innerHTML = nuevas ? `<span class="badge">${nuevas}</span>` : '';
