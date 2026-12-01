@@ -58,6 +58,75 @@
         try { localStorage.setItem(KEY_VISTO, JSON.stringify(v)); } catch (e) { }
     }
 
+    /* ---------------- el paquete: dónde va ---------------- */
+    const MAPA_PAQUETE = {
+        'pendiente-preparacion': { txt: 'Por preparar', icon: '🕐', tono: '#f59e0b' },
+        'preparado': { txt: 'Listo', icon: '📦', tono: '#2563eb' },
+        'listo': { txt: 'Listo para entregar', icon: '📦', tono: '#2563eb' },
+        'salio': { txt: 'Salió a entrega', icon: '🚚', tono: '#7c3aed' },
+        'en_ruta': { txt: 'En camino a entregarte', icon: '🚚', tono: '#7c3aed' },
+        'entregado': { txt: 'Entregado', icon: '✅', tono: '#16a34a' },
+        'contingencia': { txt: 'En contingencia', icon: '⚠️', tono: '#dc2626' },
+        'reprogramado': { txt: 'Reprogramado', icon: '📅', tono: '#f59e0b' },
+        'cancelado': { txt: 'Cancelado', icon: '✕', tono: '#dc2626' },
+        'no-retirado': { txt: 'No retirado', icon: '⌛', tono: '#dc2626' },
+        'vencido': { txt: 'Vencido', icon: '⌛', tono: '#dc2626' },
+        'no-disponible': { txt: 'No disponible', icon: '⌛', tono: '#dc2626' }
+    };
+
+    function bloquePaquete(o, d, incs) {
+        if (!d && !incs.length) return '';
+        const abierta = incs.find(i => ['resuelto', 'resuelta', 'anulada', 'cancelado_cliente'].indexOf(String(i.estado)) === -1);
+        const clave = abierta ? 'contingencia' : (d ? String(d.estado_logistico || '') : '');
+        const m = MAPA_PAQUETE[clave] || { txt: clave || 'Por preparar', icon: '📦', tono: '#6b7280' };
+        const entrega = d && d.destino ? `<div style="font-size:12px;color:var(--muted,#777);margin-top:2px">${esc(d.destino)}</div>` : '';
+
+        /* Solo se muestran cosas que la clienta puede leer: nunca notas internas */
+        const eventos = [];
+        if (o.created_at) eventos.push({ f: o.created_at, i: '🛒', t: 'Pedido recibido' });
+        if (d && d.notas) {
+            String(d.notas).split('\n').forEach(linea => {
+                const t = String(linea || '').trim();
+                if (!t) return;
+                if (/cindy|decidir|pulso|interno/i.test(t)) return;
+                const mf = t.match(/(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/);
+                if (!mf) return;
+                const f = mf[1] + 'T' + mf[2] + ':00';
+                const traducido =
+                    /AGRAD/i.test(t) ? { i: '💛', t: 'Te confirmamos tu pedido' } :
+                    /CONF-2H|CONF\b/i.test(t) && /RESP/i.test(t) ? { i: '✅', t: 'Confirmaste tu entrega' } :
+                    /CONF-2H/i.test(t) ? { i: '⏰', t: 'Te pedimos confirmar 2 horas antes' } :
+                    /RECORD/i.test(t) ? { i: '⏰', t: 'Te enviamos el recordatorio de entrega' } :
+                    /REPROG/i.test(t) ? { i: '📅', t: 'Coordinamos un cambio de fecha' } :
+                    /CONTINGENCIA RESUELTA/i.test(t) ? { i: '✅', t: 'La novedad de tu pieza quedó resuelta' } :
+                    /CONTINGENCIA/i.test(t) ? { i: '⚠️', t: 'Hubo una novedad con tu pieza y te avisamos' } :
+                    /ESPERANDO REPOSICI/i.test(t) ? { i: '⏳', t: 'Estamos reponiendo tu pieza' } :
+                    /REPOSICI/i.test(t) ? { i: '📦', t: 'Coordinamos la entrega de tu reposición' } :
+                    /REEMPLAZO/i.test(t) ? { i: '📦', t: 'Te enviamos otra pieza igual' } :
+                    /ENTREG/i.test(t) ? { i: '✅', t: 'Entregado' } :
+                    null;
+                if (!traducido) return;
+                eventos.push({ f, i: traducido.i, t: traducido.t });
+            });
+        }
+        incs.forEach(i => eventos.push({
+            f: i.creado_en, i: '⚠️',
+            t: 'Novedad con tu pedido: ' + String(i.motivo || 'contingencia') + (i.nivel_aprobado ? ' · resuelta con ' + i.nivel_aprobado : '')
+        }));
+        eventos.sort((a, b) => new Date(a.f) - new Date(b.f));
+
+        return `<div style="margin-top:10px;padding:9px 11px;border-radius:12px;background:var(--soft,#f8f8f8);border-left:4px solid ${m.tono}">
+            <div style="font-weight:800;font-size:13px;color:${m.tono}">${m.icon} ${esc(m.txt)}</div>
+            ${entrega}
+            ${eventos.length ? `<details style="margin-top:6px"><summary style="cursor:pointer;font-size:12px;color:var(--muted,#666)">Ver seguimiento (${eventos.length})</summary>
+                <div style="margin-top:6px">${eventos.map(e => `<div style="display:flex;gap:8px;font-size:12px;padding:4px 0;border-bottom:1px dashed var(--border,#eee)">
+                    <span>${e.i}</span><span style="flex:1">${esc(e.t)}</span>
+                    <span style="color:var(--muted,#999);white-space:nowrap">${new Date(e.f).toLocaleDateString('es-SV', { day: '2-digit', month: 'short' })}</span>
+                </div>`).join('')}</div>
+            </details>` : ''}
+        </div>`;
+    }
+
     /* ---------------- pedidos ---------------- */
     async function cargarPedidos() {
         const cont = $('listaPedidos');
@@ -72,6 +141,17 @@
             cont.innerHTML = `<div class="empty">Todavía no tenés pedidos.<br><a href="index.html">Ver la tienda →</a></div>`;
             return;
         }
+
+        /* ---- seguimiento del paquete (la clienta ve dónde va) ---- */
+        const refs = data.map(o => o.reference);
+        const [dsp, inc] = await Promise.all([
+            sb.from('despachos').select('order_reference,estado_logistico,fecha_programada,destino,notas,updated_at').in('order_reference', refs),
+            sb.from('incidencias_entrega').select('order_reference,estado,motivo,nivel_propuesto,nivel_aprobado,creado_en,resuelto_en').in('order_reference', refs)
+        ]);
+        const dspPorRef = {};
+        (dsp.data || []).forEach(d => { if (!dspPorRef[d.order_reference] || new Date(d.updated_at) > new Date(dspPorRef[d.order_reference].updated_at)) dspPorRef[d.order_reference] = d; });
+        const incPorRef = {};
+        (inc.data || []).forEach(i => { (incPorRef[i.order_reference] = incPorRef[i.order_reference] || []).push(i); });
 
         const v = visto();
         let nuevas = 0;
@@ -98,6 +178,7 @@
                 </div>
                 <div style="margin-top:8px">${chip(o.status)}</div>
                 ${lista ? `<ul class="card__items">${lista}</ul>` : ''}
+                ${bloquePaquete(o, dspPorRef[o.reference], incPorRef[o.reference] || [])}
             </div>`;
         }).join('');
 
