@@ -103,16 +103,19 @@
                     /ESPERANDO REPOSICI/i.test(t) ? { i: '⏳', t: 'Estamos reponiendo tu pieza' } :
                     /REPOSICI/i.test(t) ? { i: '📦', t: 'Coordinamos la entrega de tu reposición' } :
                     /REEMPLAZO/i.test(t) ? { i: '📦', t: 'Te enviamos otra pieza igual' } :
-                    /ENTREG/i.test(t) ? { i: '✅', t: 'Entregado' } :
-                    null;
+                    /ENTREGA AGENDADA|AGENDAD/i.test(t) ? { i: '📅', t: 'Coordinamos la entrega de tu pedido' } :
+                    /ENTREGADO/i.test(t) ? { i: '✅', t: 'Entregado' } : null;
                 if (!traducido) return;
                 eventos.push({ f, i: traducido.i, t: traducido.t });
             });
         }
-        incs.forEach(i => eventos.push({
-            f: i.creado_en, i: '⚠️',
-            t: 'Novedad con tu pedido: ' + String(i.motivo || 'contingencia') + (i.nivel_aprobado ? ' · resuelta con ' + i.nivel_aprobado : '')
-        }));
+        const yaHayNovedad = eventos.some(e => /novedad/i.test(e.t));
+        if (!yaHayNovedad) {
+            incs.forEach(i => eventos.push({
+                f: i.creado_en, i: '⚠️',
+                t: 'Novedad con tu pedido: ' + String(i.motivo || 'contingencia') + (i.nivel_aprobado ? ' · resuelta con ' + i.nivel_aprobado : '')
+            }));
+        }
         eventos.sort((a, b) => new Date(a.f) - new Date(b.f));
 
         return `<div style="margin-top:10px;padding:9px 11px;border-radius:12px;background:var(--soft,#f8f8f8);border-left:4px solid ${m.tono}">
