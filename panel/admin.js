@@ -1185,8 +1185,11 @@ function renderOrdersTable() {
         (ORD_FILTER.state || ORD_FILTER.delivery || ORD_FILTER.q ? ' · filtros activos' : '');
 
     if (!rows.length) {
-        $('ordBody').innerHTML = '<tr><td colspan="8" style="text-align:center;padding:34px;color:var(--gray-400);">No hay pedidos con esos filtros.</td></tr>';
-        if ($('ordCards')) $('ordCards').innerHTML = '<div class="ord-empty">No hay pedidos con esos filtros.</div>';
+        const extra = (typeof REAL !== 'undefined' && REAL.fuente && REAL.fuente() === 'directo')
+            ? '<br><br><b>¿Sos la administradora?</b> Iniciá sesión con tu cuenta para ver los pedidos: la base no los muestra sin sesión.'
+            : '';
+        $('ordBody').innerHTML = '<tr><td colspan="8" style="text-align:center;padding:34px;color:var(--gray-400);">No hay pedidos con esos filtros.' + extra + '</td></tr>';
+        if ($('ordCards')) $('ordCards').innerHTML = '<div class="ord-empty">No hay pedidos con esos filtros.' + extra + '</div>';
         return;
     }
 
