@@ -172,11 +172,17 @@ const REAL = {
         caja.id = 'loginCaja';
         caja.innerHTML = `
             <div class="login__fondo"></div>
-            <form class="login__card">
+            <form class="login__card" autocomplete="off">
                 <h3>Entrar al panel</h3>
                 <p>Con la cuenta de administrador de Baratuss.</p>
-                <input type="email" name="correo" placeholder="correo@ejemplo.com" autocomplete="username" required>
-                <input type="password" name="clave" placeholder="Contraseña" autocomplete="current-password" required>
+                <input type="email" name="correo" placeholder="correo@ejemplo.com" autocomplete="off" spellcheck="false" autocapitalize="none" required>
+                <div style="position:relative">
+                    <input type="password" name="clave" placeholder="Contraseña" autocomplete="new-password" spellcheck="false" style="width:100%" required>
+                    <button type="button" class="login__ojo" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);border:0;background:none;cursor:pointer;font-size:17px">👁</button>
+                </div>
+                <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:6px 0 0">
+                    <input type="checkbox" name="recordar" checked> Recordarme en este equipo
+                </label>
                 <div class="login__error" hidden></div>
                 <button type="submit">Entrar</button>
                 <button type="button" class="login__cerrar">Cancelar</button>
@@ -185,19 +191,27 @@ const REAL = {
         const form = caja.querySelector('form');
         const err = caja.querySelector('.login__error');
         caja.querySelector('.login__cerrar').onclick = () => caja.remove();
+        const ojo = caja.querySelector('.login__ojo');
+        if (ojo) ojo.onclick = () => {
+            const c = form.querySelector('input[name=clave]');
+            c.type = c.type === 'password' ? 'text' : 'password';
+            ojo.textContent = c.type === 'password' ? '👁' : '🙈';
+        };
         form.onsubmit = async (ev) => {
             ev.preventDefault();
             const btn = form.querySelector('button[type=submit]');
             btn.disabled = true; btn.textContent = 'Entrando…';
             try {
-                await this.login(form.correo.value.trim(), form.clave.value);
+                const correo = String(form.correo.value || '').replace(/\s+/g, '').toLowerCase();
+                const clave = String(form.clave.value || '').replace(/^\s+|\s+$/g, '');
+                await this.login(correo, clave);
                 caja.remove();
                 await this.cargar();
                 if (typeof renderCurrent === 'function') renderCurrent();
                 if (typeof toast === 'function') toast('✓ Sesión iniciada');
             } catch (e) {
                 err.hidden = false;
-                err.textContent = e.message;
+                err.innerHTML = e.message + '<br><small>Probé con: <b>' + (correo || '(vacío)') + '</b> · clave de ' + (clave ? clave.length : 0) + ' caracteres</small>';
                 btn.disabled = false; btn.textContent = 'Entrar';
             }
         };
