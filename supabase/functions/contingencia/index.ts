@@ -89,6 +89,40 @@ async function enviarTexto(tel: string, texto: string, etiqueta = ''): Promise<s
   }
 }
 
+
+/* Botones para apretar (máx. 3, título ≤ 20 caracteres). */
+async function enviarBotones(tel: string, texto: string, botones: { id: string; titulo: string }[], etiqueta = ''): Promise<string | null> {
+  if (!WA_TOKEN || !PHONE_ID) return null;
+  try {
+    const r = await fetch(`https://graph.facebook.com/v21.0/${PHONE_ID}/messages`, {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + WA_TOKEN, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        to: String(tel).replace(/\D/g, ''),
+        type: 'interactive',
+        interactive: {
+          type: 'button',
+          body: { text: texto.slice(0, 1024) },
+          action: {
+            buttons: botones.slice(0, 3).map(x => ({
+              type: 'reply',
+              reply: { id: x.id, title: x.titulo.slice(0, 20) },
+            })),
+          },
+        },
+      }),
+    });
+    const d = await r.json();
+    const wamid = d?.messages?.[0]?.id ? String(d.messages[0].id) : null;
+    console.log('WA-botones', etiqueta, wamid ? 'OK' : JSON.stringify(d).slice(0, 200));
+    return wamid;
+  } catch (e) {
+    console.log('error WA-botones', String(e));
+    return null;
+  }
+}
+
 async function registrarSaliente(wamid: string | null, tel: string, texto: string, ref = '') {
   if (!wamid) return;
   try {
@@ -160,10 +194,139 @@ async function crearCupon(opts: {
   return { codigo, pct: n.pct, tope: n.tope, referencia: opts.referencia ?? null };
 }
 
+
+/* Cupón de compensación cuando no hay stock (porcentaje libre + tope). */
+async function crearCuponLibre(opts: { pct: number; tope: number; telefono: string; email?: string | null; origen: string; referencia?: string | null; incidencia_id?: number | null; }) {
+  const codigo = 'STK' + Math.random().toString(36).slice(2, 8).toUpperCase();
+  const { error } = await supabase.from('cupones').insert({
+    codigo, tipo: 'porcentaje_producto', valor: opts.pct, tope: opts.tope,
+    cliente_telefono: opts.telefono || null, cliente_email: opts.email || null,
+    origen: opts.origen, incidencia_id: opts.incidencia_id ?? null,
+    aprobado_por: 'regla: sin stock 35%',
+    expira_en: new Date(Date.now() + 30 * 86400000).toISOString(),
+  });
+  if (error) { console.log('error cupon libre', error.message); return null; }
+  return { codigo, pct: opts.pct, tope: opts.tope };
+}
+
+
+/* Disculpa cuando NO hay stock: tarjeta → devolución o cupón · efectivo → cancelar + cupón. */
+async function enviarDisculpaSinStock(tel: string, nom: string, ref: string, incId: number, extra = '') {
+  const ped = await datosPedido(ref);
+  const monto = Number(ped?.total_original || ped?.total || 0);
+  const esTarjeta = /tarjeta|card|link|pago/i.test(String(ped?.payment_method || '')) && !/efectivo/i.test(String(ped?.payment_method || ''));
+  const msg = esTarjeta
+    ? `${nom}, te debo una disculpa 💛\n\n`
+      + `No tengo otra igual de esa pieza y no puedo reponerla a tiempo.${extra}\n\n`
+      + `Elegí lo que te quede mejor:\n`
+      + `💳 Te devuelvo los *$${monto.toFixed(2)}* a tu tarjeta (se acredita en 5 a 10 días hábiles)\n`
+      + `🎟️ O te dejo un *crédito del 35%* (hasta *$5.00*) para tu próxima compra\n\n`
+      + `Perdoná de verdad la molestia 🙏`
+    : `${nom}, te debo una disculpa 💛\n\n`
+      + `No tengo otra igual de esa pieza y no puedo reponerla a tiempo.${extra}\n\n`
+      + `Tu pedido *${ref}* queda *cancelado* y no tenés que pagar nada — el pago era contra entrega.\n\n`
+      + `Para compensarte te dejo un *cupón del 35%* (hasta *$5.00*) para tu próxima compra 🎁\n\n`
+      + `Perdoná de verdad la molestia 🙏`;
+  const w = (await ventanaAbierta(tel))
+    ? (await enviarBotones(tel, msg, esTarjeta
+      ? [{ id: 'cont_reembolso', titulo: '💳 A mi tarjeta' }, { id: 'cont_credito', titulo: '🎟️ Crédito 35%' }]
+      : [{ id: 'cont_credito', titulo: '🎟️ Mi cupón 35%' }, { id: 'cont_nada', titulo: 'No, gracias' }],
+      'CONTINGENCIA-SIN-STOCK') || await enviarTexto(tel, msg, 'CONTINGENCIA-SIN-STOCK-TXT'))
+    : null;
+  await registrarSaliente(w, tel, msg, ref);
+  return { enviado: !!w, esTarjeta, monto };
+}
+
 // ========================================================================
 // AUTORIZACIÓN (22-sep-2026) — para acciones que cambian pedidos
 // Se valida que quien llama sea un ADMINISTRADOR logueado (profiles.is_admin).
 // ========================================================================
+
+/* ---------------------------------------------------------------
+   La clienta ACEPTÓ → se aplica el descuento, el paquete vuelve
+   EXACTAMENTE al estado donde estaba y los mensajes se reanudan.
+   Lo usan: la acción resolver_contingencia y la respuesta por WhatsApp.
+   --------------------------------------------------------------- */
+async function resolverAceptada(opts: {
+  ref: string; incId: number; nivel: string; pct: number;
+  destino: string; momento?: string; aplicarDestino?: boolean;
+}) {
+  const { ref, nivel, pct } = opts;
+  const destino = String(opts.destino || 'liquidacion').toLowerCase();
+  const ped = await datosPedido(ref);
+  if (!ped) return { ok: false, error: 'pedido_no_existe' };
+  const s = await sello();
+
+  const { data: desp } = await supabase.from('despachos')
+    .select('id, estado_logistico, estado_previo, notas, qty, inventory_id').eq('order_reference', ref);
+
+  const restaurados: string[] = [];
+  for (const d of desp || []) {
+    const volver = d.estado_previo || 'listo';
+    await supabase.from('despachos').update({
+      estado_logistico: volver,
+      estado_previo: null,
+      contingencia_desde: null,
+      mensajes_pausados: false,
+      notas: (d.notas || '') + `\n✅ CONTINGENCIA RESUELTA ${s}: vuelve a ${volver} (${nivel} ${pct}%)`,
+    }).eq('id', d.id);
+    restaurados.push(volver);
+  }
+
+  const base = Number(ped.total_original || ped.total || 0);
+  // Se calcula SIEMPRE sobre el precio original: aceptar no puede acumular descuentos.
+  const nuevoTotal = Math.round(base * (1 - pct / 100) * 100) / 100;
+  await supabase.from('orders').update({
+    total: nuevoTotal,
+    total_original: base,
+    descuento_contingencia: Math.round((base - nuevoTotal) * 100) / 100,
+    contingencia_activo: true,
+    contingencia_nivel: nivel,
+    contingencia_destino: destino,
+    contingencia_momento: opts.momento || 'antes_entrega',
+  }).eq('reference', ref);
+
+  let stockAviso = 'sin cambio (la pieza se entrega)';
+  if (opts.aplicarDestino === true || destino !== 'liquidacion') {
+    for (const d of desp || []) {
+      if (!d.inventory_id) continue;
+      if (destino === 'liquidacion') {
+        await supabase.rpc('devolver_stock', { p_id: Number(d.inventory_id), p_qty: Number(d.qty || 1) });
+        stockAviso = 'devuelto al stock (liquidación)';
+      } else if (destino === 'merma' || destino === 'proveedor') {
+        stockAviso = destino === 'merma' ? 'merma: no vuelve al stock' : 'proveedor: fuera hasta el reemplazo';
+      }
+    }
+  }
+
+  const nom = primerNombre(ped.customer_name);
+  const tel = String(ped.customer_phone || '').replace(/\D/g, '');
+  const texto = `¡Listo ${nom}! 💛 Quedó resuelto con un *${pct}% de descuento*.\n\n`
+    + `📦 Pedido: *${ref}*\n💵 Nuevo total: *$${nuevoTotal.toFixed(2)}*\n`
+    + `📅 Tu entrega sigue igual: *${ped.delivery_point || 'tu punto'}*\n\n`
+    + `Muchas gracias por la paciencia 🙏 ¡Te esperamos!`;
+  const wamid = (await ventanaAbierta(tel)) ? await enviarTexto(tel, texto, 'CONTINGENCIA-RESUELTA') : null;
+  await registrarSaliente(wamid, tel, texto, ref);
+
+  if (opts.incId) {
+    await actualizarIncidencia(opts.incId, {
+      estado: 'resuelto', opcion_cliente: 'acepto', respuesta_cliente: nivel,
+      resuelto_en: new Date().toISOString(),
+    }).catch(() => {});
+  }
+
+  await avisarTelegram(`✅ *CONTINGENCIA RESUELTA*\n\n📦 ${ref}\n👤 ${ped.customer_name || ''}\n`
+    + `🎚️ ${nivel} · ${pct}%\n💵 ${base.toFixed(2)} → ${nuevoTotal.toFixed(2)}\n`
+    + `↩️ Vuelve a: ${restaurados.join(', ') || 'listo'}\n📦 ${stockAviso}`);
+
+  return {
+    ok: true, reference: ref, nivel, pct,
+    total_anterior: base, total_nuevo: nuevoTotal,
+    estado_restaurado: restaurados, stock: stockAviso,
+    mensajes_reanudados: true, avisado_cliente: !!wamid,
+  };
+}
+
 async function esAdmin(req: Request): Promise<boolean> {
   try {
     const auth = String(req.headers.get('Authorization') || '').trim();
@@ -198,9 +361,28 @@ async function esAdmin(req: Request): Promise<boolean> {
 
 async function datosPedido(ref: string) {
   const { data } = await supabase.from('orders')
-    .select('reference, items, total, delivery_fee, delivery_point, customer_name, customer_phone, customer_email, payment_status, payment_method, status')
+    .select('reference, items, total, total_original, descuento_contingencia, contingencia_activo, cupon_descuento, delivery_fee, delivery_point, customer_name, customer_phone, customer_email, payment_status, payment_method, status')
     .eq('reference', ref).limit(1);
   return data && data[0] ? data[0] : null;
+}
+
+
+/* ¿Queda otra igual para reponer la pieza? Revisa el stock real de cada línea. */
+async function hayStockPedido(ref: string) {
+  const ped = await datosPedido(ref);
+  const items = Array.isArray(ped?.items) ? ped.items : [];
+  if (!items.length) return { hay: false, faltan: ['pedido sin líneas'] };
+  const ids = items.map((i: any) => Number(i.id)).filter((n: number) => n > 0);
+  const { data } = await supabase.from('inventory').select('id, name, stock').in('id', ids as any);
+  const mapa: Record<number, any> = {};
+  for (const p of data || []) mapa[Number(p.id)] = p;
+  const faltan: string[] = [];
+  for (const it of items) {
+    const p = mapa[Number(it.id)];
+    const nec = Number(it.qty || 1);
+    if (!p || Number(p.stock || 0) < nec) faltan.push(String(it.name || p?.name || 'producto'));
+  }
+  return { hay: faltan.length === 0, faltan };
 }
 
 async function guardarIncidencia(fila: Record<string, unknown>) {
@@ -249,16 +431,31 @@ Deno.serve(async (req) => {
       const s = await sello();
 
       const { data: cfg } = await supabase.from('config_operativa')
-        .select('clave, valor').in('clave', ['isabel_nombre', 'isabel_telefono', 'motorista_nombre', 'motorista_telefono']);
+        .select('clave, valor').in('clave', ['isabel_nombre', 'isabel_telefono', 'motorista_nombre', 'motorista_telefono', 'cindy_telefono']);
       const c: Record<string, string> = {};
       for (const f of cfg || []) c[f.clave] = f.valor || '';
       const isabelTel = (c['isabel_telefono'] || '').replace(/\D/g, '');
       const isabelNom = c['isabel_nombre'] || 'Isabel';
       const motTel = (c['motorista_telefono'] || '').replace(/\D/g, '');
 
+      // 15 días hábiles por defecto (configurable en el panel)
+      const { data: cfgRep } = await supabase.from('config_operativa').select('valor').eq('clave', 'reposicion_dias_habiles').limit(1);
+      const DIAS_REPO = Number(cfgRep?.[0]?.valor || 15);
+      const nivel = String(b.nivel || 'leve').toLowerCase();   // leve | moderado | grave
+      const foto = String(b.foto_url || '');
+      const pctTxt = nivel === 'grave' ? 35 : nivel === 'moderado' ? 15 : 10;
+      // El 10% se calcula SIEMPRE sobre el precio original: nunca se acumula.
+      const basePrecio = Number(ped.total_original || ped.total || 0);
+      const yaDescontado = Number(ped.descuento_contingencia || 0) > 0;
+      const precioNuevo = yaDescontado
+        ? Number(ped.total || 0)
+        : Math.round(basePrecio * (1 - pctTxt / 100) * 100) / 100;
+      const lineaFoto = foto ? `\n📷 Mirá: ${foto}\n` : '';
       const incId = await guardarIncidencia({
         order_reference: ref, customer_name: ped.customer_name, customer_phone: tel,
         tipo: 'contingencia', motivo, detalle,
+        nivel_propuesto: nivel, foto_url: foto || null,
+        reposicion_dias: Number(b.reposicion_dias || DIAS_REPO) || null,
         opciones_probadas: [
           { opcion: 'isabel', resultado: 'avisado', cuando: s, telefono: isabelTel || null },
           { opcion: 'motorista', resultado: 'reserva', cuando: s, telefono: motTel || null },
@@ -285,28 +482,66 @@ Deno.serve(async (req) => {
       await supabase.from('orders').update({
         contingencia_activo: true,
         contingencia_motivo: motivo,
-        total_original: ped.total,
+        total_original: basePrecio,
+        contingencia_nivel: nivel,
       }).eq('reference', ref);
 
-      // Aviso AUTOMÁTICO al cliente (disculpa + opciones)
-      const texto = `Hola ${nombre} 💛 Te escribo con una novedad de tu pedido *${ref}*.\n\n`
-        + `Se me presentó un imprevisto y no voy a poder entregártelo yo en el horario de siempre 😔 `
-        + `Pero *no te voy a dejar sin tu pedido*: lo tiene *${isabelNom}*, que te lo lleva *al mismo lugar y a la misma hora*.\n\n`
-        + (isabelTel ? `📞 Su número: ${isabelTel}\n` : '')
-        + `\nSi te queda más cómodo otro momento, escribime *CAMBIAR* y te muestro las opciones. `
-        + `Cualquier cosa, respondé este mensaje 🙏 ¡Perdoná la molestia de verdad!`;
-      const wamid = (await ventanaAbierta(tel)) ? await enviarTexto(tel, texto, 'CONTINGENCIA') : null;
+      // Aviso AUTOMÁTICO al cliente, con el tono que corresponde al nivel
+      const detalleTxt = nivel === 'leve' ? '' : (detalle ? ` (${detalle})` : '');
+      let texto = '';
+      if (nivel === 'leve') {
+        texto = `Hola ${nombre} 💛 Te escribo con una novedad de tu pedido *${ref}*.\n\n`
+          + `La prenda tiene un detalle menor, nada que te impida usarla.${lineaFoto}\n`
+          + `Te propongo entregártela igual con un *10% de descuento*: te queda en *$${precioNuevo.toFixed(2)}* `
+          + `en vez de $${basePrecio.toFixed(2)}.\n\n`
+          + `📅 Tu entrega sigue *igual*: mismo día, misma hora y mismo lugar.\n\n`
+          + `¿Te sirve? Tocá una opción acá abajo 👇`;
+      } else if (nivel === 'moderado') {
+        texto = `Hola ${nombre} 💛 Te escribo con una novedad de tu pedido *${ref}*.\n\n`
+          + `La prenda tiene un detalle importante${detalleTxt}.${lineaFoto}\n`
+          + `Te propongo entregártela igual con un *15% de descuento*: te queda en *$${precioNuevo.toFixed(2)}* `
+          + `en vez de $${basePrecio.toFixed(2)}.\n\n`
+          + `📅 Tu entrega sigue *igual*: mismo día, misma hora y mismo lugar.\n\n`
+          + `¿Te sirve? Tocá una opción acá abajo 👇`;
+      } else {
+        texto = `Hola ${nombre} 💛 Te escribo con una novedad de tu pedido *${ref}*.\n\n`
+          + `Lamentablemente la pieza no quedó en condiciones de entregarse${detalleTxt} y no tengo otra igual disponible.${lineaFoto}\n`
+          + `Tenés dos opciones, elegí la que te quede mejor:\n\n`
+          + `1️⃣ Te devuelvo el dinero completo (*$${basePrecio.toFixed(2)}*)\n`
+          + `2️⃣ Te dejo un *crédito del 35%* a favor para tu próxima compra\n\n`
+          + `Tocá una opción acá abajo 👇 Perdoná la molestia de verdad 🙏`;
+      }
+      let wamid: string | null = null;
+      if (await ventanaAbierta(tel)) {
+        if (nivel === 'grave') {
+          wamid = await enviarBotones(tel, texto, [
+            { id: 'cont_reembolso', titulo: '💵 Mi dinero' },
+            { id: 'cont_credito', titulo: '🎟️ Crédito 35%' },
+          ], 'CONTINGENCIA-GRAVE');
+        } else {
+          wamid = await enviarBotones(tel, texto, [
+            { id: 'cont_acepto', titulo: '✅ Sí, dale' },
+            { id: 'cont_rechazo', titulo: '❌ No, hablemos' },
+          ], 'CONTINGENCIA');
+        }
+        if (!wamid) wamid = await enviarTexto(tel, texto, 'CONTINGENCIA-TXT');
+      }
       await registrarSaliente(wamid, tel, texto, ref);
 
       await avisarTelegram(
         `⚠️ *CONTINGENCIA ABIERTA*\n\n📦 ${ref}\n👤 ${ped.customer_name || ''}${tel ? ' · ' + tel : ''}\n`
         + `🔎 Motivo: ${motivo}${detalle ? ' — ' + detalle : ''}\n`
-        + `👩 Entregador propuesto: ${isabelNom}${isabelTel ? ' (' + isabelTel + ')' : ''}\n\n`
+        + `🎚️ Nivel: ${nivel} (${pctTxt}%)\n\n`
         + (wamid ? '✅ Se avisó automático al cliente.' : '⚠️ No se pudo avisar al cliente por WhatsApp (fuera de la ventana de 24 h): avisale vos.'));
-      await enviarTexto(CINDY_WA,
-        `⚠️ CONTINGENCIA en ${ref}\n👤 ${ped.customer_name || ''}\n🔎 ${motivo}\n`
-        + `👩 ${isabelNom} ${isabelTel}\n\n` + (wamid ? '✅ El cliente ya fue avisado.' : '⚠️ Avisale vos al cliente (WhatsApp cerrado).'),
-        'AVISO-CINDY');
+      // 🔒 Este aviso es SOLO para administración: si el pedido es de nuestro propio
+      //    número de Cindy (pruebas), no se manda, porque el cliente lo leería.
+      const telCindy = String(c['cindy_telefono'] || CINDY_WA).replace(/\D/g, '');
+      if (telCindy && telCindy !== tel) {
+        await enviarTexto(telCindy,
+          `⚠️ CONTINGENCIA en ${ref}\n👤 ${ped.customer_name || ''}\n🔎 ${motivo}\n`
+          + `🎚️ ${nivel} ${pctTxt}%\n\n` + (wamid ? '✅ El cliente ya fue avisado.' : '⚠️ Avisale vos al cliente (WhatsApp cerrado).'),
+          'AVISO-CINDY');
+      }
 
       return json({ ok: true, incidencia_id: incId, avisado_cliente: !!wamid, whatsapp: wamid });
     }
@@ -408,82 +643,80 @@ Deno.serve(async (req) => {
     if (accion === 'resolver_contingencia') {
       const ref = String(b.reference || '');
       const nivel = String(b.nivel || 'leve').toLowerCase();
-      const destino = String(b.destino || 'liquidacion').toLowerCase();
-      const pct = Number(b.pct || (nivel === 'moderado' ? 15 : 10));
+      const ped = await datosPedido(ref);
+      return json(await resolverAceptada({
+        ref, nivel,
+        pct: Number(b.pct || (nivel === 'grave' ? 35 : nivel === 'moderado' ? 15 : 10)),
+        destino: String(b.destino || 'liquidacion'),
+        momento: String(b.momento || 'antes_entrega'),
+        aplicarDestino: b.destino_aplicar === true,
+        incId: Number(b.incidencia_id || ped?.incidencia_id || 0),
+      }));
+    }
+
+    // ---------------------------------------------------------------
+    // 📦 LLEGÓ LA REPOSICIÓN (desde el panel): se aparta y se avisa
+    // ---------------------------------------------------------------
+    if (accion === 'reposicion_llego') {
+      const ref = String(b.reference || '');
+      const fecha = String(b.fecha_texto || '').trim();
       const ped = await datosPedido(ref);
       if (!ped) return json({ ok: false, error: 'pedido_no_existe' });
       const s = await sello();
-
-      // 1) Volver al estado exacto donde estaba el paquete
-      const { data: desp } = await supabase.from('despachos')
-        .select('id, estado_logistico, estado_previo, notas, qty, inventory_id').eq('order_reference', ref);
-      const restaurados: string[] = [];
+      const { data: desp } = await supabase.from('despachos').select('id, notas').eq('order_reference', ref);
       for (const d of desp || []) {
-        const volver = d.estado_previo || 'listo';
         await supabase.from('despachos').update({
-          estado_logistico: volver,
+          estado_logistico: 'pendiente-preparacion',
           estado_previo: null,
-          contingencia_desde: null,
           mensajes_pausados: false,
-          notas: (d.notas || '') + `\n✅ CONTINGENCIA RESUELTA ${s}: vuelve a ${volver} (${nivel} ${pct}%)`,
+          notas: (d.notas || '') + `\n📦 REPOSICIÓN LLEGÓ ${s}: pieza apartada${fecha ? ' · entrega ' + fecha : ''}`,
         }).eq('id', d.id);
-        restaurados.push(volver);
       }
+      await supabase.from('orders').update({ status: 'pendiente', contingencia_destino: 'reposicion' }).eq('reference', ref);
+      const { data: inc } = await supabase.from('incidencias_entrega')
+        .select('id').eq('order_reference', ref).eq('estado', 'esperando_reposicion')
+        .order('id', { ascending: false }).limit(1);
+      if (inc?.[0]) await actualizarIncidencia(inc[0].id, { estado: 'resuelto', resuelto_en: new Date().toISOString() });
 
-      // 2) Precio nuevo (solo si no estaba ya aplicado)
-      const base = Number(ped.total_original || ped.total || 0);
-      const nuevoTotal = Math.round(base * (1 - pct / 100) * 100) / 100;
-      await supabase.from('orders').update({
-        total: nuevoTotal,
-        total_original: base,
-        descuento_contingencia: Math.round((base - nuevoTotal) * 100) / 100,
-        contingencia_activo: true,
-        contingencia_nivel: nivel,
-        contingencia_destino: destino,
-        contingencia_momento: b.momento || 'antes_entrega',
-      }).eq('reference', ref);
-
-      // 3) Destino del paquete → stock
-      let stockAviso = 'sin cambio (la pieza se entrega)';
-      if (b.destino_aplicar === true || destino !== 'liquidacion') {
-        for (const d of desp || []) {
-          if (!d.inventory_id) continue;
-          if (destino === 'liquidacion') {
-            // vuelve a vendible (se liquidará con descuento)
-            await supabase.rpc('devolver_stock', { p_id: Number(d.inventory_id), p_qty: Number(d.qty || 1) });
-            stockAviso = 'devuelto al stock (liquidación)';
-          } else if (destino === 'merma' || destino === 'proveedor') {
-            // no vuelve al stock vendible: pérdida o reclamo al proveedor
-            stockAviso = destino === 'merma' ? 'merma: no vuelve al stock' : 'proveedor: fuera hasta el reemplazo';
-          }
-        }
-      }
-
-      // 4) Aviso al cliente: confirmación con el precio nuevo
       const nom = primerNombre(ped.customer_name);
       const tel = String(ped.customer_phone || '').replace(/\D/g, '');
-      const texto = `¡Listo ${nom}! 💛 Quedó resuelto con un *${pct}% de descuento*.\n\n`
-        + `📦 Pedido: *${ref}*\n💵 Nuevo total: *$${nuevoTotal.toFixed(2)}*\n`
-        + `📅 Tu entrega sigue igual: *${ped.delivery_point || 'tu punto'}*\n\n`
-        + `Muchas gracias por la paciencia 🙏 ¡Te esperamos!`;
-      const wamid = (await ventanaAbierta(tel)) ? await enviarTexto(tel, texto, 'CONTINGENCIA-RESUELTA') : null;
-      await registrarSaliente(wamid, tel, texto, ref);
+      const txt = `¡Llegó tu pieza, ${nom}! 🎉\n\n`
+        + `Ya te apartamos una igual, como te prometimos.\n`
+        + (fecha ? `📅 Coordinamos la entrega para *${fecha}*.\n` : '')
+        + `💰 El precio sigue igual: *$${Number(ped.total || 0).toFixed(2)}*\n\n`
+        + `Gracias por la paciencia 💛`;
+      const w = (await ventanaAbierta(tel)) ? await enviarTexto(tel, txt, 'REPOSICION-LLEGO') : null;
+      await registrarSaliente(w, tel, txt, ref);
+      await avisarTelegram(`📦 *REPOSICIÓN LLEGÓ*\n\n📦 ${ref}\n👤 ${ped.customer_name || ''}\n${fecha ? '📅 ' + fecha : ''}\n${w ? '✅ Cliente avisada.' : '⚠️ Avisale vos (WhatsApp cerrado).'}`);
+      return json({ ok: true, reference: ref, avisado_cliente: !!w, fecha });
+    }
 
-      await actualizarIncidencia(Number(b.incidencia_id || ped.incidencia_id || 0), {
-        estado: 'resuelto', opcion_cliente: 'acepto', respuesta_cliente: nivel,
-        resuelto_en: new Date().toISOString(),
-      }).catch(() => {});
-
-      await avisarTelegram(`✅ *CONTINGENCIA RESUELTA*\n\n📦 ${ref}\n👤 ${ped.customer_name || ''}\n`
-        + `🎚️ ${nivel} · ${pct}%\n💵 ${base.toFixed(2)} → ${nuevoTotal.toFixed(2)}\n`
-        + `↩️ Vuelve a: ${restaurados.join(', ') || 'listo'}\n📦 ${stockAviso}`);
-
-      return json({
-        ok: true, reference: ref, nivel, pct,
-        total_anterior: base, total_nuevo: nuevoTotal,
-        estado_restaurado: restaurados, stock: stockAviso,
-        mensajes_reanudados: true, avisado_cliente: !!wamid,
-      });
+    // ---------------------------------------------------------------
+    // ❌ CANCELAR LA ESPERA (desde el panel): cupón 35% y se cierra
+    // ---------------------------------------------------------------
+    if (accion === 'reposicion_cancelar') {
+      const ref = String(b.reference || '');
+      const ped = await datosPedido(ref);
+      if (!ped) return json({ ok: false, error: 'pedido_no_existe' });
+      const tel = String(ped.customer_phone || '').replace(/\D/g, '');
+      const { data: inc } = await supabase.from('incidencias_entrega')
+        .select('id').eq('order_reference', ref).eq('estado', 'esperando_reposicion')
+        .order('id', { ascending: false }).limit(1);
+      const incId = inc?.[0]?.id || 0;
+      const cup = await crearCuponLibre({ pct: 35, tope: 5, telefono: tel, origen: 'contingencia_sin_stock', referencia: ref, incidencia_id: incId });
+      await supabase.from('orders').update({ status: 'cancelado' }).eq('reference', ref);
+      await supabase.from('despachos').update({
+        estado_logistico: 'cancelado', mensajes_pausados: false,
+        notas: (await sello()) + ' ❌ Se canceló la espera de reposición',
+      }).eq('order_reference', ref);
+      if (incId) await actualizarIncidencia(incId, { estado: 'cancelado_cliente', cupon_codigo: cup?.codigo || null, resuelto_en: new Date().toISOString() });
+      const txt = `Hola ${primerNombre(ped.customer_name)} 💛\n\nCancelamos la espera de tu pedido *${ref}*, no tenés que pagar nada.\n\n`
+        + (cup ? `🎁 Te dejamos un cupón del *35%* (hasta $5.00) para tu próxima compra: *${cup.codigo}*\nVale 30 días.\n\n` : '')
+        + `Perdoná la demora 🙏`;
+      const w = (await ventanaAbierta(tel)) ? await enviarTexto(tel, txt, 'REPOSICION-CANCEL') : null;
+      await registrarSaliente(w, tel, txt, ref);
+      await avisarTelegram(`❌ *ESPERA CANCELADA*\n\n📦 ${ref}\n👤 ${ped.customer_name || ''}${cup ? '\n🎁 ' + cup.codigo : ''}`);
+      return json({ ok: true, reference: ref, cupon: cup?.codigo || null });
     }
 
     // ---------------------------------------------------------------
@@ -503,6 +736,218 @@ Deno.serve(async (req) => {
 
       const { data: inc } = await supabase.from('incidencias_entrega').select('*').eq('id', incId).limit(1);
       const i = inc?.[0];
+
+      const opNorm = String(opcion).toLowerCase().trim();
+      const acepta = /^(1|si|sí|acepto|aceptar|dale|ok|va|de acuerdo)$/.test(opNorm);
+      const rechaza = /^(2|no|rechazo|rechazar)$/.test(opNorm);
+      const nivelProp = String((i as any)?.nivel_propuesto || '');
+      // 🕐 Esperar la reposición / no esperar
+      if (opNorm === 'espero' && i?.order_reference) {
+        const refE = String(i.order_reference);
+        const pedE = await datosPedido(refE);
+        const sE = await sello();
+        const diasE = Number((i as any).reposicion_dias || 0);
+        const { data: despE } = await supabase.from('despachos').select('id, notas').eq('order_reference', refE);
+        for (const d of despE || []) {
+          await supabase.from('despachos').update({
+            estado_logistico: 'reprogramado',
+            estado_previo: null,
+            contingencia_desde: null,
+            mensajes_pausados: true,
+            notas: (d.notas || '') + `\n⏳ ESPERANDO REPOSICIÓN ${sE} (${diasE} días hábiles)`,
+          }).eq('id', d.id);
+        }
+        await supabase.from('orders').update({ contingencia_destino: 'reposicion' }).eq('reference', refE);
+        await actualizarIncidencia(incId, { estado: 'esperando_reposicion', opcion_cliente: 'espero', resuelto_en: new Date().toISOString() }).catch(() => {});
+        const txtE = `¡Muchas gracias por esperarnos, ${primerNombre(pedE?.customer_name || '')}! 💛\n\n`
+          + `Apenas repongamos, te *apartamos una pieza solo para vos* y coordinamos la entrega.\n\n`
+          + `📦 Pedido: *${refE}*\n`
+          + `💰 El precio no cambia: *$${Number(pedE?.total || 0).toFixed(2)}*\n\n`
+          + `Te aviso en cuanto llegue 🙏 Gracias de verdad por la paciencia.`;
+        const telE = String(i.customer_phone || '');
+        if (await ventanaAbierta(telE)) await registrarSaliente(await enviarTexto(telE, txtE, 'REPOSICION-ESPERA'), telE, txtE, refE);
+        await avisarTelegram(`🕐 *ESPERA LA REPOSICIÓN*\n\n📦 ${refE}\n👤 ${pedE?.customer_name || ''}\n⏳ ${Number((i as any).reposicion_dias || 0)} días hábiles · avisarle cuando llegue.`);
+        return json({ ok: true, incidencia_id: incId, espera_reposicion: true });
+      }
+
+      if (opNorm === 'no_espero' && i?.order_reference) {
+        await actualizarIncidencia(incId, { opcion_cliente: 'no_espero' });
+        await enviarDisculpaSinStock(String(i.customer_phone || ''), primerNombre(i.customer_name || ''), String(i.order_reference), incId, '\n\nEntiendo que no quieras esperar 🙏');
+        return json({ ok: true, incidencia_id: incId, no_espera: true });
+      }
+
+      // 🟢 ¿Reponemos la pieza? (respuesta a "encontramos otra igual")
+      if (opNorm === 'reemplazo_si' && i?.order_reference) {
+        const refR = String(i.order_reference);
+        const pedR = await datosPedido(refR);
+        const sR = await sello();
+        const { data: despR } = await supabase.from('despachos')
+          .select('id, estado_logistico, estado_previo, notas, qty, inventory_id').eq('order_reference', refR);
+        for (const d of despR || []) {
+          await supabase.from('despachos').update({
+            estado_logistico: d.estado_previo || 'listo',
+            estado_previo: null, contingencia_desde: null, mensajes_pausados: false,
+            notas: (d.notas || '') + `\n🔄 REEMPLAZO ACEPTADO ${sR}: se entrega otra pieza igual`,
+          }).eq('id', d.id);
+        }
+        // la pieza nueva sale del stock
+        const itemsR = Array.isArray(pedR?.items) ? pedR.items : [];
+        for (const it of itemsR) {
+          const inv = await supabase.from('inventory').select('id, stock').eq('id', Number(it.id)).limit(1);
+          const p0 = inv.data?.[0];
+          if (p0) await supabase.from('inventory').update({ stock: Math.max(0, Number(p0.stock || 0) - Number(it.qty || 1)) }).eq('id', p0.id);
+        }
+        await supabase.from('orders').update({
+          contingencia_activo: true, contingencia_destino: 'reemplazo',
+          contingencia_nivel: 'leve', contingencia_momento: 'antes_entrega',
+        }).eq('reference', refR);
+        await actualizarIncidencia(incId, { estado: 'resuelto', opcion_cliente: 'reemplazo', resuelto_en: new Date().toISOString() }).catch(() => {});
+        const nomR = primerNombre(pedR?.customer_name || '');
+        const txtR = `¡Listo ${nomR}! 💛 Te llevo la nueva.\n\n`
+          + `📦 Pedido: *${refR}*\n📅 Mismo día, misma hora y mismo lugar.\n`
+          + `💰 El precio queda igual: *$${Number(pedR?.total || 0).toFixed(2)}*\n\n`
+          + `Gracias por la paciencia 🙏 ¡Nos vemos!`;
+        const wR = (await ventanaAbierta(String(i.customer_phone || ''))) ? await enviarTexto(String(i.customer_phone || ''), txtR, 'REEMPLAZO-OK') : null;
+        await registrarSaliente(wR, String(i.customer_phone || ''), txtR, refR);
+        await avisarTelegram(`🔄 *REEMPLAZO ACEPTADO*\n\n📦 ${refR}\n👤 ${pedR?.customer_name || ''}\nSe entrega otra pieza igual, mismo día/hora/lugar. Precio sin cambio.`);
+        return json({ ok: true, incidencia_id: incId, reemplazo: true, reference: refR });
+      }
+
+      if ((opNorm === 'reemplazo_no' || opNorm === 'nada') && i?.order_reference) {
+        await actualizarIncidencia(incId, { estado: 'cancelado_cliente', opcion_cliente: opNorm, resuelto_en: new Date().toISOString() });
+        await supabase.from('orders').update({ status: 'cancelado' }).eq('reference', String(i.order_reference));
+        await supabase.from('despachos').update({
+          estado_logistico: 'cancelado',
+          mensajes_pausados: false,
+          notas: (await sello()) + ' ❌ Cliente no quiso compensación: pedido cancelado',
+        }).eq('order_reference', String(i.order_reference));
+        const telC0 = String(i.customer_phone || '');
+        const pedN0 = await datosPedido(String(i.order_reference));
+        const esTarN0 = /tarjeta|card|link|pago/i.test(String(pedN0?.payment_method || '')) && !/efectivo/i.test(String(pedN0?.payment_method || ''));
+        if (await ventanaAbierta(telC0)) {
+          const t0 = esTarN0
+            ? `Entiendo ${primerNombre(i.customer_name || '')} 💛 Gracias por decirme.\n\nTe devuelvo el dinero de tu pedido *${i.order_reference}* a tu tarjeta y te aviso apenas esté hecho. Perdoná las molestias 🙏`
+            : `Entiendo ${primerNombre(i.customer_name || '')} 💛 Gracias por decirme.\n\nTu pedido *${i.order_reference}* queda cancelado y no tenés que pagar nada. Perdoná las molestias 🙏`;
+          await registrarSaliente(await enviarTexto(telC0, t0, 'REEMPLAZO-NO'), telC0, t0, String(i.order_reference));
+        }
+        await avisarTelegram(`🚫 *NO QUIERE REPOSICIÓN*\n\n📦 ${i.order_reference}\n👤 ${i.customer_name || ''}\nCorresponde devolución del dinero.`);
+        return json({ ok: true, incidencia_id: incId, reemplazo_no: true });
+      }
+
+      // 💵 / 🎟️ sin stock: elige devolución o crédito
+      if ((opNorm === 'reembolso' || opNorm === 'credito') && i?.order_reference) {
+        const pedX = await datosPedido(String(i.order_reference));
+        const montoX = Number(pedX?.total_original || pedX?.total || 0);
+        const creditoX = Math.round(montoX * 0.35 * 100) / 100;
+        await actualizarIncidencia(incId, {
+          estado: 'esperando_aprobacion', opcion_cliente: opNorm,
+          reembolso_monto: opNorm === 'reembolso' ? montoX : null,
+          cupon_descuento: opNorm === 'credito' ? creditoX : null,
+        });
+        const telX = String(i.customer_phone || '');
+        const esTarjetaX = /tarjeta|card|link|pago/i.test(String(pedX?.payment_method || '')) && !/efectivo/i.test(String(pedX?.payment_method || ''));
+        let txtX = '';
+        if (opNorm === 'reembolso') {
+          txtX = esTarjetaX
+            ? `Perfecto ${primerNombre(i.customer_name || '')} 💛 Te devuelvo *$${montoX.toFixed(2)}* a tu tarjeta. Puede tardar de 5 a 10 días hábiles en verse reflejado. Te aviso apenas lo procese. 🙏`
+            : `Perfecto ${primerNombre(i.customer_name || '')} 💛 Tu pedido queda cancelado y no tenés que pagar nada. Perdoná las molestias 🙏`;
+        } else {
+          // 🎁 cupón del 35% emitido en el acto
+          const cup = await crearCuponLibre({
+            pct: 35, tope: 5, telefono: telX,
+            origen: 'contingencia_sin_stock', referencia: String(i.order_reference), incidencia_id: incId,
+          });
+          if (cup) {
+            await actualizarIncidencia(incId, { cupon_codigo: cup.codigo, cupon_descuento: creditoX, estado: 'resuelto', resuelto_en: new Date().toISOString() });
+            txtX = `¡Listo ${primerNombre(i.customer_name || '')}! 💛\n\n`
+              + `🎁 Tu cupón: *${cup.codigo}*\n`
+              + `Es un *35% de descuento* (hasta $5.00) para tu próxima compra.\n`
+              + `Vale 30 días y lo podés escribir en el carrito.\n\n`
+              + `Y tu pedido *${i.order_reference}* queda cancelado, sin pago pendiente.\n`
+              + `Gracias por la paciencia 🙏`;
+          } else {
+            txtX = `¡Listo ${primerNombre(i.customer_name || '')}! 💛 Te dejo el crédito del 35% anotado y te mando el código en un ratito. Tu pedido queda cancelado, sin pago pendiente.`;
+          }
+          // el pedido no se entrega: se cierra
+          await supabase.from('orders').update({ status: 'cancelado' }).eq('reference', String(i.order_reference));
+          await supabase.from('despachos').update({
+            estado_logistico: 'cancelado',
+            notas: (await sello()) + ' ❌ SIN STOCK: se canceló y se emitió cupón 35%',
+          }).eq('order_reference', String(i.order_reference));
+        }
+        if (await ventanaAbierta(telX)) await registrarSaliente(await enviarTexto(telX, txtX, 'SIN-STOCK-ELECCION'), telX, txtX, String(i.order_reference));
+        await avisarTelegram(opNorm === 'reembolso'
+          ? `💵 *DEVOLUCIÓN PEDIDA*\n\n📦 ${i.order_reference}\n👤 ${i.customer_name || ''}\n💵 $${montoX.toFixed(2)}`
+          : `🎟️ *CRÉDITO 35% PEDIDO*\n\n📦 ${i.order_reference}\n👤 ${i.customer_name || ''}\n🎟️ $${creditoX.toFixed(2)}`);
+        return json({ ok: true, incidencia_id: incId, eleccion: opNorm, monto: montoX });
+      }
+
+      // 🟢 FLUJO NUEVO: si le propusimos leve o moderado y contesta SÍ/NO, se cierra solo.
+      if ((nivelProp === 'leve' || nivelProp === 'moderado') && i?.order_reference) {
+        if (acepta) {
+          const r = await resolverAceptada({
+            ref: String(i.order_reference), nivel: nivelProp,
+            pct: nivelProp === 'moderado' ? 15 : 10,
+            destino: 'liquidacion', momento: 'antes_entrega', incId,
+          });
+          return json(r);
+        }
+        if (rechaza) {
+          await actualizarIncidencia(incId, { opcion_cliente: 'rechazo', estado: 'esperando_aprobacion', respuesta_cliente: 'rechazo' });
+          // Acuse + ¿tenemos otra igual en inventario?
+          const telCli = String(i.customer_phone || '').replace(/\D/g, '');
+          const inv = await hayStockPedido(String(i.order_reference));
+          await actualizarIncidencia(incId, { respuesta_cliente: inv.hay ? 'rechazo_hay_stock' : 'rechazo_sin_stock' });
+
+          if (telCli && await ventanaAbierta(telCli)) {
+            const nomC = primerNombre(i.customer_name || '');
+            const diasRep = Number((i as any)?.reposicion_dias || 0);
+            if (!inv.hay && diasRep > 0) {
+              // 🔁 Se repone, pero tarda: ella decide si espera o no
+              const msgE = `${nomC} 💛 Te cuento bien: hoy no tengo otra igual, pero *ya pedí la reposición* `
+                + `y me llega en *${diasRep} días hábiles*.\n\n`
+                + `¿Te esperás y te la llevo apenas llegue? Te aviso el día exacto y coordinamos.\n`
+                + `El precio no cambia.\n\n`
+                + `Si preferís no esperar, también lo resolvemos sin problema 👇`;
+              const wE = await enviarBotones(telCli, msgE, [
+                { id: 'cont_espero', titulo: '🕐 Sí, te espero' },
+                { id: 'cont_no_espero', titulo: '❌ No espero' },
+              ], 'CONTINGENCIA-REPOSICION')
+                || await enviarTexto(telCli, msgE, 'CONTINGENCIA-REPOSICION-TXT');
+              await registrarSaliente(wE, telCli, msgE, String(i.order_reference || ''));
+              await avisarTelegram(`⏳ *REPOSICIÓN EN CAMINO*\n\n📦 ${i.order_reference}\n👤 ${i.customer_name || ''}\n📅 Llega en ${diasRep} días hábiles · esperando respuesta.`);
+            } else if (inv.hay) {
+              const msgA = `¡Buenas noticias ${nomC}! 💛 Revisé el inventario y *sí tengo otra igual*.\n\n`
+                + `📦 Pedido: *${i.order_reference}*\n`
+                + `📅 Tu entrega sigue igual: mismo día, misma hora y mismo lugar.\n`
+                + `💰 El precio no cambia.\n\n`
+                + `¿Te la llevo? 👇`;
+              const wA = await enviarBotones(telCli, msgA, [
+                { id: 'cont_reemplazo_si', titulo: '✅ Sí, perfecto' },
+                { id: 'cont_reemplazo_no', titulo: '❌ No, gracias' },
+              ], 'CONTINGENCIA-HAY-STOCK')
+                || await enviarTexto(telCli, msgA, 'CONTINGENCIA-HAY-STOCK-TXT');
+              await registrarSaliente(wA, telCli, msgA, String(i.order_reference || ''));
+            } else {
+              const pedC = await datosPedido(String(i.order_reference));
+              const monto = Number(pedC?.total_original || pedC?.total || 0);
+              const credito = Math.round(monto * 0.35 * 100) / 100;
+              // Si pagó con tarjeta, la devolución vuelve a la tarjeta (no efectivo).
+              const esTarjeta = /tarjeta|card|credito|crédito|debito|débito|link|pago/i.test(String(pedC?.payment_method || ''))
+                && !/efectivo/i.test(String(pedC?.payment_method || ''));
+              await enviarDisculpaSinStock(telCli, nomC, String(i.order_reference), incId);
+            }
+          }
+
+          await avisarTelegram(`🚫 *LA CLIENTA NO ACEPTÓ*\n\n📦 ${i.order_reference}\n👤 ${i.customer_name || ''}\n🎚️ ${nivelProp}\n\nSigue en contingencia y con los mensajes pausados: falta TU decisión (liquidar, reponer o devolver).`);
+          const telAdm = String(((await supabase.from('config_operativa').select('valor').eq('clave', 'cindy_telefono').limit(1)).data?.[0]?.valor) || CINDY_WA).replace(/\D/g, '');
+          if (telAdm && telAdm !== String(i.customer_phone || '').replace(/\D/g, '')) {
+            await enviarTexto(telAdm, `🚫 ${i.customer_name || 'La clienta'} NO aceptó la contingencia ${nivelProp} de ${i.order_reference}. El pedido sigue pausado: decidí vos liquidar, reponer o devolver.`, 'AVISO-RECHAZO');
+          }
+          return json({ ok: true, incidencia_id: incId, rechazo: true });
+        }
+      }
+
       await actualizarIncidencia(incId, { opcion_cliente: opcion, estado: 'esperando_aprobacion' });
 
       // Aviso a Cindy con el MENÚ DE NIVELES para que apruebe

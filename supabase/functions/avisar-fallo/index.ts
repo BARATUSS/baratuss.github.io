@@ -30,6 +30,16 @@ function recortar(v: unknown, n = 120): string {
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
 
+  // El centinela (salud-baratuss) hace GET a esta función para comprobar que está viva.
+  // Solo los POST de la tienda son fallos reales: un GET no debe registrar ni avisar
+  // (antes el GET disparaba una falsa alarma "PEDIDO NO REGISTRADO" cada hora).
+  if (req.method !== 'POST') {
+    return new Response(JSON.stringify({ ok: true, vivo: true }), {
+      status: 200,
+      headers: { ...CORS, 'Content-Type': 'application/json' },
+    });
+  }
+
   const responder = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 

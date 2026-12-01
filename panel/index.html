@@ -57,6 +57,7 @@
                 <button class="side__item" data-view="ventas"><i>💰</i><span>Ventas</span></button>
                 <button class="side__item" data-view="calendario"><i>📅</i><span>Calendario</span></button>
                 <button class="side__item" data-view="contingencias"><i>⚠️</i><span>Contingencias</span><span class="badge-dot badge-dot--warn" id="navCtgBadge" style="display:none;">0</span></button>
+                <button class="side__item" data-view="reposiciones"><i>⏳</i><span>En espera</span><span class="badge-dot badge-dot--warn" id="navRepoBadge" style="display:none;">0</span></button>
                 <button class="side__item" data-view="cancelaciones"><i>❌</i><span>Cancelaciones</span><span class="badge-dot badge-dot--warn" id="navRefundBadge" style="display:none;">0</span></button>
                 <a class="side__item" href="entregas.html" target="_blank"><i>📱</i><span>Reparto</span></a>
             </div>
@@ -502,6 +503,16 @@
         </div>
         <div id="alertRoot"></div>
         <div id="esperaRoot"></div>
+    </section>
+
+    <section class="view" id="view-reposiciones">
+        <div class="page-head">
+            <div>
+                <h1>⏳ En espera de reposición</h1>
+                <p>Pedidos donde la pieza salió con detalle, la clienta <b>no aceptó el descuento</b> y decidió esperar a que repongamos.</p>
+            </div>
+        </div>
+        <div id="reposicionRoot"></div>
     </section>
 
     <section class="view" id="view-ventas">
@@ -1513,7 +1524,7 @@
     <script src="store.js?v=20261201fix"></script>
     <script src="real.js?v=20261201fix"></script>
 <script src="contingencias.js?v=20261201fix"></script>
-<script src="admin.js?v=20261201fix"></script>
+<script src="admin.js?v=20261201repo"></script>
 <script src="resultados.js?v=20261201fix"></script>
 <script src="promos.js?v=20261201fix"></script>
 <script src="analisis.js?v=20261201fix"></script>
@@ -1525,6 +1536,7 @@
 <script src="calendario.js?v=20261201fix"></script>
 <script src="lugares.js?v=20261201fix"></script>
 <script src="espera.js?v=20261201fix"></script>
+<script src="reposicion.js?v=20261201repo"></script>
 <script src="encuestas.js?v=20261201fix"></script>
 <script src="negocio.js?v=20261201fix"></script>
 <script src="contingencias-ui.js?v=20261201fix"></script>

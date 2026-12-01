@@ -56,12 +56,12 @@ function toast(msg, isErr) {
    NAVEGACIÓN
    ============================================================ */
 const VISTAS = ['resumen', 'calendario', 'inventario', 'pedidos', 'clientes', 'proveedores',
-    'contingencias', 'movimientos', 'ventas', 'rendimiento', 'insumos', 'alertas', 'catresumen', 'resultados', 'promociones', 'analisis', 'cancelaciones', 'admin', 'usuarios', 'asesores'];
+    'contingencias', 'reposiciones', 'movimientos', 'ventas', 'rendimiento', 'insumos', 'alertas', 'catresumen', 'resultados', 'promociones', 'analisis', 'cancelaciones', 'admin', 'usuarios', 'asesores'];
 
 const TITULOS = {
     resumen: 'Hoy', cancelaciones: 'Cancelaciones', catresumen: 'Catálogo', alertas: 'Alertas de stock', ventas: 'Ventas', calendario: 'Calendario', inventario: 'Inventario',
     pedidos: 'Pedidos', clientes: 'Clientes', proveedores: 'Proveedores',
-    contingencias: 'Contingencias', movimientos: 'Entradas y salidas', insumos: 'Insumos',
+    contingencias: 'Contingencias', reposiciones: 'En espera de reposición', movimientos: 'Entradas y salidas', insumos: 'Insumos',
     rendimiento: 'Rendimiento', ventas: 'Ventas',
     ranking: 'Más vendidos', admin: 'Administración general',
     usuarios: 'Usuarios y permisos', asesores: 'Asesores de venta',
@@ -70,7 +70,7 @@ const TITULOS = {
 
 /* Qué vistas viven dentro de cada menú desplegable */
 const GRUPOS = {
-    operacion: ['resumen', 'pedidos', 'ventas', 'calendario', 'contingencias', 'cancelaciones'],
+    operacion: ['resumen', 'pedidos', 'ventas', 'calendario', 'contingencias', 'reposiciones', 'cancelaciones'],
     catalogo: ['catresumen', 'inventario', 'alertas', 'movimientos', 'insumos', 'rendimiento'],
     comercial: ['analisis', 'promociones', 'clientes', 'proveedores'],
     admin: ['admin', 'usuarios', 'asesores']
@@ -132,6 +132,17 @@ function renderCurrent() {
     if (VIEW === 'catresumen' && typeof Catalogo !== 'undefined') Catalogo.resumen();
     if (VIEW === 'alertas' && typeof Catalogo !== 'undefined') Catalogo.alertas();
     if (VIEW === 'alertas' && typeof window.Espera !== 'undefined') Espera.cargar();
+    if (typeof window.Reposicion !== 'undefined' && !Reposicion.__badgeCargado) {
+        Reposicion.__badgeCargado = true;
+        try {
+            if (typeof REAL !== 'undefined' && REAL.tabla) {
+                REAL.tabla('incidencias_entrega?select=id&estado=eq.esperando_reposicion').then(r => {
+                    const b = document.getElementById('navRepoBadge');
+                    if (b && r && r.length) { b.textContent = r.length; b.style.display = ''; }
+                }).catch(() => { });
+            }
+        } catch (e) { }
+    }
     if (VIEW === 'analisis' && typeof window.Encuestas !== 'undefined') Encuestas.cargar();
     if (VIEW === 'rendimiento' && typeof Catalogo !== 'undefined') Catalogo.ventas();
     if (VIEW === 'ventas' && typeof Ventas !== 'undefined') Ventas.render();
@@ -139,6 +150,7 @@ function renderCurrent() {
     if (VIEW === 'cancelaciones' && typeof Cancelaciones !== 'undefined') Cancelaciones.render();
     if (VIEW === 'pedidos') renderPedidos();
     if (VIEW === 'contingencias') renderContingencias();
+    if (VIEW === 'reposiciones' && typeof window.Reposicion !== 'undefined') Reposicion.cargar();
     if (VIEW === 'movimientos') renderMovimientos();
     if (VIEW === 'clientes' && typeof renderClientes === 'function') renderClientes();
     if (VIEW === 'proveedores' && typeof renderProveedores === 'function') renderProveedores();

@@ -697,12 +697,13 @@ serve(async (req) => {
               const PAGOS_URL = 'https://lizybztwnlrlvsrmgnug.functions.supabase.co/pagos-noshow';
               const llamarCont = async (payload: Record<string, unknown>) => {
                 try {
-                  await fetch(CONT_URL, {
+                  const r = await fetch(CONT_URL, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '') },
                     body: JSON.stringify(payload),
                   });
-                } catch (e) { console.log('error contingencia', String(e)); }
+                  return await r.json().catch(() => null);
+                } catch (e) { console.log('error contingencia', String(e)); return null; }
               };
 
               // (a) CINDY aprueba un nivel (1..5)
@@ -765,9 +766,27 @@ serve(async (req) => {
               else if (/^2\b/.test(limpio) || limpio.includes('reembolso') || limpio.includes('devolu')) opcion = 'reembolso';
               else if (/^3\b/.test(limpio) || limpio.includes('mantener') || limpio.includes('cupon') || limpio.includes('cupón')) opcion = 'mantener';
 
+              // 🟢 ¿Está contestando la propuesta (leve/moderado) con SÍ o NO?
+              if (!opcion) {
+                const { data: abiertasNivel } = await supabase.from('incidencias_entrega')
+                  .select('id, tipo, estado, nivel_propuesto')
+                  .eq('customer_phone', t8).in('estado', ['abierta', 'esperando_cliente', 'esperando_aprobacion', 'esperando_reemplazo', 'esperando_reposicion', 'rechazo'])
+                  .order('id', { ascending: false }).limit(1);
+                const cn = abiertasNivel ? abiertasNivel[0] : null;
+                if (cn && (cn.nivel_propuesto === 'leve' || cn.nivel_propuesto === 'moderado')) {
+                  let opNivel = '';
+                  if (/^(1|si|sí|acepto|aceptar|dale|ok|va|de acuerdo)\b/i.test(limpio)) opNivel = '1';
+                  else if (/^(2|no|rechazo|rechazar|nel)\b/i.test(limpio)) opNivel = '2';
+                  if (opNivel) {
+                    const rNivel = await llamarCont({ accion: 'opcion_cliente', incidencia_id: cn.id, opcion: opNivel, telefono: t8 });
+                    if (rNivel && (rNivel.total_nuevo || rNivel.rechazo)) continue;  // ya quedó avisada con el precio nuevo
+                  }
+                }
+              }
+
               if (opcion) {
                 const { data: abiertas } = await supabase.from('incidencias_entrega').select('id, tipo, estado')
-                  .eq('customer_phone', t8).in('estado', ['abierta', 'esperando_cliente'])
+                  .eq('customer_phone', t8).in('estado', ['abierta', 'esperando_cliente', 'esperando_aprobacion', 'esperando_reemplazo', 'esperando_reposicion', 'rechazo'])
                   .order('id', { ascending: false }).limit(1);
                 if (abiertas && abiertas.length) {
                   const caso = abiertas[0];
@@ -821,7 +840,12 @@ serve(async (req) => {
                   }
 
                   // (b) CONTINGENCIA (planes anteriores)
-                  await llamarCont({ accion: 'opcion_cliente', incidencia_id: caso.id, opcion, telefono: t8 });
+                  const rCont = await llamarCont({ accion: 'opcion_cliente', incidencia_id: caso.id, opcion, telefono: t8 });
+                  // Si la respuesta ya cerró el caso (leve/moderado), la función ya le avisó con el precio nuevo.
+                  if (rCont && (rCont.total_nuevo || rCont.rechazo || rCont.reemplazo || rCont.reemplazo_no || rCont.eleccion || rCont.espera_reposicion || rCont.no_espera)) {
+                    await avisarTelegram('💬 Cliente eligió *' + opcion + '* en el caso #' + caso.id);
+                    continue;
+                  }
                   await responderWhatsApp(t8, '¡Recibido! 🙌 Le paso tu elección a Cindy y te confirmo en un ratito 💛');
                   await avisarTelegram('💬 Cliente eligió *' + opcion + '* en el caso #' + caso.id);
                   continue;
@@ -834,6 +858,10 @@ serve(async (req) => {
               // Cliente sin pedido activo: se orienta con el menú o se responde su consulta directa.
               // Cada interacción se registra en dudu_menu_log (sin avisar a Telegram por cada click).
               const idSinPedido = msg.interactive?.button_reply?.id || msg.interactive?.list_reply?.id || '';
+              if (String(idSinPedido).startsWith('cont_')) {
+                await responderWhatsApp(t8, '¡Recibido! 💛 Ya lo estoy revisando — te confirmo en un ratito.');
+                continue;
+              }
               const intent = clasificarMenu(texto, idSinPedido);
 
               // 'cambio' (cambio de ENTREGA) mantiene el flujo de ventanas ya existente
