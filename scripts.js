@@ -4506,7 +4506,35 @@ function toggleFacturaUI() {
     const correoGrupo = $('factura-correo-grupo');
     const quiereCorreo = !!($('factura-por-correo') && $('factura-por-correo').checked);
     if (datos) datos.style.display = tipo === 'ninguna' ? 'none' : '';
+    if (tipo !== 'ninguna' && currentUser && currentUser.email) {
+        const ce = $('checkout-email');
+        if (ce && !ce.value) ce.value = currentUser.email;
+    }
+    const ccfForm = $('factura-ccf-form');
+    if (ccfForm) ccfForm.style.display = tipo === 'ccf' ? '' : 'none';
     if (correoGrupo) correoGrupo.style.display = quiereCorreo ? '' : 'none';
+    // Si ya cargó sus datos fiscales en Mi cuenta, se los dejamos puestos
+    if (tipo === 'ccf') precargarCCF();
+}
+
+
+/* 🏢 Rellena el CCF con lo que la clienta ya guardó en Mi cuenta → Facturas */
+let _ccfPrecargado = false;
+async function precargarCCF() {
+    if (_ccfPrecargado || !currentUser || !sb()) return;
+    _ccfPrecargado = true;
+    try {
+        const { data } = await sb().from('profiles')
+            .select('ccf_razon_social,ccf_nit,ccf_nrc,ccf_giro,ccf_direccion,name')
+            .eq('id', currentUser.id).maybeSingle();
+        if (!data) return;
+        const poner = (id, val) => { const el = $(id); if (el && !el.value && val) el.value = val; };
+        poner('factura-nombre', data.ccf_razon_social || data.name);
+        poner('factura-nit', data.ccf_nit);
+        poner('factura-nrc', data.ccf_nrc);
+        poner('factura-giro', data.ccf_giro);
+        poner('factura-direccion', data.ccf_direccion);
+    } catch (_e) { }
 }
 
 // Valida SOLO si el cliente pidió documento. Devuelve { ok, error, datos }
@@ -4522,17 +4550,37 @@ function datosFactura() {
     const porCorreo = !!($('factura-por-correo') && $('factura-por-correo').checked);
     d.factura_por_correo = porCorreo;
     if (porCorreo) {
-        const correo = ($('checkout-email') ? $('checkout-email').value : '').trim();
+        // Si está con sesión, usamos el correo de su cuenta (no la obligamos a escribirlo)
+        let correo = ($('checkout-email') ? $('checkout-email').value : '').trim();
+        if (!correo && currentUser && currentUser.email) {
+            correo = currentUser.email;
+            if ($('checkout-email')) $('checkout-email').value = correo;
+        }
         if (!/^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$/.test(correo)) {
             return { ok: false, error: '📧 Escribí un correo válido para enviarte el documento' };
         }
         d.customer_email = correo;
     }
     if (tipo === 'ccf') {
-        // 🏢 El CCF se pide acá, pero los DATOS FISCALES se cargan en «Mis facturas»
-        //    (ese es el formulario del CCF). No trabamos la compra por eso.
-        d.factura_nombre = ($('checkout-name') ? $('checkout-name').value : '').trim() || 'Por definir';
-        d.factura_datos_pendientes = true;
+        const nombre = ($('factura-nombre') ? $('factura-nombre').value : '').trim();
+        const nit = ($('factura-nit') ? $('factura-nit').value : '').trim();
+        const nrc = ($('factura-nrc') ? $('factura-nrc').value : '').trim();
+        const giro = ($('factura-giro') ? $('factura-giro').value : '').trim();
+        const dir = ($('factura-direccion') ? $('factura-direccion').value : '').trim();
+        if (!nombre) return { ok: false, error: '🏢 Escribí el nombre o razón social del CCF (está en el recuadro amarillo)' };
+        const nitDig = nit.replace(/\D/g, '');
+        const nrcDig = nrc.replace(/\D/g, '');
+        if (nitDig.length < 9 || nitDig.length > 14) {
+            return { ok: false, error: '🏢 Revisá el NIT: se escribe 0000-000000-000-0 (ej. 0614-150590-101-5)' };
+        }
+        if (nrcDig.length < 5 || nrcDig.length > 7) {
+            return { ok: false, error: '🏢 Revisá el NRC: se escribe 00000-0 (ej. 123456-7)' };
+        }
+        if (!giro) return { ok: false, error: '🏢 Falta el giro o actividad económica' };
+        if (!dir) return { ok: false, error: '🏢 Falta la dirección del receptor' };
+        d.factura_nombre = nombre; d.factura_nit = nit; d.factura_nrc = nrc;
+        d.factura_giro = giro; d.factura_direccion = dir;
+        _ccfPrecargado = false;
     } else {
         d.factura_nombre = ($('checkout-name') ? $('checkout-name').value : '').trim() || 'Consumidor final';
     }

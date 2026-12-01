@@ -948,8 +948,42 @@
                         </div>
                     </label>
                 </div>
+                <!-- 🏢 FORMULARIO CCF: sale aquí mismo al elegir «crédito fiscal» -->
+                <div id="factura-ccf-form" style="display:none;margin-top:12px;background:#fdf8c4;border:1px solid #e8df95;border-radius:4px;padding:14px 14px 12px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                        <span style="font-size:.7rem;letter-spacing:.06em;font-weight:800;color:#4a3f18;">COMPROBANTE DE CRÉDITO FISCAL</span>
+                        <span style="display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;background:#e8433f;color:#fff;font-size:.6rem;font-weight:900;letter-spacing:.04em;">PDF</span>
+                    </div>
+
+                    <div style="margin-bottom:10px;">
+                        <label style="display:block;font-size:.66rem;letter-spacing:.05em;font-weight:800;color:#3c3410;margin-bottom:4px;">NOMBRE COMPLETO / RAZÓN SOCIAL</label>
+                        <input type="text" id="factura-nombre" autocomplete="organization"
+                               style="width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid #cfc46e;border-radius:2px;background:#fff;font-size:.9rem;">
+                    </div>
+                    <div style="margin-bottom:10px;">
+                        <label style="display:block;font-size:.66rem;letter-spacing:.05em;font-weight:800;color:#3c3410;margin-bottom:4px;">NIT</label>
+                        <input type="text" id="factura-nit" inputmode="numeric" placeholder="0614-150590-101-5" autocomplete="off"
+                               style="width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid #cfc46e;border-radius:2px;background:#fff;font-size:.9rem;">
+                    </div>
+                    <div style="margin-bottom:10px;">
+                        <label style="display:block;font-size:.66rem;letter-spacing:.05em;font-weight:800;color:#3c3410;margin-bottom:4px;">NRC (SI CORRESPONDE)</label>
+                        <input type="text" id="factura-nrc" inputmode="numeric" placeholder="123456-7" autocomplete="off"
+                               style="width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid #cfc46e;border-radius:2px;background:#fff;font-size:.9rem;">
+                    </div>
+                    <div style="margin-bottom:10px;">
+                        <label style="display:block;font-size:.66rem;letter-spacing:.05em;font-weight:800;color:#3c3410;margin-bottom:4px;">GIRO / ACTIVIDAD ECONÓMICA</label>
+                        <input type="text" id="factura-giro" placeholder="Comercio al por menor de ropa" autocomplete="off"
+                               style="width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid #cfc46e;border-radius:2px;background:#fff;font-size:.9rem;">
+                    </div>
+                    <div>
+                        <label style="display:block;font-size:.66rem;letter-spacing:.05em;font-weight:800;color:#3c3410;margin-bottom:4px;">DIRECCIÓN</label>
+                        <input type="text" id="factura-direccion" placeholder="Departamento, municipio y dirección" autocomplete="street-address"
+                               style="width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid #cfc46e;border-radius:2px;background:#fff;font-size:.9rem;">
+                    </div>
+                </div>
+
                 <div id="factura-datos" style="display:none;margin-top:12px;padding:12px;border:1px solid var(--gray-200);border-radius:12px;background:#fbfbfb;">
-                    <div style="font-size:.8rem;font-weight:600;color:#8a6b66;margin-bottom:8px;">📧 Brindá tu correo</div>
+                    <div style="font-size:.8rem;font-weight:600;color:#8a6b66;margin-bottom:8px;">📧 ¿Dónde te enviamos el documento?</div>
                     <label style="display:flex;align-items:center;gap:8px;font-size:.88rem;font-weight:600;cursor:pointer;">
                         <input type="checkbox" id="factura-por-correo" checked style="width:auto;"> 📧 Enviármelo por correo electrónico
                     </label>
@@ -1431,6 +1465,6 @@
 
 <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="scripts.js?v=20261130sinccf"></script>
+<script src="scripts.js?v=20261130ccfdentro"></script>
 </body>
 </html>
