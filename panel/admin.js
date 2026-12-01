@@ -1419,6 +1419,27 @@ async function sincronizarEstado(o) {
     }
 }
 
+/* Toda transición de estado (avanzar, sale a entrega, cancelar, corregir)
+   pasa por el Store: se envuelve UNA vez para que siempre quede en la base. */
+(function envolverStore() {
+    if (typeof Store === 'undefined' || Store.__sync) return;
+    const _adv = Store.advanceOrder;
+    Store.advanceOrder = function (id, opts) {
+        const r = _adv.apply(Store, arguments);
+        if (r && r.ok) sincronizarEstado(Store.order(id));
+        return r;
+    };
+    const _can = Store.cancelOrder;
+    if (typeof _can === 'function') {
+        Store.cancelOrder = function (id) {
+            const r = _can.apply(Store, arguments);
+            if (r && r.ok !== false) sincronizarEstado(Store.order(id));
+            return r;
+        };
+    }
+    Store.__sync = true;
+})();
+
 function advanceOrder(id, opts) {
     const o = Store.order(id);
     if (!o) return;
@@ -1444,7 +1465,6 @@ function advanceOrder(id, opts) {
     renderPedidos();
     if (ORD_OPEN === id) renderOrderDetail(id);
     renderSession();
-    sincronizarEstado(Store.order(id));
 }
 
 /* ---------- Modal: sale a entrega ---------- */
