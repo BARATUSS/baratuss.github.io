@@ -1202,7 +1202,7 @@ function renderOrdersTable() {
 
         return `<tr class="row-ord" data-ord="${o.id}">
             <td>
-                <div class="ord-ref">${esc(o.reference)}${o.etiqueta_desactualizada ? ' <span class="ord-ref-alerta" title="El monto cambió por una contingencia: reimprimí la etiqueta">⚠</span>' : ''}</div>
+                <div class="ord-ref">${esc(o.reference)}${(o.contingencia_marca || o.etiqueta_desactualizada) ? ' <span class="ord-ref-alerta" title="' + (o.contingencia_marca ? 'Va con contingencia ' + o.contingencia_marca.nivel + ' · descuento $' + Number(o.contingencia_marca.descuento || 0).toFixed(2) + (o.contingencia_marca.destino ? ' · pieza a ' + o.contingencia_marca.destino : '') : 'El monto cambió por una contingencia: reimprimí la etiqueta') + '">⚠</span>' : ''}</div>
                 <div class="ord-date">${fmtDate(o.created_at)}</div>
             </td>
             <td>
@@ -1212,6 +1212,7 @@ function renderOrdersTable() {
             <td>
                 <div class="ord-items">${itemsTxt}</div>
                 <div class="ord-meta">${nItems} unidad${nItems === 1 ? '' : 'es'}</div>
+                ${o.contingencia_marca ? `<div class="ord-meta" style="color:#c2410c;font-weight:700">⚠ Se entrega con contingencia ${o.contingencia_marca.nivel}${o.contingencia_marca.descuento ? ' · −$' + Number(o.contingencia_marca.descuento).toFixed(2) : ''}</div>` : ''}
             </td>
             <td class="num" style="font-weight:750;">${money(o.total)}</td>
             <td>
@@ -1319,8 +1320,8 @@ function renderOrdersTable() {
                     <span class="ord-state ord-state--${m.color}">${m.icon} ${m.label}</span>
                     <span class="ord-card__total">${money(o.total)}</span>
                 </div>
-                <div class="ord-card__name">${esc(o.customer_name)}</div>
-                <div class="ord-card__meta">${esc(o.reference)} · ${fmtDate(o.created_at)}</div>
+                <div class="ord-card__name">${o.contingencia_marca ? '⚠ ' : ''}${esc(o.customer_name)}</div>
+                <div class="ord-card__meta">${esc(o.reference)} · ${fmtDate(o.created_at)}${o.contingencia_marca ? ' · <b style="color:#c2410c">con contingencia ' + o.contingencia_marca.nivel + '</b>' : ''}</div>
                 <div class="ord-card__meta">📱 ${esc(o.customer_phone)} · ${esc(o.customer_city)}</div>
                 <div class="ord-card__row">
                     <span>${PAY_LABEL[o.payment_method] || ''} · ${PAY_STATUS_LABEL[o.payment_status] || ''}</span>

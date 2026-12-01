@@ -589,6 +589,16 @@ const REAL = {
                 state: enCtg ? 'contingencia' : estado,
                 prev_state: enCtg ? estado : null,
                 contingencia_estado: enCtg ? (ctgAbierta[o.reference] || 'contingencia') : null,
+                /* Marca PERMANENTE: la pieza ya se vendió con contingencia.
+                   Queda para siempre, aunque el caso esté resuelto. */
+                contingencia_marca: (o.contingencia_nivel || Number(o.descuento_contingencia) > 0)
+                    ? {
+                        nivel: o.contingencia_nivel || 'leve',
+                        destino: o.contingencia_destino || null,
+                        descuento: Number(o.descuento_contingencia) || 0,
+                        antes: Number(o.total_original) || null
+                    }
+                    : null,
                 stop_id: stop ? stop.id : null,
                 slot: stop ? stop.slot : null,
                 created_at: o.created_at,
