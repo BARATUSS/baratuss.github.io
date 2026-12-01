@@ -194,6 +194,39 @@ function sb() {
     return getSupabase();
 }
 
+/* 👁 Ver / ocultar la contraseña (para que la clienta esté segura de lo que escribe) */
+function verClave(id, btn) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const mostrar = el.type === 'password';
+    el.type = mostrar ? 'text' : 'password';
+    if (btn) {
+        btn.textContent = mostrar ? '🙈' : '👁';
+        btn.setAttribute('aria-label', mostrar ? 'Ocultar contraseña' : 'Mostrar contraseña');
+        btn.setAttribute('aria-pressed', mostrar ? 'true' : 'false');
+    }
+}
+
+/* 🎉 Pantalla de gracias + vuelta al home */
+function irAlHome() {
+    const g = document.getElementById('gracias-cuenta');
+    if (g) { g.style.display = 'none'; g.setAttribute('aria-hidden', 'true'); }
+    try { closeAllModals(); } catch (_e) { }
+    window.location.href = window.location.origin + '/';
+}
+
+function mostrarGraciasCuenta(nombre) {
+    const g = document.getElementById('gracias-cuenta');
+    const n = document.getElementById('gracias-nombre');
+    if (n) n.textContent = nombre ? (', ' + String(nombre).split(' ')[0]) : '';
+    if (!g) { window.location.href = window.location.origin + '/'; return; }
+    g.style.display = 'flex';
+    g.setAttribute('aria-hidden', 'false');
+    try { showToast('✅ ¡Cuenta creada! Ya estás dentro 💗'); } catch (_e) { }
+    // a los 6 segundos vuelve sola a la tienda (por si no toca el botón)
+    setTimeout(() => { if (g.style.display === 'flex') irAlHome(); }, 6000);
+}
+
 // ===== AUTH — Register =====
 async function registerUser(name, email, phone, dui, password, menor, username) {
     const client = sb();
@@ -1674,6 +1707,7 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
         const caja = $('register-error');
         if (caja) {
             caja.style.display = '';
+            caja.style.color = '#b9453a';
             caja.textContent = '⚠️ ' + msg;
             caja.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
@@ -1682,6 +1716,9 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
     };
     const regLimpiaError = () => { const caja = $('register-error'); if (caja) { caja.style.display = 'none'; caja.textContent = ''; } };
     regLimpiaError();
+    // Señal de vida: si al tocar «Crear cuenta» no aparece esto, el clic no llegó al código.
+    const cajaVida = $('register-error');
+    if (cajaVida) { cajaVida.style.display = ''; cajaVida.style.color = '#8a6b66'; cajaVida.textContent = '⏳ Revisando tus datos…'; }
     // 👧 MENOR (30-sep-2026): validar la autorización si dijo que no es mayor de edad.
     const menor = datosRegMenor();
     // Con novalidate el navegador ya no frena en silencio: todo se avisa acá.
@@ -1736,6 +1773,8 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
     }
 
     btn.disabled = true; btn.textContent = 'Creando cuenta...';
+    const cajaCrea = $('register-error');
+    if (cajaCrea) { cajaCrea.style.display = ''; cajaCrea.textContent = '⏳ Creando tu cuenta… no cierres esta ventana.'; }
 
     try {
         const disp = await fetchLimite(SUPABASE_URL + '/functions/v1/cupones', {
@@ -1790,11 +1829,10 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
         loginUser(correoNuevo, claveNueva).catch(() => ({ error: 'no' })),
         new Promise(res => setTimeout(() => res({ error: 'tiempo' }), 12000))
     ]);
-    if (entra && !entra.error) {
-        showToast('✅ ¡Cuenta creada! Ya estás dentro · tu cupón de 10% está en Mis cupones 💗');
-    } else {
-        showToast('✅ Cuenta creada. Iniciá sesión para entrar.');
-        showLoginForm();
+    // 🎉 SIEMPRE se ve el resultado: pantalla de gracias y vuelta a la tienda.
+    mostrarGraciasCuenta(name || '');
+    if (!(entra && !entra.error)) {
+        try { showLoginForm(); } catch (_e) { }
     }
 });
 
@@ -4806,3 +4844,27 @@ setTimeout(() => { try { cargarLugaresReales(); } catch (e) { } }, 1500);
 
 // Reintenta subir encuestas que hayan quedado pendientes (si la tabla ya existe)
 setTimeout(() => { try { flushEncuestasPendientes(); } catch (e) { } }, 4000);
+
+// 🛟 Si el navegador bloqueara el envío (campo inválido que no se puede enfocar),
+// el clic lo explica en rojo en vez de quedarse mudo.
+(function () {
+    const b = document.getElementById('register-submit');
+    const f = document.getElementById('register-form');
+    if (!b || !f) return;
+    b.addEventListener('click', () => {
+        let malo = null;
+        try {
+            Array.prototype.forEach.call(f.elements, (el) => {
+                if (malo || !el.willValidate) return;
+                if (!el.checkValidity()) malo = el;
+            });
+        } catch (_e) { }
+        if (malo) {
+            const caja = document.getElementById('register-error');
+            if (caja) {
+                caja.style.display = '';
+                caja.textContent = '⚠️ Falta completar: ' + (malo.previousElementSibling && malo.previousElementSibling.textContent || malo.id);
+            }
+        }
+    }, true);
+})();

@@ -315,9 +315,24 @@
 </section>
 
 <!-- ========== FOOTER ========== -->
+
+<!-- 🎉 GRACIAS POR CREAR TU CUENTA -->
+<div id="gracias-cuenta" aria-hidden="true"
+     style="display:none;position:fixed;inset:0;z-index:12000;background:rgba(60,40,38,.45);backdrop-filter:blur(5px);align-items:center;justify-content:center;padding:20px;">
+    <div style="background:#fff;border-radius:24px;padding:30px 26px 24px;max-width:360px;width:100%;text-align:center;box-shadow:0 24px 70px rgba(0,0,0,.28);animation:encPop .32s ease;">
+        <div style="font-size:3rem;line-height:1;">🎉</div>
+        <h3 style="margin:12px 0 6px;font-size:1.28rem;color:#2b1d1a;font-weight:800;">¡Gracias por crear tu cuenta!</h3>
+        <p style="margin:0 0 4px;font-size:.95rem;color:#5a4a47;">Ya sos parte de <b>BARATUSS</b><span id="gracias-nombre"></span>.</p>
+        <p style="margin:10px 0 18px;font-size:.86rem;color:#8a6b66;">Tu cupón de <b>10%</b> te espera en «Mis cupones» 💗</p>
+        <button type="button" onclick="irAlHome()" class="btn btn--primary"
+                style="width:100%;font-weight:800;">Ir a la tienda →</button>
+    </div>
+</div>
+<style>@keyframes encPop{0%{transform:scale(.9);opacity:0}100%{transform:scale(1);opacity:1}}</style>
+
 <footer class="footer">
     <div class="container">
-        <div class="footer__content">
+        <div class="footer__content"><span id="app-version" style="display:none;">destraba2</span>
             <div class="footer__brand">
                 <img src="assets/logo.jpg" alt="BARATUSS" class="footer__logo">
                 <p>Moda, accesorios &amp; skincare para elevar tu estilo.</p>
@@ -1089,7 +1104,11 @@
             </div>
             <div class="form-group">
                 <label>Contraseña</label>
-                <input type="password" id="login-password" placeholder="••••••••" required>
+                <div style="position:relative;">
+                    <input type="password" id="login-password" placeholder="••••••••" required style="padding-right:44px;width:100%;">
+                    <button type="button" onclick="verClave('login-password', this)" aria-label="Mostrar contraseña"
+                        style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;font-size:1.05rem;line-height:1;padding:8px;color:#8a6b66;">👁</button>
+                </div>
             </div>
             <button type="submit" class="btn btn--primary btn--full" id="login-submit">Iniciar sesión</button>
             <p class="auth-form__switch">¿No tenés cuenta? <a href="#" id="switch-to-register">Crear cuenta</a></p>
@@ -1215,7 +1234,11 @@
             </div>
             <div class="form-group">
                 <label>Contraseña</label>
-                <input type="password" id="register-password" placeholder="Mínimo 6 caracteres" required minlength="6">
+                <div style="position:relative;">
+                    <input type="password" id="register-password" placeholder="Mínimo 6 caracteres" required minlength="6" style="padding-right:44px;width:100%;">
+                    <button type="button" onclick="verClave('register-password', this)" aria-label="Mostrar contraseña"
+                        style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;font-size:1.05rem;line-height:1;padding:8px;color:#8a6b66;">👁</button>
+                </div>
             </div>
             <!-- ENCUESTA DE PERFILAMIENTO · 3 toquecitos · recompensa: cupón 10% -->
             <div class="enc" id="encuesta-box">
@@ -1481,6 +1504,6 @@
 
 <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="scripts.js?v=20261130destraba"></script>
+<script src="scripts.js?v=20261130gracias"></script>
 </body>
 </html>
