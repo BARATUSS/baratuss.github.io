@@ -1097,7 +1097,7 @@
         </form>
 
         <!-- REGISTER FORM -->
-        <form id="register-form" class="auth-form" style="display:none;">
+        <form id="register-form" class="auth-form" novalidate style="display:none;">
             <!-- 1) PRIMERA PREGUNTA: ¿mayor de edad? (30-sep-2026) -->
             <div class="form-group">
                 <label>¿Eres mayor de edad? 👧</label>
@@ -1162,7 +1162,7 @@
                 </div>
                 <div class="form-group">
                     <label>Correo de la menor</label>
-                    <input type="email" id="register-email-menor" placeholder="tucorreo@ejemplo.com" required>
+                    <input type="email" id="register-email-menor" placeholder="tucorreo@ejemplo.com">
                     <button type="button" id="reg-verif-correo-enviar-menor" class="btn btn--primary" style="width:100%;margin-top:8px;">📧 Enviar código</button>
                     <div style="display:flex;gap:8px;margin-top:8px;">
                         <input type="text" id="reg-verif-correo-codigo-menor" placeholder="Código de 6 números" inputmode="numeric" maxlength="6" style="flex:1;">
@@ -1198,7 +1198,7 @@
                 </div>
                 <div class="form-group">
                     <label>DUI del responsable 🪪</label>
-                    <input type="text" id="register-dui-menor" placeholder="12345678-9" inputmode="numeric" required>
+                    <input type="text" id="register-dui-menor" placeholder="12345678-9" inputmode="numeric">
                     <small style="display:block;margin-top:6px;font-size:.74rem;color:#8a6b66;">Lo pedimos para verificar la identidad del responsable al entregarte el pedido. 🔒</small>
                 </div>
                 <label style="display:flex;align-items:flex-start;gap:8px;margin-top:8px;cursor:pointer;">
@@ -1481,6 +1481,6 @@
 
 <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="scripts.js?v=20261130nocongela"></script>
+<script src="scripts.js?v=20261130destraba"></script>
 </body>
 </html>

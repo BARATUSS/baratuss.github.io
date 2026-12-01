@@ -1684,6 +1684,14 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
     regLimpiaError();
     // 👧 MENOR (30-sep-2026): validar la autorización si dijo que no es mayor de edad.
     const menor = datosRegMenor();
+    // Con novalidate el navegador ya no frena en silencio: todo se avisa acá.
+    const nombreReg = (document.getElementById(menor ? 'reg-menor-nombre' : 'register-name').value || '').trim();
+    if (nombreReg.length < 2) { regFalla('Escribí tu nombre completo.'); return; }
+    const correoReg = regCorreo();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(correoReg)) { regFalla('Escribí un correo válido (ej. nombre@gmail.com).'); return; }
+    const claveReg = document.getElementById('register-password').value || '';
+    if (claveReg.length < 6) { regFalla('La contraseña necesita 6 caracteres o más.'); return; }
+
     const duiEl = document.getElementById(menor ? 'register-dui-menor' : 'register-dui');
     const dui = normalizarDUI(duiEl ? duiEl.value : '');
     if (!dui) { regFalla('Escribí tu DUI completo (9 dígitos, ej. 12345678-9).'); return; }
