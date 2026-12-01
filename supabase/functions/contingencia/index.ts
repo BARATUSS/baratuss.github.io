@@ -269,9 +269,24 @@ Deno.serve(async (req) => {
       });
 
       // El despacho entra en estado de contingencia (no se mandan recordatorios de la fecha vieja)
-      await supabase.from('despachos')
-        .update({ estado_logistico: 'contingencia', notas: (b.notas_previas || '') + `\n⚠️ CONTINGENCIA ${s}: ${motivo}` })
-        .eq('order_reference', ref);
+      // 🧷 Guardamos DÓNDE estaba el paquete para devolverlo EXACTAMENTE ahí al resolver.
+      const { data: desp } = await supabase.from('despachos')
+        .select('id, estado_logistico, notas, estado_previo').eq('order_reference', ref);
+      for (const d of desp || []) {
+        await supabase.from('despachos').update({
+          estado_logistico: 'contingencia',
+          estado_previo: d.estado_previo || d.estado_logistico || 'listo',
+          contingencia_desde: new Date().toISOString(),
+          mensajes_pausados: true,
+          notas: (d.notas || b.notas_previas || '') + `\n⚠️ CONTINGENCIA ${s}: ${motivo}`,
+        }).eq('id', d.id);
+      }
+      // El pedido queda marcado (registro de que se vendió/movió con contingencia)
+      await supabase.from('orders').update({
+        contingencia_activo: true,
+        contingencia_motivo: motivo,
+        total_original: ped.total,
+      }).eq('reference', ref);
 
       // Aviso AUTOMÁTICO al cliente (disculpa + opciones)
       const texto = `Hola ${nombre} 💛 Te escribo con una novedad de tu pedido *${ref}*.\n\n`
@@ -294,6 +309,181 @@ Deno.serve(async (req) => {
         'AVISO-CINDY');
 
       return json({ ok: true, incidencia_id: incId, avisado_cliente: !!wamid, whatsapp: wamid });
+    }
+
+    // ---------------------------------------------------------------
+    // 🚪 CONTINGENCIA EN LA PUERTA (el motorista ya está entregando)
+    //    Tres salidas: entregado · leve 10% en el acto · no se entregó
+    // ---------------------------------------------------------------
+    if (accion === 'entrega_contingencia') {
+      const ref = String(b.reference || '');
+      const resultado = String(b.resultado || 'entregado');   // entregado | leve10 | no_entregado
+      const motivo = String(b.motivo || '');
+      const foto = String(b.foto_url || '');
+      const ped = await datosPedido(ref);
+      if (!ped) return json({ ok: false, error: 'pedido_no_existe' });
+      const s = await sello();
+      const nom = primerNombre(ped.customer_name);
+      const tel = String(ped.customer_phone || '').replace(/\D/g, '');
+      const quien = String(b.entregador || 'motorista');
+
+      if (resultado === 'leve10' && !foto) {
+        return json({ ok: false, error: 'foto_obligatoria' });
+      }
+
+      // 1) El 10% se aplica ANTES de cerrar, para que la venta se registre al monto real
+      let nuevoTotal = Number(ped.total || 0);
+      let base = Number(ped.total_original || ped.total || 0);
+      if (resultado === 'leve10') {
+        const pct = Number(b.pct || 10);
+        nuevoTotal = Math.round(base * (1 - pct / 100) * 100) / 100;
+        await supabase.from('orders').update({
+          total: nuevoTotal, total_original: base,
+          descuento_contingencia: Math.round((base - nuevoTotal) * 100) / 100,
+          contingencia_activo: true, contingencia_nivel: 'leve',
+          contingencia_motivo: motivo || 'contingencia en la entrega',
+          contingencia_momento: 'entrega', contingencia_destino: 'entregada',
+        }).eq('reference', ref);
+      }
+
+      // 2) Estado del paquete
+      const { data: desp } = await supabase.from('despachos')
+        .select('id, estado_logistico, estado_previo, notas').eq('order_reference', ref);
+
+      for (const d of desp || []) {
+        if (resultado === 'no_entregado') {
+          await supabase.from('despachos').update({
+            estado_logistico: 'contingencia',
+            estado_previo: d.estado_previo || d.estado_logistico || 'salio',
+            contingencia_desde: new Date().toISOString(),
+            mensajes_pausados: true,
+            notas: (d.notas || '') + `\n🚫 NO ENTREGADO ${s}: ${motivo || 'sin motivo'}${foto ? ' · foto' : ''}`,
+          }).eq('id', d.id);
+        } else {
+          await supabase.from('despachos').update({
+            estado_logistico: 'entregado',
+            mensajes_pausados: false,
+            notas: (d.notas || '') + (resultado === 'leve10'
+              ? `\n⚠️ ENTREGADO CON CONTINGENCIA ${s}: ${motivo || 'leve'} · ${nuevoTotal.toFixed(2)}`
+              : `\n✅ ENTREGADO ${s} (en la puerta)`),
+          }).eq('id', d.id);
+        }
+      }
+
+      // 3) Ficha del caso
+      const incId = await guardarIncidencia({
+        order_reference: ref, customer_name: ped.customer_name, customer_phone: tel,
+        tipo: 'contingencia_entrega', motivo: motivo || resultado, detalle: String(b.detalle || ''),
+        entregador: quien, foto_url: foto || null,
+        opciones_probadas: [{ opcion: resultado, resultado: resultado === 'no_entregado' ? 'vuelve a contingencia' : 'entregado', cuando: s }],
+        estado: resultado === 'no_entregado' ? 'abierta' : 'resuelto',
+        resuelto_en: resultado === 'no_entregado' ? null : new Date().toISOString(),
+      }).catch(() => 0);
+
+      // 4) Avisos
+      if (resultado === 'leve10') {
+        const t = `Listo ${nom} 💛 Te dejé el *${Number(b.pct || 10)}% de descuento*. `
+          + `Pagás *$${nuevoTotal.toFixed(2)}* por tu pedido *${ref}*. ¡Gracias por la comprensión! 🙏`;
+        const w = tel && (await ventanaAbierta(tel)) ? await enviarTexto(tel, t, 'CONTINGENCIA-PUERTA') : null;
+        await registrarSaliente(w, tel, t, ref);
+      }
+      if (resultado === 'no_entregado') {
+        await avisarTelegram(`🚫 *NO ENTREGADO EN LA PUERTA*\n\n📦 ${ref}\n👤 ${ped.customer_name || ''}\n`
+          + `🔎 ${motivo || 'sin motivo'}\n👷 ${quien}\n${foto ? '📷 foto: ' + foto : '⚠️ sin foto'}\n\n`
+          + `El pedido volvió a contingencia: decidí destino (liquidación / proveedor / merma).`);
+      }
+
+      return json({
+        ok: true, reference: ref, resultado,
+        total: nuevoTotal, incidencia_id: incId,
+        estado: resultado === 'no_entregado' ? 'contingencia' : 'entregado',
+      });
+    }
+
+    // ---------------------------------------------------------------
+    // ✅ RESOLVER: la clienta ACEPTÓ la contingencia leve (10%) o moderada (15%)
+    //    → el pedido vuelve EXACTAMENTE al estado donde estaba el paquete,
+    //      se actualiza el precio, la etiqueta y se reanudan los mensajes.
+    // ---------------------------------------------------------------
+    if (accion === 'resolver_contingencia') {
+      const ref = String(b.reference || '');
+      const nivel = String(b.nivel || 'leve').toLowerCase();
+      const destino = String(b.destino || 'liquidacion').toLowerCase();
+      const pct = Number(b.pct || (nivel === 'moderado' ? 15 : 10));
+      const ped = await datosPedido(ref);
+      if (!ped) return json({ ok: false, error: 'pedido_no_existe' });
+      const s = await sello();
+
+      // 1) Volver al estado exacto donde estaba el paquete
+      const { data: desp } = await supabase.from('despachos')
+        .select('id, estado_logistico, estado_previo, notas, qty, inventory_id').eq('order_reference', ref);
+      const restaurados: string[] = [];
+      for (const d of desp || []) {
+        const volver = d.estado_previo || 'listo';
+        await supabase.from('despachos').update({
+          estado_logistico: volver,
+          estado_previo: null,
+          contingencia_desde: null,
+          mensajes_pausados: false,
+          notas: (d.notas || '') + `\n✅ CONTINGENCIA RESUELTA ${s}: vuelve a ${volver} (${nivel} ${pct}%)`,
+        }).eq('id', d.id);
+        restaurados.push(volver);
+      }
+
+      // 2) Precio nuevo (solo si no estaba ya aplicado)
+      const base = Number(ped.total_original || ped.total || 0);
+      const nuevoTotal = Math.round(base * (1 - pct / 100) * 100) / 100;
+      await supabase.from('orders').update({
+        total: nuevoTotal,
+        total_original: base,
+        descuento_contingencia: Math.round((base - nuevoTotal) * 100) / 100,
+        contingencia_activo: true,
+        contingencia_nivel: nivel,
+        contingencia_destino: destino,
+        contingencia_momento: b.momento || 'antes_entrega',
+      }).eq('reference', ref);
+
+      // 3) Destino del paquete → stock
+      let stockAviso = 'sin cambio (la pieza se entrega)';
+      if (b.destino_aplicar === true || destino !== 'liquidacion') {
+        for (const d of desp || []) {
+          if (!d.inventory_id) continue;
+          if (destino === 'liquidacion') {
+            // vuelve a vendible (se liquidará con descuento)
+            await supabase.rpc('devolver_stock', { p_id: Number(d.inventory_id), p_qty: Number(d.qty || 1) });
+            stockAviso = 'devuelto al stock (liquidación)';
+          } else if (destino === 'merma' || destino === 'proveedor') {
+            // no vuelve al stock vendible: pérdida o reclamo al proveedor
+            stockAviso = destino === 'merma' ? 'merma: no vuelve al stock' : 'proveedor: fuera hasta el reemplazo';
+          }
+        }
+      }
+
+      // 4) Aviso al cliente: confirmación con el precio nuevo
+      const nom = primerNombre(ped.customer_name);
+      const tel = String(ped.customer_phone || '').replace(/\D/g, '');
+      const texto = `¡Listo ${nom}! 💛 Quedó resuelto con un *${pct}% de descuento*.\n\n`
+        + `📦 Pedido: *${ref}*\n💵 Nuevo total: *$${nuevoTotal.toFixed(2)}*\n`
+        + `📅 Tu entrega sigue igual: *${ped.delivery_point || 'tu punto'}*\n\n`
+        + `Muchas gracias por la paciencia 🙏 ¡Te esperamos!`;
+      const wamid = (await ventanaAbierta(tel)) ? await enviarTexto(tel, texto, 'CONTINGENCIA-RESUELTA') : null;
+      await registrarSaliente(wamid, tel, texto, ref);
+
+      await actualizarIncidencia(Number(b.incidencia_id || ped.incidencia_id || 0), {
+        estado: 'resuelto', opcion_cliente: 'acepto', respuesta_cliente: nivel,
+        resuelto_en: new Date().toISOString(),
+      }).catch(() => {});
+
+      await avisarTelegram(`✅ *CONTINGENCIA RESUELTA*\n\n📦 ${ref}\n👤 ${ped.customer_name || ''}\n`
+        + `🎚️ ${nivel} · ${pct}%\n💵 ${base.toFixed(2)} → ${nuevoTotal.toFixed(2)}\n`
+        + `↩️ Vuelve a: ${restaurados.join(', ') || 'listo'}\n📦 ${stockAviso}`);
+
+      return json({
+        ok: true, reference: ref, nivel, pct,
+        total_anterior: base, total_nuevo: nuevoTotal,
+        estado_restaurado: restaurados, stock: stockAviso,
+        mensajes_reanudados: true, avisado_cliente: !!wamid,
+      });
     }
 
     // ---------------------------------------------------------------

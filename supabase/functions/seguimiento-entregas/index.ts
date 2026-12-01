@@ -314,6 +314,42 @@ serve(async (_req) => {
   const pedidosRecAM = new Set<string>();
   const pedidosRecPM = new Set<string>();
   const pedidosConf2h = new Set<string>();
+  // ============================================================
+  // (0) AGRADECIMIENTO SIEMPRE — también si el pedido está en contingencia.
+  //     El "gracias por tu compra" no depende de la entrega: sale igual.
+  // ============================================================
+  try {
+    const { data: porAgradecer } = await supabase
+      .from('despachos')
+      .select('id, order_reference, customer_name, customer_phone, destino, notas, created_at')
+      .not('notas', 'ilike', '%AGRAD%')
+      .not('estado_logistico', 'in', '("cancelado","reembolsado")')
+      .order('id', { ascending: false })
+      .limit(40);
+    for (const d of porAgradecer || []) {
+      const ref = d.order_reference || '';
+      if (!ref || pedidosAgrad.has(ref)) continue;
+      const tel = d.customer_phone || '';
+      if (!tel) continue;
+      const orden = await datosOrden(ref);
+      if (!orden.existe) continue;
+      const notas = d.notas || '';
+      const nombre = String(d.customer_name || 'cliente').split(' ')[0];
+      const destino = d.destino || 'tu punto de entrega';
+      if (await reclamarPedido(ref, notas, '📤 AGRAD ' + sello, 'AGRAD')) {
+        const env = await enviarPaso(tel, 'agradecimiento', [nombre, ref, orden.monto], 'AGRADECIMIENTO',
+          textoNatural('agradecimiento', nombre, ref, orden.monto, '', destino), ['Sáb 19/09 · ' + destino]);
+        if (env) {
+          await registrarSaliente(env.wamid, tel, env.plantilla, ref, env.texto || '');
+          pedidosAgrad.add(ref);
+          log.push('AGRAD(temprano) -> ' + tel + ' [' + env.plantilla + ']');
+        } else {
+          await devolverReclamo(ref, notas);
+        }
+      }
+    }
+  } catch (e) { log.push('AGRAD pase: ' + String(e).slice(0, 80)); }
+
   for (const d of despachos || []) {
     const n = d.notas || '';
     const r = d.order_reference || '';
