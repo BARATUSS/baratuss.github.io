@@ -218,9 +218,22 @@
             .order('created_at', { ascending: false })
             .limit(60);
 
-        if (error) { cont.innerHTML = `<div class="empty">No se pudieron cargar tus pedidos (${esc(error.message)}).</div>`; return; }
+        const quien = yo && yo.email ? yo.email : '';
+        if (error) {
+            cont.innerHTML = `<div class="empty">No se pudieron cargar tus pedidos (${esc(error.message)}).<br>
+                <span style="font-size:12px;color:#999">Sesión: ${esc(quien)}</span><br>
+                <button class="btn btn--ghost btn--sm" onclick="location.reload()">Reintentar</button></div>`;
+            return;
+        }
         if (!data || !data.length) {
-            cont.innerHTML = `<div class="empty">Todavía no tenés pedidos.<br><a href="index.html">Ver la tienda →</a></div>`;
+            const esAdmin = /baratuss|cindyrubiomusic/i.test(quien);
+            cont.innerHTML = `<div class="empty">
+                ${esAdmin
+                    ? `Estás con la cuenta de <b>administración</b> (${esc(quien)}).<br>Los pedidos de clientas se ven desde el panel, no acá.<br><a href="panel/">Ir al panel →</a>`
+                    : `Todavía no tenés pedidos.<br><a href="index.html">Ver la tienda →</a>`}
+                <br><span style="font-size:12px;color:#999">Sesión: ${esc(quien)}</span>
+                <br><button class="btn btn--ghost btn--sm" onclick="location.reload()">↻ Actualizar</button>
+            </div>`;
             return;
         }
 
@@ -237,7 +250,11 @@
 
         const v = visto();
         let nuevas = 0;
-        cont.innerHTML = data.map(o => {
+        const barra = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;font-size:12px;color:#8a8f98">
+            <span>${data.length} pedido${data.length === 1 ? '' : 's'} · ${esc(quien)}</span>
+            <button class="btn btn--ghost btn--sm" id="refPedidos">↻ Actualizar</button>
+        </div>`;
+        cont.innerHTML = barra + data.map(o => {
             const cambio = v[o.reference] && v[o.reference] !== o.status;
             if (cambio) nuevas++;
             let items = [];
@@ -288,6 +305,9 @@
                 btn.click();
             });
         });
+
+        const rf = $('refPedidos');
+        if (rf) rf.onclick = () => { rf.textContent = 'Actualizando…'; cargarPedidos(); };
 
         const b = $('bPedidos');
         if (b) b.innerHTML = nuevas ? `<span class="badge">${nuevas}</span>` : '';
@@ -584,6 +604,15 @@
 
     const guardar = $('btnGuardarDatos');
     if (guardar) guardar.addEventListener('click', guardarDatos);
+
+    /* Red de seguridad: si algo falla, se ve en pantalla en vez de quedar vacío */
+    window.addEventListener('error', ev => {
+        const c = document.getElementById('listaPedidos');
+        if (c && !c.innerHTML.trim()) {
+            c.innerHTML = '<div class="empty">No se pudo cargar la lista.<br><span style="font-size:12px;color:#999">' +
+                String(ev.message || 'error') + '</span><br><button class="btn btn--ghost btn--sm" onclick="location.reload()">↻ Reintentar</button></div>';
+        }
+    });
 
     init();
 })();
