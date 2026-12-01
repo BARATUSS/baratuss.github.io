@@ -2645,7 +2645,9 @@ async function regVerificarCorreoTarget(emailInputId, enviarId, codigoId, confir
             body: JSON.stringify({
                 correo,
                 nombre: (($('register-name').value || $('reg-menor-nombre').value) || '').trim(),
-                forzar: forzar === true
+                // 👉 Si la clienta pide un código, SE MANDA, aunque el correo ya esté
+                // confirmado. Antes el servidor se negaba y la pantalla no se movía.
+                forzar: true
             })
         });
         const d = await r.json().catch(() => ({}));
@@ -2656,9 +2658,10 @@ async function regVerificarCorreoTarget(emailInputId, enviarId, codigoId, confir
                 + '<br><a href="#" style="color:#3a52a8;font-weight:700;font-size:.74rem;" onclick="event.preventDefault();'
                 + 'regVerificarCorreoTarget(\'' + emailInputId + '\',\'' + enviarId + '\',\'' + codigoId + '\',\'' + confirmarId + '\',\'' + msgId + '\',true);">'
                 + 'Igual quiero recibir un código nuevo</a>';
-            const cod = $(codigoId); if (cod) { cod.value = ''; cod.disabled = true; }
-            const conf = $(confirmarId); if (conf) conf.style.display = 'none';
-            btn.style.display = 'none';
+            const cod = $(codigoId); if (cod) cod.disabled = false;
+            const conf = $(confirmarId); if (conf) conf.style.display = '';
+            btn.style.display = '';   // el botón se queda: puede volver a pedirlo
+            btn.disabled = false;
             return;
         }
 
@@ -2693,11 +2696,11 @@ async function regEstadoCorreoInicial() {
     const conf = $('reg-verif-correo-confirmar');
     const cod = $('reg-verif-correo-codigo');
     if (estado === 'verificado' && msg) {
-        msg.innerHTML = '✅ <b>' + correo + ' ya está confirmado.</b> No hace falta código: tocá «Crear cuenta».'
-            + '<br><a href="#" style="color:#3a52a8;font-weight:700;font-size:.74rem;" onclick="event.preventDefault();regVerificarCorreo(true);">Igual quiero recibir un código nuevo</a>';
-        if (btn) btn.style.display = 'none';
-        if (conf) conf.style.display = 'none';
-        if (cod) { cod.value = ''; cod.disabled = true; }
+        msg.innerHTML = '✅ <b>' + correo + ' ya está confirmado.</b> Podés seguir sin código…'
+            + '<br><span style="color:#8a6b66;">…o pedir uno nuevo igual, con el botón de arriba.</span>';
+        if (btn) { btn.style.display = ''; btn.textContent = '📧 Enviar código igual'; }
+        if (conf) conf.style.display = '';
+        if (cod) cod.disabled = false;
     } else if (estado === 'pendiente' && msg) {
         if (btn) btn.style.display = '';
         if (conf) conf.style.display = '';
@@ -3114,17 +3117,16 @@ function correoValido(c) { return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(c 
 function pintarCorreoVerificado() {
     const correo = ($('checkout-verif-email')?.value || '').trim().toLowerCase();
     const msg = $('verif-correo-msg');
-    if (msg) msg.innerHTML = '✅ <b>' + (correo || 'Tu correo') + ' ya está confirmado.</b> No hace falta ningún código.'
-        + '<br><small style="color:#1a7f4b;">Seguí nomás: tocá «Crear cuenta» 💗</small>'
-        + '<br><button type="button" onclick="enviarCodigoCorreo(true)" style="margin-top:8px;background:none;border:none;padding:0;color:#3a52a8;font:inherit;font-size:.74rem;font-weight:700;text-decoration:underline;cursor:pointer;">'
-        + 'Igual quiero recibir un código nuevo</button>';
-    // Se esconde TODO lo de códigos: al cliente verificado no se le ofrece enviar nada
-    const enviar = $('verif-correo-enviar'); if (enviar) enviar.style.display = 'none';
+    if (msg) msg.innerHTML = '✅ <b>' + (correo || 'Tu correo') + ' ya está confirmado.</b> Podés seguir sin código (tocá «Crear cuenta»)'
+        + '<br><small style="color:#8a6b66;">…o pedir uno igual con el botón de arriba.</small>';
+    // El botón de enviar NO se esconde nunca: si lo pide, se le manda igual
+    const enviar = $('verif-correo-enviar'); if (enviar) { enviar.style.display = ''; enviar.disabled = false; enviar.textContent = 'Enviar código igual 📧'; }
     const re = $('verif-correo-reenviar'); if (re) { re.hidden = true; re.disabled = true; }
-    const fila = $('verif-correo-fila'); if (fila) fila.style.display = 'none';
-    const inp = $('verif-correo-codigo'); if (inp) { inp.value = ''; inp.disabled = true; }
-    const conf = $('verif-correo-confirmar'); if (conf) conf.style.display = 'none';
-    const ayu = $('verif-correo-ayuda'); if (ayu) ayu.style.display = 'none';
+    // Todo sigue visible: si pide un código, lo va a poder escribir
+    const fila = $('verif-correo-fila'); if (fila) fila.style.display = '';
+    const inp = $('verif-correo-codigo'); if (inp) inp.disabled = false;
+    const conf = $('verif-correo-confirmar'); if (conf) conf.style.display = '';
+    const ayu = $('verif-correo-ayuda'); if (ayu) ayu.style.display = '';
     clearInterval(verifCorreoTimer);
     pararVigencia();
 }
@@ -3253,7 +3255,7 @@ async function enviarCodigoCorreo(forzar) {
     try {
         const r = await fetch(VERIF_CORREO_ENVIAR_URL, {
             method: 'POST', headers: HEADERS_PAGOS,
-            body: JSON.stringify({ correo, nombre: $('checkout-name').value.trim(), forzar: forzar === true })
+            body: JSON.stringify({ correo, nombre: $('checkout-name').value.trim(), forzar: true })
         });
         const d = await r.json().catch(() => ({}));
 
