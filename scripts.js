@@ -204,7 +204,11 @@ async function registerUser(name, email, phone, dui, password, menor, username) 
         options: { data: { name, phone, dui, username } }
     });
     if (error) return { error: error.message };
-    
+    // 🔴 Correo repetido: Supabase devuelve "usuario" sin identidades y SIN error.
+    if (data && data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        return { error: 'already registered' };
+    }
+
     // Create profile
     if (data.user) {
         await client.from('profiles').insert({
@@ -1648,6 +1652,18 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
     e.target.reset();
 });
 
+// 🛟 RED DE SEGURIDAD: si algo falla dentro del registro (una promesa rechazada),
+// nunca se queda "congelado": se avisa y el botón vuelve a estar usable.
+window.addEventListener('unhandledrejection', (ev) => {
+    const form = document.getElementById('register-form');
+    if (!form || form.style.display === 'none') return;
+    const b = document.getElementById('register-submit');
+    if (b) { b.disabled = false; b.textContent = 'Crear cuenta'; }
+    const caja = document.getElementById('register-error');
+    if (caja) { caja.style.display = ''; caja.textContent = '⚠️ Algo falló al crear la cuenta. Probá otra vez.'; }
+    try { showToast('⚠️ Algo falló al crear la cuenta. Probá otra vez.'); } catch (_e) { }
+});
+
 // ===== AUTH — Register Submit =====
 document.getElementById('register-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -1683,7 +1699,13 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
         regFalla('Escribí tu teléfono de 8 dígitos (ej. 7000-0000).'); return;
     }
     // 🔒 VERIFICACIÓN (30-sep-2026): mayor un medio · menor correo + 2 teléfonos.
+    btn.disabled = true; btn.textContent = 'Verificando…';
     const verif = await regVerificacionCompleta();
+    btn.disabled = false; btn.textContent = 'Crear cuenta';
+    if (!verif || typeof verif.ok === 'undefined') {
+        regFalla('No pudimos comprobar tu verificación. Reintentá en un momento.');
+        return;
+    }
     if (!verif.ok) {
         const target = $('register-email') || $('register-phone');
         if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1708,11 +1730,11 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
     btn.disabled = true; btn.textContent = 'Creando cuenta...';
 
     try {
-        const disp = await fetch(SUPABASE_URL + '/functions/v1/cupones', {
+        const disp = await fetchLimite(SUPABASE_URL + '/functions/v1/cupones', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_ANON_KEY, 'Authorization': 'Bearer ' + SUPABASE_ANON_KEY },
             body: JSON.stringify({ accion: 'disponible', codigo: username })
-        }).then(r => r.json()).catch(() => ({}));
+        }, 6000).then(r => r.json()).catch(() => ({}));
         if (disp && disp.ok === true && disp.disponible === false) {
             btn.disabled = false; btn.textContent = 'Crear cuenta';
             regFalla('Ese nombre de usuario ya está en uso. Probá con otro (ej. tu nombre + números).');
@@ -1756,7 +1778,10 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
 
     // Entra directo: no la mandamos a "iniciar sesión" otra vez
     regLimpiaError();
-    const entra = await loginUser(correoNuevo, claveNueva).catch(() => ({ error: 'no' }));
+    const entra = await Promise.race([
+        loginUser(correoNuevo, claveNueva).catch(() => ({ error: 'no' })),
+        new Promise(res => setTimeout(() => res({ error: 'tiempo' }), 12000))
+    ]);
     if (entra && !entra.error) {
         showToast('✅ ¡Cuenta creada! Ya estás dentro · tu cupón de 10% está en Mis cupones 💗');
     } else {
@@ -2640,7 +2665,7 @@ async function regVerificarCorreoTarget(emailInputId, enviarId, codigoId, confir
     btn.disabled = true;
     msg.textContent = '📨 Pidiendo el código…';
     try {
-        const r = await fetch(VERIF_CORREO_ENVIAR_URL, {
+        const r = await fetchLimite(VERIF_CORREO_ENVIAR_URL, {
             method: 'POST', headers: HEADERS_PAGOS,
             body: JSON.stringify({
                 correo,
@@ -2649,7 +2674,7 @@ async function regVerificarCorreoTarget(emailInputId, enviarId, codigoId, confir
                 // confirmado. Antes el servidor se negaba y la pantalla no se movía.
                 forzar: true
             })
-        });
+        }, 12000);
         const d = await r.json().catch(() => ({}));
 
         // 🔴 El caso que confundía: el correo YA está confirmado → no se manda nada.
@@ -2717,10 +2742,10 @@ async function regConfirmarCorreoTarget(emailInputId, codigoId, confirmarId, msg
     const btn = $(confirmarId);
     btn.disabled = true;
     try {
-        const r = await fetch(VERIF_CORREO_CONFIRMAR_URL, {
+        const r = await fetchLimite(VERIF_CORREO_CONFIRMAR_URL, {
             method: 'POST', headers: HEADERS_PAGOS,
             body: JSON.stringify({ correo, codigo })
-        });
+        }, 12000);
         const d = await r.json().catch(() => ({}));
         if (d && d.ok) {
             $(msgId).textContent = '🎉 ¡Correo confirmado!';
@@ -2812,12 +2837,25 @@ function regPollWhatsAppTarget(tel, msgId) {
     }, 3000);
 }
 
+/* Red con límite de tiempo: si el servidor no contesta, NO se queda congelado. */
+async function fetchLimite(url, opts, ms) {
+    const tope = ms || 6000;
+    const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    const t = setTimeout(() => { if (ctl) { try { ctl.abort(); } catch (_e) { } } }, tope);
+    try {
+        return await Promise.race([
+            fetch(url, Object.assign({}, opts || {}, ctl ? { signal: ctl.signal } : {})),
+            new Promise((_, rechazar) => setTimeout(() => rechazar(new Error('tiempo_agotado')), tope + 50))
+        ]);
+    } finally { clearTimeout(t); }
+}
+
 async function regEstadoVerificacion(payload) {
     try {
-        const r = await fetch(VERIF_ESTADO_URL, {
+        const r = await fetchLimite(VERIF_ESTADO_URL, {
             method: 'POST', headers: HEADERS_PAGOS,
             body: JSON.stringify(payload)
-        });
+        }, 6000);
         const d = await r.json().catch(() => ({}));
         if (d && d.interruptor === 'activo') {
             return { correo_verificado: !!d.correo_verificado, telefono_verificado: !!d.telefono_verificado };
@@ -2845,9 +2883,8 @@ async function regVerificacionCompleta() {
     } else {
         // 🙋 Mayor: confirmó su correo O su WhatsApp (con uno alcanza).
         const tel = normalizarTelefono($('register-phone').value);
-        const dCorreo = await regEstadoVerificacion({ correo });
-        const dTel = tel ? await regEstadoVerificacion({ telefono: tel }) : { telefono_verificado: false };
-        if (!dCorreo.correo_verificado && !dTel.telefono_verificado) res.faltan.push('medio');
+        const d = await regEstadoVerificacion(tel ? { correo, telefono: tel } : { correo });
+        if (!d.correo_verificado && !d.telefono_verificado) res.faltan.push('medio');
     }
     res.ok = res.faltan.length === 0;
     return res;
