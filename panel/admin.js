@@ -149,7 +149,19 @@ function renderCurrent() {
     if (VIEW === 'insumos' && typeof Insumos !== 'undefined') Insumos.render();
     if (VIEW === 'cancelaciones' && typeof Cancelaciones !== 'undefined') Cancelaciones.render();
     if (VIEW === 'pedidos') renderPedidos();
-    if (VIEW === 'contingencias') { renderContingencias(); if (typeof window.CtgReal !== 'undefined') CtgReal.cargar(); }
+    if (VIEW === 'contingencias') {
+        renderContingencias();
+        if (typeof window.CtgReal !== 'undefined') CtgReal.cargar();
+        const bn = $('btnNuevaCtg');
+        if (bn && !bn.__real) {
+            bn.__real = true;
+            bn.onclick = (ev) => {
+                ev.preventDefault();
+                const r = $('ctgRealRoot');
+                if (r) { r.scrollIntoView({ behavior: 'smooth', block: 'start' }); r.style.outline = '3px solid #ff9686'; setTimeout(() => r.style.outline = '', 1200); }
+            };
+        }
+    }
     if (VIEW === 'reposiciones' && typeof window.Reposicion !== 'undefined') Reposicion.cargar();
     if (VIEW === 'movimientos') renderMovimientos();
     if (VIEW === 'clientes' && typeof renderClientes === 'function') renderClientes();

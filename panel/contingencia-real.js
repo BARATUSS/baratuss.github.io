@@ -50,6 +50,17 @@
             cont.innerHTML = `<p class="muted">Cargando pedidos…</p>`;
             try {
                 if (typeof REAL === 'undefined' || typeof REAL.tabla !== 'function') throw new Error('sin datos reales');
+                const token = REAL.token ? await REAL.token() : null;
+                if (!token) {
+                    cont.innerHTML = `<div class="card" style="border:1px solid #f0c36d;background:#fff8e6">
+                        <h3 style="margin-top:0">🔒 Iniciá sesión para declarar contingencias</h3>
+                        <p class="muted">La base no muestra pedidos sin sesión. Entrá con tu cuenta de administradora y volvé a esta pantalla.</p>
+                        <button class="btn btn--primary" id="ctgLogin">Entrar</button>
+                    </div>`;
+                    const b = $('ctgLogin');
+                    if (b) b.onclick = () => { if (REAL.abrirLogin) REAL.abrirLogin(); };
+                    return;
+                }
                 const ord = await REAL.tabla('orders?select=reference,customer_name,customer_phone,total,status,payment_method,items,delivery_point&status=not.in.(cancelado,entregado,reembolsado)&order=created_at.desc&limit=40') || [];
                 const inc = await REAL.tabla('incidencias_entrega?select=id,order_reference,customer_name,estado,motivo,nivel_propuesto,reposicion_dias,creado_en&estado=not.in.(resuelto,resuelta,anulada,cancelado_cliente,reembolso_pendiente)&order=id.desc&limit=30') || [];
                 this.pedidos = ord;
@@ -90,7 +101,7 @@
                 <h3 style="margin-top:0">⚠️ Declarar contingencia (real)</h3>
                 <p class="muted" style="margin-top:0">Al guardar, el sistema pausa recordatorio y confirmación y <b>le manda el primer mensaje a la clienta</b> por WhatsApp.</p>
                 <div style="display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
-                    <label>Pedido<br><select id="ctgPedido" style="width:100%">${opciones || '<option value="">— sin pedidos activos —</option>'}</select></label>
+                    <label>Pedido<br><select id="ctgPedido" style="width:100%">${opciones || '<option value="">— no hay pedidos activos —</option>'}</select></label>
                     <label>Causa<br><select id="ctgCausa" style="width:100%">${CAUSAS.map(c => `<option value="${c[0]}">${c[1]}</option>`).join('')}</select></label>
                     <label>Nivel<br><select id="ctgNivel" style="width:100%">
                         <option value="leve">Leve · 10% de descuento</option>
