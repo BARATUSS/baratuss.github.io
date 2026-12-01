@@ -2424,3 +2424,6 @@ body.modo-real .side__modo-btn.is-on { background: #16a34a; border-color: #16a34
 .enc-barra__top b{color:#b9453a}
 .enc-barra__track{height:8px;background:#f2f2f2;border-radius:99px;overflow:hidden}
 .enc-barra__fill{height:100%;background:linear-gradient(90deg,#ff9686,#ffb3a6);border-radius:99px;transition:width .4s ease}
+.enc-rango{border:none;background:none;font:inherit;font-size:.72rem;font-weight:700;color:#888;padding:5px 10px;border-radius:999px;cursor:pointer}
+.enc-rango.on{background:#fff;color:#b9453a;box-shadow:0 1px 3px rgba(0,0,0,.10)}
+.enc-rango:hover{color:#b9453a}

@@ -28,6 +28,14 @@
         filas: [],
         error: '',
         cargado: false,
+        // La encuesta tiene SU PROPIO rango (no hereda el 7/30 de Análisis,
+        // porque son cosas distintas: dinero vs. quién es la clienta).
+        dias: 30,
+
+        async cambiarDias(d) {
+            this.dias = Number(d) || 0;
+            return this.cargar();
+        },
 
         async cargar() {
             const cont = $('encRoot');
@@ -39,7 +47,12 @@
             this.error = '';
             try {
                 // Solo las 5 columnas de la encuesta: nada de user_id ni teléfono
-                this.filas = await REAL.tabla('encuestas_perfil?select=interes,origen,edad,creado_en&order=creado_en.desc&limit=5000') || [];
+                let q = 'encuestas_perfil?select=interes,origen,edad,creado_en&order=creado_en.desc&limit=5000';
+                if (this.dias > 0) {
+                    const desde = new Date(Date.now() - this.dias * 86400000).toISOString();
+                    q += '&creado_en=gte.' + desde;
+                }
+                this.filas = await REAL.tabla(q) || [];
             } catch (e) {
                 this.error = String(e.message || e);
                 this.filas = [];
@@ -81,7 +94,7 @@
             }
             if (!this.filas.length) {
                 cont.innerHTML = '<div class="card"><div style="font-weight:800;margin-bottom:4px;">🎁 Encuesta de bienvenida</div>'
-                    + '<div class="mini">Todavía no hay respuestas. Aparecen acá en cuanto las clientas creen su cuenta.</div></div>';
+                    + '<div class="mini">Todavía no hay respuestas' + (this.dias > 0 ? ' en los últimos ' + this.dias + ' días' : '') + '. Aparecen acá en cuanto las clientas creen su cuenta.</div></div>';
                 return;
             }
 
@@ -110,7 +123,14 @@
                             <div style="font-weight:800;font-size:1.02rem;">🎁 De dónde vienen y qué buscan</div>
                             <div class="mini" style="margin-top:4px;">Resultados de la encuesta de bienvenida · <b>${total}</b> respuesta${total === 1 ? '' : 's'}${ultima ? ' · última el ' + ultima.toLocaleDateString('es-SV', { day: '2-digit', month: 'short' }) : ''}</div>
                         </div>
-                        <div class="enc-chip">🔒 Solo porcentajes, sin nombres</div>
+                        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                            <div class="enc-chip">🔒 Solo porcentajes, sin nombres</div>
+                            <div style="display:flex;gap:4px;background:#f4f4f4;border-radius:999px;padding:3px;">
+                                <button class="enc-rango" data-dias="30" onclick="Encuestas.cambiarDias(30)">30 días</button>
+                                <button class="enc-rango" data-dias="90" onclick="Encuestas.cambiarDias(90)">90 días</button>
+                                <button class="enc-rango" data-dias="0" onclick="Encuestas.cambiarDias(0)">Todo</button>
+                            </div>
+                        </div>
                     </div>
                         <div class="mini" style="margin-top:8px;padding:8px 10px;background:#f7f7f7;border-radius:10px;line-height:1.5;">
                         Acá no se muestra el nombre, el teléfono ni el contacto de quien respondió.
@@ -119,6 +139,10 @@
                     <div class="enc-grid">${bloques}</div>
                     <div class="mini" style="margin-top:12px;">💬 <b>${amigas}</b> llegaron por recomendación de una amiga (${Math.round(amigas * 100 / total)}% de las respuestas).</div>
                 </div>`;
+            cont.querySelectorAll('.enc-rango').forEach(b => {
+                const on = Number(b.getAttribute('data-dias')) === Number(this.dias);
+                b.classList.toggle('on', on);
+            });
         },
     };
 
