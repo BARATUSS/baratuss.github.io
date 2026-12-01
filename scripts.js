@@ -3069,7 +3069,9 @@ function pintarCorreoVerificado() {
     const correo = ($('checkout-verif-email')?.value || '').trim().toLowerCase();
     const msg = $('verif-correo-msg');
     if (msg) msg.innerHTML = '✅ <b>' + (correo || 'Tu correo') + ' ya está confirmado.</b> No hace falta ningún código.'
-        + '<br><small style="color:#1a7f4b;">Seguí nomás: tocá «Crear cuenta» 💗</small>';
+        + '<br><small style="color:#1a7f4b;">Seguí nomás: tocá «Crear cuenta» 💗</small>'
+        + '<br><button type="button" onclick="enviarCodigoCorreo(true)" style="margin-top:8px;background:none;border:none;padding:0;color:#3a52a8;font:inherit;font-size:.74rem;font-weight:700;text-decoration:underline;cursor:pointer;">'
+        + 'Igual quiero recibir un código nuevo</button>';
     // Se esconde TODO lo de códigos: al cliente verificado no se le ofrece enviar nada
     const enviar = $('verif-correo-enviar'); if (enviar) enviar.style.display = 'none';
     const re = $('verif-correo-reenviar'); if (re) { re.hidden = true; re.disabled = true; }
@@ -3192,7 +3194,8 @@ async function revisarPanelCorreo() {
     }
 }
 
-async function enviarCodigoCorreo() {
+async function enviarCodigoCorreo(forzar) {
+    // forzar = true → aunque el correo ya esté confirmado, manda un código nuevo
     const correo = ($('checkout-verif-email').value || '').trim().toLowerCase();
     if (!correo || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(correo)) {
         $('verif-correo-msg').textContent = '✏️ Escribí bien tu correo (ej. tu@correo.com)';
@@ -3204,7 +3207,7 @@ async function enviarCodigoCorreo() {
     try {
         const r = await fetch(VERIF_CORREO_ENVIAR_URL, {
             method: 'POST', headers: HEADERS_PAGOS,
-            body: JSON.stringify({ correo, nombre: $('checkout-name').value.trim() })
+            body: JSON.stringify({ correo, nombre: $('checkout-name').value.trim(), forzar: forzar === true })
         });
         const d = await r.json().catch(() => ({}));
 

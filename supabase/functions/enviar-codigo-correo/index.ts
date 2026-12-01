@@ -124,10 +124,13 @@ serve(async (req) => {
     const ref = String(b.order_reference || '');
     const ip = String(b.ip || req.headers.get('x-forwarded-for')?.split(',')[0] || req.headers.get('cf-connecting-ip') || '').trim();
 
-    // 1) ¿Ya está verificado? → no se manda nada.
+    // 1) ¿Ya está verificado? → por defecto no se manda nada.
+    //    Pero si la clienta lo pide a propósito (forzar = true), sí se manda:
+    //    es su correo y quiere comprobarlo. Los topes de abajo siguen aplicando.
+    const forzar = b.forzar === true;
     const { data: yaVerificado } = await supabase.from('verif_datos')
       .select('id').eq('tipo', 'correo').eq('dato', correo).is('revocado_en', null).maybeSingle();
-    if (yaVerificado) return json({ ok: true, motivo: 'ya_verificado', ya_verificado: true });
+    if (yaVerificado && !forzar) return json({ ok: true, motivo: 'ya_verificado', ya_verificado: true });
 
     const ahora = Date.now();
 
