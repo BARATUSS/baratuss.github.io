@@ -170,7 +170,7 @@
             const asignados = new Set(this.diasDe(p.id));
             const dias = [];
             const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
-            for (let i = 0; i < 42 && dias.length < 12; i++) {
+            for (let i = 0; i < 14; i++) {
                 const d = new Date(hoy); d.setDate(d.getDate() + i);
                 if ([3, 4, 6].includes(d.getDay())) dias.push(d);   /* mié, jue, sáb */
             }

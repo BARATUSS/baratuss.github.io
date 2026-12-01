@@ -29,13 +29,13 @@
     const Entregadores = {
         dias: [], asignaciones: [], personal: [],
 
-        /* los próximos 8 días de entrega (miércoles y sábado) */
+        /* Solo las próximas 2 semanas: miércoles, jueves y sábado */
         proximos() {
             const out = [];
             const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
-            for (let i = 0; i < 42 && out.length < 8; i++) {
+            for (let i = 0; i < 14; i++) {
                 const d = new Date(hoy); d.setDate(d.getDate() + i);
-                if (d.getDay() === 3 || d.getDay() === 6) out.push(d);
+                if ([3, 4, 6].includes(d.getDay())) out.push(d);
             }
             return out;
         },
