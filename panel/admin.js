@@ -1925,7 +1925,6 @@ function bind() {
         const ctg = e.target.closest('[data-ctg]');
         if (ctg) {
             e.preventDefault(); e.stopPropagation();
-            if (typeof window.abrirContingencia === 'function') { window.abrirContingencia(ctg.dataset.ctg); return; }
             abrirCtgQuick(ctg.dataset.ctg); return;
         }
         const back = e.target.closest('[data-ctgback]');
@@ -2506,10 +2505,54 @@ function pintarAccionesCtg() {
     });
 }
 
+/* Mismo formulario de siempre; en el panel publicado guarda y manda el mensaje. */
+async function enviarCtgQuickReal(o) {
+    const btn = document.getElementById('qcSend');
+    const antes = btn ? btn.textContent : '';
+    const sev = document.getElementById('qcSev').value;
+    const causa = document.getElementById('qcCausa').value;
+    const otros = document.getElementById('qcOtros').value.trim();
+    const desc = document.getElementById('qcDesc').value.trim();
+    if (causa === 'otros' && !otros) { toast('Escribí qué pasó', true); return; }
+    if (!window.CtgReal) { toast('Falta el módulo de envío', true); return; }
+
+    if (btn) { btn.disabled = true; }
+    try {
+        let foto = '';
+        if (QC_FOTO) {
+            if (btn) btn.textContent = 'Subiendo la foto…';
+            const blob = await (await fetch(QC_FOTO)).blob();
+            foto = await window.CtgReal.subirBlob(blob);
+        }
+        if (btn) btn.textContent = 'Mandando el aviso…';
+        const detalle = [otros ? 'Otros: ' + otros : '', desc].filter(Boolean).join(' · ');
+        const r = await window.CtgReal.reportar({
+            reference: o.reference,
+            motivo: causa,
+            nivel: sev === 'total' ? 'grave' : sev,
+            detalle,
+            foto_url: foto,
+            reposicion_dias: QC_OFRE === 'reponer' ? 15 : 0,
+        });
+        cerrarCtgQuick();
+        toast(r.avisado_cliente ? '⚠ Aviso enviado a la clienta' : '⚠ Registrado (WhatsApp cerrado)');
+        try { if (typeof REAL !== 'undefined' && REAL.cargar) await REAL.cargar(); } catch (e) { }
+        renderPedidos();
+        try { renderGroupBadge(); } catch (e) { }
+        if (typeof renderContingencias === 'function') { try { renderContingencias(); } catch (e) { } }
+    } catch (e) {
+        toast(String(e.message || e), true);
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = antes; }
+    }
+}
+
 function enviarCtgQuick() {
     if (!QC_PEDIDO) return;
     const o = Store.order(QC_PEDIDO);
     if (!o) return;
+    /* Panel publicado: guarda en la base y avisa por WhatsApp */
+    if (typeof REAL !== 'undefined' && REAL.fuente && REAL.fuente() === 'directo') return enviarCtgQuickReal(o);
 
     const item = qcItem();
     const sev = document.getElementById('qcSev').value;
