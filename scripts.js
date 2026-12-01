@@ -2629,34 +2629,80 @@ function regCorreo() {
     return (el ? (el.value || '') : '').trim().toLowerCase();
 }
 
-async function regVerificarCorreoTarget(emailInputId, enviarId, codigoId, confirmarId, msgId) {
+async function regVerificarCorreoTarget(emailInputId, enviarId, codigoId, confirmarId, msgId, forzar) {
     const correo = ($(emailInputId).value || '').trim().toLowerCase();
+    const msg = $(msgId);
     if (!correo || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(correo)) {
-        $(msgId).textContent = '✏️ Escribí bien tu correo arriba 👆';
+        msg.textContent = '✏️ Escribí bien tu correo arriba 👆';
         return;
     }
     const btn = $(enviarId);
     btn.disabled = true;
-    $(msgId).textContent = '📨 Mandándote el código…';
+    msg.textContent = '📨 Pidiendo el código…';
     try {
         const r = await fetch(VERIF_CORREO_ENVIAR_URL, {
             method: 'POST', headers: HEADERS_PAGOS,
-            body: JSON.stringify({ correo, nombre: (($('register-name').value || $('reg-menor-nombre').value) || '').trim() })
+            body: JSON.stringify({
+                correo,
+                nombre: (($('register-name').value || $('reg-menor-nombre').value) || '').trim(),
+                forzar: forzar === true
+            })
         });
         const d = await r.json().catch(() => ({}));
+
+        // 🔴 El caso que confundía: el correo YA está confirmado → no se manda nada.
+        if (d && d.ok && d.motivo === 'ya_verificado') {
+            msg.innerHTML = '✅ <b>' + correo + ' ya está confirmado.</b> No hace falta código: tocá «Crear cuenta».'
+                + '<br><a href="#" style="color:#3a52a8;font-weight:700;font-size:.74rem;" onclick="event.preventDefault();'
+                + 'regVerificarCorreoTarget(\'' + emailInputId + '\',\'' + enviarId + '\',\'' + codigoId + '\',\'' + confirmarId + '\',\'' + msgId + '\',true);">'
+                + 'Igual quiero recibir un código nuevo</a>';
+            const cod = $(codigoId); if (cod) { cod.value = ''; cod.disabled = true; }
+            const conf = $(confirmarId); if (conf) conf.style.display = 'none';
+            btn.style.display = 'none';
+            return;
+        }
+
         if (d && d.ok) {
-            $(msgId).textContent = '📬 ¡Listo! Te mandamos un código de 6 números a tu correo.';
+            const mins = Number(d.vigencia_seg) === 180 ? '3 minutos' : (Number(d.vigencia_seg) ? Math.round(Number(d.vigencia_seg) / 60) + ' minutos' : 'unos minutos');
+            msg.innerHTML = '📬 ¡Listo! Te mandamos un código de 6 números a <b>' + correo + '</b>.'
+                + '<br><span style="color:#8a6b66;">⏱️ Vale ' + mins + '. Si no lo ves, mirá en <b>Spam / Promociones</b>.</span>';
+            const cod = $(codigoId); if (cod) { cod.disabled = false; cod.focus(); }
+            const conf = $(confirmarId); if (conf) conf.style.display = '';
         } else {
             const m = d && d.motivo;
-            if (m === 'cooldown') $(msgId).textContent = '⏳ Esperá ' + (d.segundos_reenvio || 30) + ' segundos para pedir otro.';
-            else if (m === 'limite_envios' || m === 'limite_ip') $(msgId).textContent = '⏳ Pediste muchos códigos. Esperá un rato.';
-            else if (m === 'sin_credenciales') $(msgId).textContent = '😕 El envío de correo no está disponible ahora. Escribile a Cindy 💗';
-            else $(msgId).textContent = '😕 No pudimos mandar el código. Probá de nuevo.';
+            if (m === 'cooldown') msg.textContent = '⏳ Esperá ' + (d.segundos_reenvio || 30) + ' segundos para pedir otro.';
+            else if (m === 'limite_envios' || m === 'limite_ip') msg.textContent = '⏳ Pediste muchos códigos seguidos. Esperá unos minutos (o confirmá por WhatsApp 💬).';
+            else if (m === 'sin_credenciales') msg.textContent = '😕 El envío de correo no está disponible ahora. Confirmá por WhatsApp 💬';
+            else if (m === 'correo_invalido') msg.textContent = '✏️ Ese correo no parece válido.';
+            else msg.textContent = '😕 No pudimos mandar el código. Confirmá por WhatsApp 💬 o probá de nuevo.';
         }
     } catch (_e) {
-        $(msgId).textContent = '😕 Error de conexión. Probá de nuevo.';
+        msg.textContent = '📡 Error de conexión. Probá de nuevo en un momento.';
     } finally {
         btn.disabled = false;
+    }
+}
+
+/* Mira si el correo del registro ya está confirmado (sin pulsar nada) */
+async function regEstadoCorreoInicial() {
+    const correo = (($('register-email') || {}).value || '').trim().toLowerCase();
+    if (!correo || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(correo)) return;
+    const estado = await estadoCorreoVerif(correo);
+    const msg = $('reg-verif-correo-msg');
+    const btn = $('reg-verif-correo-enviar');
+    const conf = $('reg-verif-correo-confirmar');
+    const cod = $('reg-verif-correo-codigo');
+    if (estado === 'verificado' && msg) {
+        msg.innerHTML = '✅ <b>' + correo + ' ya está confirmado.</b> No hace falta código: tocá «Crear cuenta».'
+            + '<br><a href="#" style="color:#3a52a8;font-weight:700;font-size:.74rem;" onclick="event.preventDefault();regVerificarCorreo(true);">Igual quiero recibir un código nuevo</a>';
+        if (btn) btn.style.display = 'none';
+        if (conf) conf.style.display = 'none';
+        if (cod) { cod.value = ''; cod.disabled = true; }
+    } else if (estado === 'pendiente' && msg) {
+        if (btn) btn.style.display = '';
+        if (conf) conf.style.display = '';
+        if (cod) cod.disabled = false;
+        if (/ya está confirmado/i.test(msg.textContent)) msg.textContent = '';
     }
 }
 
@@ -2694,9 +2740,9 @@ async function regConfirmarCorreoTarget(emailInputId, codigoId, confirmarId, msg
     }
 }
 
-function regVerificarCorreo() { regVerificarCorreoTarget('register-email', 'reg-verif-correo-enviar', 'reg-verif-correo-codigo', 'reg-verif-correo-confirmar', 'reg-verif-correo-msg'); }
-function regConfirmarCorreo() { regConfirmarCorreoTarget('register-email', 'reg-verif-correo-codigo', 'reg-verif-correo-confirmar', 'reg-verif-correo-msg'); }
-function regVerificarCorreoMenor() { regVerificarCorreoTarget('register-email-menor', 'reg-verif-correo-enviar-menor', 'reg-verif-correo-codigo-menor', 'reg-verif-correo-confirmar-menor', 'reg-verif-correo-msg-menor'); }
+function regVerificarCorreo(forzar) { return regVerificarCorreoTarget('register-email', 'reg-verif-correo-enviar', 'reg-verif-correo-codigo', 'reg-verif-correo-confirmar', 'reg-verif-correo-msg', forzar); }
+function regConfirmarCorreo() { return regConfirmarCorreoTarget('register-email', 'reg-verif-correo-codigo', 'reg-verif-correo-confirmar', 'reg-verif-correo-msg'); }
+function regVerificarCorreoMenor(forzar) { return regVerificarCorreoTarget('register-email-menor', 'reg-verif-correo-enviar-menor', 'reg-verif-correo-codigo-menor', 'reg-verif-correo-confirmar-menor', 'reg-verif-correo-msg-menor', forzar); }
 function regConfirmarCorreoMenor() { regConfirmarCorreoTarget('register-email-menor', 'reg-verif-correo-codigo-menor', 'reg-verif-correo-confirmar-menor', 'reg-verif-correo-msg-menor'); }
 
 let _pollRegWA = null;
@@ -3262,6 +3308,9 @@ async function enviarCodigoCorreo(forzar) {
 document.addEventListener('blur', (ev) => {
     if (ev.target && ev.target.id === 'checkout-verif-email' && ev.target.value) {
         setTimeout(() => { try { revisarPanelCorreo(); } catch (_x) { } }, 150);
+    }
+    if (ev.target && ev.target.id === 'register-email' && ev.target.value) {
+        setTimeout(() => { try { regEstadoCorreoInicial(); } catch (_x) { } }, 150);
     }
 }, true);
 
@@ -4642,6 +4691,7 @@ document.getElementById('open-register').addEventListener('click', (e) => {
     // Al abrir, preguntamos si ese correo ya está confirmado: si lo está,
     // no se le ofrece ningún código (era la confusión de "no me llega").
     setTimeout(() => { try { revisarPanelCorreo(); } catch (_x) { } }, 600);
+    setTimeout(() => { try { regEstadoCorreoInicial(); } catch (_x) { } }, 700);
     e.preventDefault(); userMenu.classList.remove('user-menu--open');
     document.getElementById('login-form').style.display = 'none';
     document.getElementById('register-form').style.display = '';

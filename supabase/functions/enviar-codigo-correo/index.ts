@@ -84,7 +84,9 @@ async function enviarCorreo(accessToken: string, destinatario: string, asunto: s
     `Reply-To: baratusses@gmail.com`,
     `Subject: =?UTF-8?B?${b64(asunto)}?=`,
     `Date: ${new Date().toUTCString()}`,
-    `Message-ID: <${Date.now()}.${Math.random().toString(36).slice(2, 10)}@baratuss>`,
+    `Message-ID: <${Date.now()}.${Math.random().toString(36).slice(2, 10)}@gmail.com>`,
+    'Auto-Submitted: auto-generated',
+    `X-Entity-Ref-ID: ${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     'MIME-Version: 1.0',
     `Content-Type: multipart/alternative; boundary="${limAlt}"`,
     '',
@@ -117,6 +119,32 @@ serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   try {
     const b = await req.json().catch(() => ({}));
+    // 🔎 DIAGNÓSTICO: manda un correo de prueba y devuelve dónde quedó (SENT/SPAM)
+    if (b.accion === 'diag') {
+      const destino = normalizarCorreo(String(b.correo || ''));
+      if (!destino) return json({ ok: false, motivo: 'correo_invalido' }, 400);
+      try {
+        const accessToken = await tokenGmail();
+        const codigoVisible = codigoFormateado(generarCodigo6());
+        const saludo = '¡Hola! 💖';
+        const html = `<div style="font-family:Arial,sans-serif"><p>${saludo}</p><p>Prueba de entrega del correo de BARATUSS.</p>`
+          + `<div style="font-size:26px;font-weight:bold;letter-spacing:5px">${codigoVisible}</div>`
+          + `<p style="color:#666">Si ves este correo, la entrega funciona.</p></div>`;
+        const env = await enviarCorreo(accessToken, destino, 'PRUEBA de entrega · BARATUSS', html, 'Prueba de entrega BARATUSS: ' + codigoVisible);
+        const meta = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/' + env.id + '?format=metadata', {
+          headers: { 'Authorization': 'Bearer ' + accessToken },
+        }).then((r) => r.json()).catch(() => ({}));
+        return json({
+          ok: true, id: env.id, hilo: env.threadId,
+          etiquetas: meta.labelIds || [], tamano: meta.sizeEstimate || 0,
+          remitente: REMITENTE,
+          resumen: meta.snippet ? String(meta.snippet).slice(0, 90) : '',
+        });
+      } catch (e) {
+        return json({ ok: false, motivo: 'error', detalle: String(e).slice(0, 300) }, 500);
+      }
+    }
+
     const correo = normalizarCorreo(String(b.correo || ''));
     if (!correo) return json({ ok: false, motivo: 'correo_invalido' }, 400);
 
