@@ -149,17 +149,21 @@ function fechaBonitaISO(iso: string): string {
 }
 
 // Quién entrega: Cindy por defecto; si ese día Cindy escaló, la persona elegida.
-async function personaEntrega(destino: string, createdAt: string): Promise<{ nombre: string; tel: string }> {
+async function personaEntrega(destino: string, createdAt: string): Promise<{ nombre: string; tel: string; canal: string }> {
   const f = fechaBloque(destino, createdAt);
   if (f) {
     const iso = f.toISOString().slice(0, 10);
     const { data } = await supabase.from('entregas_dias')
-      .select('accion, entregador, entregador_tel').eq('fecha', iso).maybeSingle();
-    if (data && data.accion === 'escalar' && data.entregador) {
-      return { nombre: data.entregador, tel: data.entregador_tel || '' };
+      .select('accion, canal, entregador, entregador_tel').eq('fecha', iso).maybeSingle();
+    if (data && data.entregador) {
+      return {
+        nombre: data.entregador,
+        tel: data.entregador_tel || '',
+        canal: (data as any).canal || 'baratuss',
+      };
     }
   }
-  return { nombre: 'Cindy', tel: '7662-6575' };
+  return { nombre: 'Cindy', tel: '7662-6575', canal: 'baratuss' };
 }
 
 function ventanaDe(destino: string): string | null {
@@ -983,9 +987,11 @@ serve(async (req) => {
               if (!notas.includes('✅ CONF')) notas += '\n✅ CONF ' + sello + ': ' + texto;
               if (!respondidoConf) {
                 const quien = await personaEntrega(destino, (desp as any).created_at || '');
-                const ok = await responderWhatsApp(tel,
-                  '¡Perfecto, ' + nombre + '! 💛 Ahí te esperamos.\n\n' +
-                  'La persona que te entregará es *' + quien.nombre + '*, comunicate al *' + quien.tel + '* para recoger tu paquete.');
+                const cuerpoConf = quien.canal === 'agencia'
+                  ? '¡Perfecto, ' + nombre + '! 💛 Tu paquete sale hacia la *agencia C807* y te aviso en cuanto llegue para que lo retires con tu DUI.'
+                  : '¡Perfecto, ' + nombre + '! 💛 Ahí te esperamos.\n\n' +
+                    'La persona que te entregará es *' + quien.nombre + '*, comunicate al *' + quien.tel + '* para recoger tu paquete.';
+                const ok = await responderWhatsApp(tel, cuerpoConf);
                 if (ok) { notas += '\n📤 RESP-CONF ' + sello; respondidos++; }
               }
               await supabase.from('despachos').update({ notas: notas.trim().slice(-4000), visto: false }).eq('id', (desp as any).id);
