@@ -367,6 +367,84 @@ async function datosPedido(ref: string) {
 }
 
 
+
+/* Lista interactiva (hasta 10 filas). */
+async function enviarLista(tel: string, texto: string, boton: string, filas: { id: string; title: string; description?: string }[], etiqueta = ''): Promise<string | null> {
+  if (!WA_TOKEN || !PHONE_ID) return null;
+  try {
+    const r = await fetch(`https://graph.facebook.com/v21.0/${PHONE_ID}/messages`, {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + WA_TOKEN, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        to: String(tel).replace(/\D/g, ''),
+        type: 'interactive',
+        interactive: {
+          type: 'list',
+          body: { text: texto.slice(0, 1024) },
+          action: {
+            button: boton.slice(0, 20),
+            sections: [{ title: 'Opciones', rows: filas.slice(0, 10).map(f => ({
+              id: f.id, title: f.title.slice(0, 24), description: (f.description || '').slice(0, 72),
+            })) }],
+          },
+        },
+      }),
+    });
+    const d = await r.json();
+    const wamid = d?.messages?.[0]?.id ? String(d.messages[0].id) : null;
+    console.log('WA-lista', etiqueta, wamid ? 'OK' : JSON.stringify(d).slice(0, 200));
+    return wamid;
+  } catch (e) { console.log('error WA-lista', String(e)); return null; }
+}
+
+const DIAS_SEMANA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const DIAS_CLAVE = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
+const sinAcento = (x: unknown) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const isoDia = (d: Date) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+
+/* Próximas fechas de entrega según el calendario (lugares activos). */
+async function opcionesAgenda(max = 10) {
+  const { data: lugares } = await supabase.from('lugares_entrega').select('*').eq('activo', true).order('orden');
+  const out: { id: string; title: string; description: string; fecha: string; lugar: any }[] = [];
+  const hoy = new Date();
+  for (const l of lugares || []) {
+    const objetivo = DIAS_CLAVE.indexOf(sinAcento(l.dia));
+    if (objetivo < 0) continue;
+    for (let d = 1; d <= 21; d++) {
+      const f = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + d);
+      if (f.getDay() !== objetivo) continue;
+      out.push({
+        id: `cont_dia__${l.id}__${isoDia(f)}`,
+        title: `${DIAS_SEMANA[f.getDay()].slice(0, 3)} ${f.getDate()} ${MESES[f.getMonth()].slice(0, 4)}`,
+        description: `${l.nombre} · ${String(l.hora_desde).slice(0, 5)}–${String(l.hora_hasta).slice(0, 5)}`,
+        fecha: isoDia(f), lugar: l,
+      });
+      break;
+    }
+  }
+  out.sort((a, b) => a.fecha.localeCompare(b.fecha));
+  return out.slice(0, max);
+}
+
+/* Horas disponibles (turnos de 30 min) dentro de la ventana del lugar. */
+function opcionesHoras(lugar: any, fecha: string) {
+  const [hd, md] = String(lugar?.hora_desde || '09:00').split(':').map(Number);
+  const [hh, mh] = String(lugar?.hora_hasta || '12:00').split(':').map(Number);
+  const out: { id: string; title: string; description: string }[] = [];
+  let t = hd * 60 + md;
+  const fin = hh * 60 + mh - 30;
+  while (t <= fin && out.length < 10) {
+    const h = Math.floor(t / 60), m = t % 60;
+    const hh2 = String(h).padStart(2, '0'), mm2 = String(m).padStart(2, '0');
+    const fin2 = String(Math.floor((t + 30) / 60)).padStart(2, '0') + ':' + String((t + 30) % 60).padStart(2, '0');
+    out.push({ id: `cont_hora__${lugar.id}__${fecha}__${hh2}:${mm2}`, title: `${hh2}:${mm2}`, description: `${lugar.nombre} · hasta ${fin2}` });
+    t += 30;
+  }
+  return out;
+}
+
 /* ¿Queda otra igual para reponer la pieza? Revisa el stock real de cada línea. */
 async function hayStockPedido(ref: string) {
   const ped = await datosPedido(ref);
@@ -659,36 +737,37 @@ Deno.serve(async (req) => {
     // ---------------------------------------------------------------
     if (accion === 'reposicion_llego') {
       const ref = String(b.reference || '');
-      const fecha = String(b.fecha_texto || '').trim();
       const ped = await datosPedido(ref);
       if (!ped) return json({ ok: false, error: 'pedido_no_existe' });
       const s = await sello();
       const { data: desp } = await supabase.from('despachos').select('id, notas').eq('order_reference', ref);
       for (const d of desp || []) {
         await supabase.from('despachos').update({
-          estado_logistico: 'pendiente-preparacion',
-          estado_previo: null,
-          mensajes_pausados: false,
-          notas: (d.notas || '') + `\n📦 REPOSICIÓN LLEGÓ ${s}: pieza apartada${fecha ? ' · entrega ' + fecha : ''}`,
+          mensajes_pausados: true,
+          notas: (d.notas || '') + `\n📦 REPOSICIÓN LLEGÓ ${s}: se le ofrece agendar o cancelar`,
         }).eq('id', d.id);
       }
-      await supabase.from('orders').update({ status: 'pendiente', contingencia_destino: 'reposicion' }).eq('reference', ref);
       const { data: inc } = await supabase.from('incidencias_entrega')
         .select('id').eq('order_reference', ref).eq('estado', 'esperando_reposicion')
         .order('id', { ascending: false }).limit(1);
-      if (inc?.[0]) await actualizarIncidencia(inc[0].id, { estado: 'resuelto', resuelto_en: new Date().toISOString() });
+      if (inc?.[0]) await actualizarIncidencia(inc[0].id, { estado: 'reposicion_llegada' });
 
       const nom = primerNombre(ped.customer_name);
       const tel = String(ped.customer_phone || '').replace(/\D/g, '');
-      const txt = `¡Llegó tu pieza, ${nom}! 🎉\n\n`
-        + `Ya te apartamos una igual, como te prometimos.\n`
-        + (fecha ? `📅 Coordinamos la entrega para *${fecha}*.\n` : '')
-        + `💰 El precio sigue igual: *$${Number(ped.total || 0).toFixed(2)}*\n\n`
-        + `Gracias por la paciencia 💛`;
-      const w = (await ventanaAbierta(tel)) ? await enviarTexto(tel, txt, 'REPOSICION-LLEGO') : null;
+      const txt = `¡Buenas noticias ${nom}! 🎉\n\n`
+        + `Ya *llegó tu pieza* y te apartamos una igual, como te prometimos.\n\n`
+        + `📦 Pedido: *${ref}*\n`
+        + `💰 Precio: *$${Number(ped.total || 0).toFixed(2)}*\n\n`
+        + `¿Coordinamos la entrega o preferís cancelar? 👇`;
+      const w = (await ventanaAbierta(tel))
+        ? (await enviarBotones(tel, txt, [
+            { id: 'cont_agendar', titulo: '📅 Agendar' },
+            { id: 'cont_cancelar_espera', titulo: '❌ Cancelar' },
+          ], 'REPOSICION-LLEGO') || await enviarTexto(tel, txt, 'REPOSICION-LLEGO-TXT'))
+        : null;
       await registrarSaliente(w, tel, txt, ref);
-      await avisarTelegram(`📦 *REPOSICIÓN LLEGÓ*\n\n📦 ${ref}\n👤 ${ped.customer_name || ''}\n${fecha ? '📅 ' + fecha : ''}\n${w ? '✅ Cliente avisada.' : '⚠️ Avisale vos (WhatsApp cerrado).'}`);
-      return json({ ok: true, reference: ref, avisado_cliente: !!w, fecha });
+      await avisarTelegram(`📦 *REPOSICIÓN LLEGÓ*\n\n📦 ${ref}\n👤 ${ped.customer_name || ''}\n${w ? '✅ Cliente avisada: elige agendar o cancelar.' : '⚠️ WhatsApp cerrado: avisale vos.'}`);
+      return json({ ok: true, reference: ref, avisado_cliente: !!w });
     }
 
     // ---------------------------------------------------------------
@@ -741,6 +820,108 @@ Deno.serve(async (req) => {
       const acepta = /^(1|si|sí|acepto|aceptar|dale|ok|va|de acuerdo)$/.test(opNorm);
       const rechaza = /^(2|no|rechazo|rechazar)$/.test(opNorm);
       const nivelProp = String((i as any)?.nivel_propuesto || '');
+      // 📅 AGENDAR la entrega de la reposición (día → lugar → hora)
+      if (opNorm === 'agendar' && i?.order_reference) {
+        const telA = String(i.customer_phone || '').replace(/\D/g, '');
+        const ops = await opcionesAgenda(10);
+        const nomA = primerNombre(i.customer_name || i.customer_name || '');
+        if (!ops.length) {
+          const t0 = `Dame un momentito ${nomA} 💛 Estoy cargando las fechas y te las mando en seguida.`;
+          if (await ventanaAbierta(telA)) await registrarSaliente(await enviarTexto(telA, t0, 'AGENDA-SIN-FECHAS'), telA, t0, String(i.order_reference));
+          await avisarTelegram(`⚠️ ${i.order_reference}: la clienta quiso agendar pero no hay fechas en el calendario.`);
+          return json({ ok: true, sin_fechas: true });
+        }
+        const txt = `¡Genial ${nomA}! 💛 Elegí el *día y el lugar* que te queden bien:\n\n`
+          + `(son las próximas fechas de entrega de esta semana y la que viene)`;
+        const w = await enviarLista(telA, txt, 'Ver días', ops.map(o => ({ id: o.id, title: o.title, description: o.description })), 'AGENDA-DIAS');
+        await registrarSaliente(w, telA, txt, String(i.order_reference));
+        return json({ ok: true, dias_ofrecidos: ops.length });
+      }
+
+      if (opNorm.startsWith('dia__')) {
+        const [, lugarId, fecha] = opNorm.split('__');
+        const telD = String(i?.customer_phone || '').replace(/\D/g, '');
+        const lug = (await supabase.from('lugares_entrega').select('*').eq('id', Number(lugarId)).limit(1)).data?.[0];
+        if (!lug) return json({ ok: false, error: 'lugar' });
+        const horas = opcionesHoras(lug, String(fecha));
+        const f = new Date(String(fecha) + 'T12:00:00');
+        const bonito = `${DIAS_SEMANA[f.getDay()]} ${f.getDate()} de ${MESES[f.getMonth()]}`;
+        const txt = `Perfecto 💛 *${lug.nombre}* el *${bonito}*.\n\nAhora elegí la *hora*:`;
+        const w = await enviarLista(telD, txt, 'Ver horas', horas, 'AGENDA-HORAS');
+        await registrarSaliente(w, telD, txt, String(i?.order_reference || ''));
+        return json({ ok: true, horas_ofrecidas: horas.length });
+      }
+
+      if (opNorm.startsWith('hora__')) {
+        const [, lugarId, fecha, hora] = opNorm.split('__');
+        const refH = String(i?.order_reference || '');
+        const pedH = await datosPedido(refH);
+        const lug = (await supabase.from('lugares_entrega').select('*').eq('id', Number(lugarId)).limit(1)).data?.[0];
+        if (!lug || !pedH) return json({ ok: false, error: 'datos' });
+        const f = new Date(String(fecha) + 'T12:00:00');
+        const bonito = `${DIAS_SEMANA[f.getDay()]} ${f.getDate()} de ${MESES[f.getMonth()]}`;
+        const destino = `${DIAS_SEMANA[f.getDay()].slice(0, 3)} — ${lug.nombre} (${String(lug.hora_desde).slice(0, 5)}-${String(lug.hora_hasta).slice(0, 5)}) · ${hora}`;
+        const sH = await sello();
+        await supabase.from('despachos').update({
+          estado_logistico: 'pendiente-preparacion',
+          estado_previo: null,
+          mensajes_pausados: false,
+          fecha_programada: String(fecha),
+          destino,
+        }).eq('order_reference', refH);
+        // nota con sello (sin pisar las anteriores)
+        const { data: dH } = await supabase.from('despachos').select('id, notas').eq('order_reference', refH);
+        for (const d of dH || []) {
+          await supabase.from('despachos').update({ notas: (d.notas || '') + `\n📅 REPOSICIÓN AGENDADA ${sH}: ${bonito} ${hora} · ${lug.nombre}` }).eq('id', d.id);
+        }
+        await supabase.from('orders').update({ status: 'pendiente', delivery_point: destino, contingencia_destino: 'reposicion' }).eq('reference', refH);
+        await actualizarIncidencia(incId, { estado: 'resuelto', opcion_cliente: 'agendado', resuelto_en: new Date().toISOString() }).catch(() => {});
+        const txt = `¡Listo ${primerNombre(pedH.customer_name)}! 💛\n\n`
+          + `📅 Te esperamos el *${bonito}*\n`
+          + `🕖 *${hora}*\n`
+          + `📍 *${lug.nombre}*${lug.direccion ? '\n' + lug.direccion : ''}\n\n`
+          + `💰 Recordá: *$${Number(pedH.total || 0).toFixed(2)}*\n\n`
+          + `Cualquier cosa me escribís 🙏 ¡Gracias por esperarnos!`;
+        const telH = String(pedH.customer_phone || '').replace(/\D/g, '');
+        const w = (await ventanaAbierta(telH)) ? await enviarTexto(telH, txt, 'REPOSICION-AGENDADA') : null;
+        await registrarSaliente(w, telH, txt, refH);
+        await avisarTelegram(`📅 *REPOSICIÓN AGENDADA*\n\n📦 ${refH}\n👤 ${pedH.customer_name || ''}\n🗓 ${bonito} ${hora} · ${lug.nombre}`);
+        return json({ ok: true, agendado: { fecha, hora, lugar: lug.nombre } });
+      }
+
+      // ❌ Cancelar después de la reposición
+      if (opNorm === 'cancelar_espera' && i?.order_reference) {
+        const refC = String(i.order_reference);
+        const pedC2 = await datosPedido(refC);
+        const telC2 = String(i.customer_phone || '').replace(/\D/g, '');
+        const esTarC = /tarjeta|card|link|pago/i.test(String(pedC2?.payment_method || '')) && !/efectivo/i.test(String(pedC2?.payment_method || ''));
+        const sC = await sello();
+        if (esTarC) {
+          // pago con tarjeta → se prepara la devolución (la ejecuta el admin)
+          await actualizarIncidencia(incId, { estado: 'reembolso_pendiente', opcion_cliente: 'cancelar_reembolso', reembolso_monto: Number(pedC2?.total || 0), resuelto_en: new Date().toISOString() });
+          await supabase.from('orders').update({ status: 'cancelado' }).eq('reference', refC);
+          await supabase.from('despachos').update({ estado_logistico: 'cancelado', mensajes_pausados: false, notas: sC + ' ❌ Canceló: devolución a tarjeta pendiente' }).eq('order_reference', refC);
+          const t = `Sin problema ${primerNombre(pedC2?.customer_name || '')} 💛\n\nTe devolvemos los *$${Number(pedC2?.total || 0).toFixed(2)}* a tu tarjeta. Puede tardar de 5 a 10 días hábiles en verse reflejado.\n\nGracias por avisar 🙏`;
+          const w = (await ventanaAbierta(telC2)) ? await enviarTexto(telC2, t, 'CANCEL-DEVOLUCION') : null;
+          await registrarSaliente(w, telC2, t, refC);
+          await avisarTelegram(`💳 *DEVOLUCIÓN PENDIENTE*\n\n📦 ${refC}\n👤 ${pedC2?.customer_name || ''}\n💵 $${Number(pedC2?.total || 0).toFixed(2)} a tarjeta`);
+        } else {
+          // efectivo → la pieza vuelve al stock y se vende normal
+          const { data: dC } = await supabase.from('despachos').select('id, inventory_id, qty, notas').eq('order_reference', refC);
+          for (const d of dC || []) {
+            if (d.inventory_id) await supabase.rpc('devolver_stock', { p_id: Number(d.inventory_id), p_qty: Number(d.qty || 1) }).catch(() => {});
+            await supabase.from('despachos').update({ estado_logistico: 'cancelado', mensajes_pausados: false, notas: (d.notas || '') + `\n${sC} ❌ Canceló: pieza devuelta al stock` }).eq('id', d.id);
+          }
+          await supabase.from('orders').update({ status: 'cancelado' }).eq('reference', refC);
+          await actualizarIncidencia(incId, { estado: 'cancelado_cliente', opcion_cliente: 'cancelar_stock', resuelto_en: new Date().toISOString() });
+          const t = `Sin problema ${primerNombre(pedC2?.customer_name || '')} 💛\n\nTu pedido *${refC}* queda cancelado y no tenés que pagar nada.\nLa pieza vuelve a estar disponible.\n\nGracias por avisarnos 🙏`;
+          const w = (await ventanaAbierta(telC2)) ? await enviarTexto(telC2, t, 'CANCEL-STOCK') : null;
+          await registrarSaliente(w, telC2, t, refC);
+          await avisarTelegram(`❌ *CANCELÓ (efectivo)*\n\n📦 ${refC}\n👤 ${pedC2?.customer_name || ''}\n📦 La pieza volvió al stock.`);
+        }
+        return json({ ok: true, cancelado: true, devolucion: esTarC });
+      }
+
       // 🕐 Esperar la reposición / no esperar
       if (opNorm === 'espero' && i?.order_reference) {
         const refE = String(i.order_reference);

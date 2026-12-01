@@ -770,7 +770,7 @@ serve(async (req) => {
               if (!opcion) {
                 const { data: abiertasNivel } = await supabase.from('incidencias_entrega')
                   .select('id, tipo, estado, nivel_propuesto')
-                  .eq('customer_phone', t8).in('estado', ['abierta', 'esperando_cliente', 'esperando_aprobacion', 'esperando_reemplazo', 'esperando_reposicion', 'rechazo'])
+                  .eq('customer_phone', t8).in('estado', ['abierta', 'esperando_cliente', 'esperando_aprobacion', 'esperando_reemplazo', 'esperando_reposicion', 'rechazo', 'reposicion_llegada', 'reembolso_pendiente'])
                   .order('id', { ascending: false }).limit(1);
                 const cn = abiertasNivel ? abiertasNivel[0] : null;
                 if (cn && (cn.nivel_propuesto === 'leve' || cn.nivel_propuesto === 'moderado')) {
@@ -786,7 +786,7 @@ serve(async (req) => {
 
               if (opcion) {
                 const { data: abiertas } = await supabase.from('incidencias_entrega').select('id, tipo, estado')
-                  .eq('customer_phone', t8).in('estado', ['abierta', 'esperando_cliente', 'esperando_aprobacion', 'esperando_reemplazo', 'esperando_reposicion', 'rechazo'])
+                  .eq('customer_phone', t8).in('estado', ['abierta', 'esperando_cliente', 'esperando_aprobacion', 'esperando_reemplazo', 'esperando_reposicion', 'rechazo', 'reposicion_llegada', 'reembolso_pendiente'])
                   .order('id', { ascending: false }).limit(1);
                 if (abiertas && abiertas.length) {
                   const caso = abiertas[0];
@@ -842,7 +842,7 @@ serve(async (req) => {
                   // (b) CONTINGENCIA (planes anteriores)
                   const rCont = await llamarCont({ accion: 'opcion_cliente', incidencia_id: caso.id, opcion, telefono: t8 });
                   // Si la respuesta ya cerró el caso (leve/moderado), la función ya le avisó con el precio nuevo.
-                  if (rCont && (rCont.total_nuevo || rCont.rechazo || rCont.reemplazo || rCont.reemplazo_no || rCont.eleccion || rCont.espera_reposicion || rCont.no_espera)) {
+                  if (rCont && (rCont.total_nuevo || rCont.rechazo || rCont.reemplazo || rCont.reemplazo_no || rCont.eleccion || rCont.espera_reposicion || rCont.no_espera || rCont.dias_ofrecidos || rCont.horas_ofrecidas || rCont.agendado || rCont.cancelado || rCont.sin_fechas)) {
                     await avisarTelegram('💬 Cliente eligió *' + opcion + '* en el caso #' + caso.id);
                     continue;
                   }
