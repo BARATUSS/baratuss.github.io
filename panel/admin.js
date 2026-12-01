@@ -150,6 +150,7 @@ function renderCurrent() {
     if (VIEW === 'cancelaciones' && typeof Cancelaciones !== 'undefined') Cancelaciones.render();
     if (VIEW === 'pedidos') renderPedidos();
     if (VIEW === 'contingencias') renderContingencias();
+    if (VIEW === 'calendario' && window.Entregadores) Entregadores.cargar();
     if (VIEW === 'reposiciones' && typeof window.Reposicion !== 'undefined') Reposicion.cargar();
     if (VIEW === 'movimientos') renderMovimientos();
     if (VIEW === 'clientes' && typeof renderClientes === 'function') renderClientes();
@@ -1379,6 +1380,27 @@ const ESTADO_A_BASE = {
     cancelado: { orden: 'cancelado', despacho: 'cancelado' }
 };
 
+/* Aviso automático cuando el paquete se marca como entregado */
+async function avisarEntregado(o) {
+    try {
+        const tel = String(o.customer_phone || '').replace(/\D/g, '');
+        if (!tel) return;
+        const token = await REAL.token();
+        await fetch(REAL.SB_URL + '/functions/v1/wa-enviar', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                apikey: REAL.SB_ANON,
+                Authorization: 'Bearer ' + (token || REAL.SB_ANON),
+            },
+            body: JSON.stringify({
+                to: tel,
+                texto: '¡Tu paquete fue entregado! 🎉\n\nMuchas gracias por comprar en *Baratuss*, te esperamos pronto 💛',
+            }),
+        });
+    } catch (e) { /* no rompe el cambio de estado */ }
+}
+
 async function sincronizarEstado(o) {
     if (!o || typeof REAL === 'undefined' || !REAL.fuente || REAL.fuente() !== 'directo') return;
     const map = ESTADO_A_BASE[o.state];
@@ -1388,6 +1410,7 @@ async function sincronizarEstado(o) {
             { status: map.orden, updated_at: new Date().toISOString() });
         await REAL.escribir('PATCH', 'despachos?order_reference=eq.' + encodeURIComponent(o.reference),
             { estado_logistico: map.despacho, updated_at: new Date().toISOString() });
+        if (o.state === 'entregado') await avisarEntregado(o);
         const fila = $('ordHistorial');
         if (fila) { /* se refresca al volver a abrir el detalle */ }
     } catch (e) {

@@ -984,9 +984,8 @@ serve(async (req) => {
               if (!respondidoConf) {
                 const quien = await personaEntrega(destino, (desp as any).created_at || '');
                 const ok = await responderWhatsApp(tel,
-                  '¡Gracias ' + nombre + '! 💛 Quedás *confirmada* para ' + destino + '.\n\n' +
-                  '⏰ Te escribo de nuevo *2 horas antes* con un botón para confirmar que ahí vas a estar.\n' +
-                  '🚚 Te entrega ' + quien.nombre + ' · ' + quien.tel + '\n\n¡Que la disfrutes! 🛍️');
+                  '¡Perfecto, ' + nombre + '! 💛 Ahí te esperamos.\n\n' +
+                  'La persona que te entregará es *' + quien.nombre + '*, comunicate al *' + quien.tel + '* para recoger tu paquete.');
                 if (ok) { notas += '\n📤 RESP-CONF ' + sello; respondidos++; }
               }
               await supabase.from('despachos').update({ notas: notas.trim().slice(-4000), visto: false }).eq('id', (desp as any).id);
