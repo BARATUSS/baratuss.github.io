@@ -117,7 +117,12 @@
                 </div>
                 <div style="display:grid;gap:10px;margin-top:10px;grid-template-columns:1fr">
                     <label>Detalle (opcional)<br><input id="ctgDetalle" placeholder="Ej: hilo suelto en el ruedo" style="width:100%"></label>
-                    <label>Foto del detalle (link, opcional)<br><input id="ctgFoto" placeholder="https://…" style="width:100%"></label>
+                    <label>Foto del detalle<br>
+                        <input type="file" id="ctgFotoFile" accept="image/*" style="display:block;margin-top:4px;width:100%">
+                        <span class="muted" style="font-size:12px">Sacala con la cámara del teléfono o subí una del equipo.</span>
+                        <img id="ctgFotoPrev" alt="" style="display:none;max-width:180px;border-radius:10px;margin-top:8px">
+                    </label>
+                    <label>…o pegá un link (opcional)<br><input id="ctgFoto" placeholder="https://…" style="width:100%"></label>
                 </div>
                 <div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
                     <button class="btn btn--primary" id="ctgEnviar">⚠️ Declarar y avisar a la clienta</button>
@@ -133,8 +138,57 @@
                 </table>
             </div>`;
 
+            const fin = $('ctgFotoFile');
+            if (fin) fin.addEventListener('change', () => {
+                const f = fin.files && fin.files[0];
+                const prev = $('ctgFotoPrev');
+                if (!f || !prev) return;
+                prev.src = URL.createObjectURL(f);
+                prev.style.display = 'block';
+            });
+
             const btn = $('ctgEnviar');
             if (btn) btn.addEventListener('click', () => this.declarar());
+        },
+
+        /* Achica la foto en el equipo (máx. 1280 px) antes de subirla. */
+        comprimir(file) {
+            return new Promise((resolve, reject) => {
+                const img = new Image();
+                const url = URL.createObjectURL(file);
+                img.onload = () => {
+                    const max = 1280;
+                    let w = img.width, h = img.height;
+                    if (w > max || h > max) {
+                        const k = Math.min(max / w, max / h);
+                        w = Math.round(w * k); h = Math.round(h * k);
+                    }
+                    const c = document.createElement('canvas');
+                    c.width = w; c.height = h;
+                    c.getContext('2d').drawImage(img, 0, 0, w, h);
+                    URL.revokeObjectURL(url);
+                    c.toBlob(b => b ? resolve(b) : reject(new Error('no se pudo procesar la foto')), 'image/jpeg', 0.85);
+                };
+                img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('el archivo no es una imagen')); };
+                img.src = url;
+            });
+        },
+
+        async subirFoto(file) {
+            const token = await REAL.token();
+            if (!token) throw new Error('sin sesión');
+            const blob = await this.comprimir(file);
+            const nombre = 'ctg-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7) + '.jpg';
+            const r = await fetch(SB + '/storage/v1/object/contingencias/' + nombre, {
+                method: 'POST',
+                headers: { apikey: ANON, Authorization: 'Bearer ' + token, 'Content-Type': 'image/jpeg', 'x-upsert': 'true' },
+                body: blob,
+            });
+            if (!r.ok) {
+                const d = await r.text().catch(() => '');
+                throw new Error('no se pudo subir la foto (' + r.status + ') ' + d.slice(0, 80));
+            }
+            return SB + '/storage/v1/object/public/contingencias/' + nombre;
         },
 
         async declarar() {
@@ -146,13 +200,21 @@
                 motivo: $('ctgCausa').value,
                 nivel: $('ctgNivel').value,
                 detalle: $('ctgDetalle').value.trim(),
-                foto_url: $('ctgFoto').value.trim(),
+                foto_url: '',
                 reposicion_dias: Number($('ctgRepo').value) || 0,
             };
             const btn = $('ctgEnviar');
             if (btn) { btn.disabled = true; btn.textContent = 'Enviando…'; }
             if (estado) estado.textContent = '';
             try {
+                const fi = $('ctgFotoFile');
+                const file = fi && fi.files ? fi.files[0] : null;
+                if (file) {
+                    if (estado) estado.textContent = 'Subiendo la foto…';
+                    body.foto_url = await this.subirFoto(file);
+                }
+                if (!body.foto_url) { const lu = $('ctgFoto'); body.foto_url = lu ? lu.value.trim() : ''; }
+                if (estado) estado.textContent = 'Mandando el aviso…';
                 const r = await invocar('reportar', body);
                 if (estado) {
                     estado.innerHTML = r.avisado_cliente

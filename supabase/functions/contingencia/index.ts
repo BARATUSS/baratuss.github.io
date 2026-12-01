@@ -90,6 +90,27 @@ async function enviarTexto(tel: string, texto: string, etiqueta = ''): Promise<s
 }
 
 
+/* Foto real de la pieza (link público de Storage). */
+async function enviarImagen(tel: string, url: string, caption = ''): Promise<string | null> {
+  if (!WA_TOKEN || !PHONE_ID || !url) return null;
+  try {
+    const r = await fetch(`https://graph.facebook.com/v21.0/${PHONE_ID}/messages`, {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + WA_TOKEN, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        to: String(tel).replace(/\D/g, ''),
+        type: 'image',
+        image: { link: url, caption: caption || undefined },
+      }),
+    });
+    const d = await r.json();
+    const wamid = d?.messages?.[0]?.id ? String(d.messages[0].id) : null;
+    console.log('WA IMG', wamid ? 'OK' : JSON.stringify(d).slice(0, 160));
+    return wamid;
+  } catch (e) { console.log('error WA img', String(e)); return null; }
+}
+
 /* Botones para apretar (máx. 3, título ≤ 20 caracteres). */
 async function enviarBotones(tel: string, texto: string, botones: { id: string; titulo: string }[], etiqueta = ''): Promise<string | null> {
   if (!WA_TOKEN || !PHONE_ID) return null;
@@ -591,6 +612,10 @@ Deno.serve(async (req) => {
       }
       let wamid: string | null = null;
       if (await ventanaAbierta(tel)) {
+        if (foto) {
+          const wFoto = await enviarImagen(tel, foto, 'Así está la pieza de tu pedido');
+          if (wFoto) await registrarSaliente(wFoto, tel, '[foto] Así está la pieza', ref);
+        }
         if (nivel === 'grave') {
           wamid = await enviarBotones(tel, texto, [
             { id: 'cont_reembolso', titulo: '💵 Mi dinero' },
