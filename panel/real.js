@@ -475,7 +475,7 @@ const REAL = {
         (des || []).forEach(d => { if (d.order_reference) stopPorReferencia[d.order_reference] = d.destino; });
 
         /* ---- 3. PEDIDOS ---- */
-        const ESTADO = { pendiente: 'preparacion', preparando: 'preparacion', listo: 'listo', salio: 'salio', entregado: 'entregado', vencido: 'cancelado', cancelado: 'cancelado' };
+        const ESTADO = { nuevo: 'nuevo', pendiente: 'preparacion', preparando: 'preparacion', listo: 'listo', salio: 'salio', entregado: 'entregado', vencido: 'cancelado', cancelado: 'cancelado' };
         const CANAL = { 'retiro-punto': 'punto', punto: 'punto', retiro: 'punto', agencia: 'agencia', domicilio: 'domicilio', 'envio-domicilio': 'domicilio' };
         const orders = (ord || []).map(o => {
             const items = (o.items || []).map(i => {

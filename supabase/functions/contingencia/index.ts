@@ -874,13 +874,17 @@ Deno.serve(async (req) => {
         for (const d of dH || []) {
           await supabase.from('despachos').update({ notas: (d.notas || '') + `\n📅 REPOSICIÓN AGENDADA ${sH}: ${bonito} ${hora} · ${lug.nombre}` }).eq('id', d.id);
         }
-        await supabase.from('orders').update({ status: 'pendiente', delivery_point: destino, contingencia_destino: 'reposicion' }).eq('reference', refH);
+        // Primera etapa del pedido: "por embalar" (aparece arriba en Pedidos)
+        await supabase.from('orders').update({ status: 'nuevo', delivery_point: destino, contingencia_destino: 'reposicion' }).eq('reference', refH);
         await actualizarIncidencia(incId, { estado: 'resuelto', opcion_cliente: 'agendado', resuelto_en: new Date().toISOString() }).catch(() => {});
-        const txt = `¡Listo ${primerNombre(pedH.customer_name)}! 💛\n\n`
-          + `📅 Te esperamos el *${bonito}*\n`
-          + `🕖 *${hora}*\n`
-          + `📍 *${lug.nombre}*${lug.direccion ? '\n' + lug.direccion : ''}\n\n`
-          + `💰 Recordá: *$${Number(pedH.total || 0).toFixed(2)}*\n\n`
+        const itemsH = Array.isArray(pedH.items) ? pedH.items : [];
+        const detH = itemsH.map((x: any) => `${x.name || 'Producto'}${x.size ? ' · ' + x.size : ''}${Number(x.qty) > 1 ? ' ×' + x.qty : ''}`).join(' · ');
+        const txt = `¡Listo ${primerNombre(pedH.customer_name)}! 💛 *Así quedó tu pedido:*\n\n`
+          + `📦 *${refH}*\n`
+          + (detH ? `👗 ${detH}\n` : '')
+          + `📅 *${bonito}* · 🕖 *${hora}*\n`
+          + `📍 *${lug.nombre}*${lug.direccion ? ' — ' + lug.direccion : ''}\n`
+          + `💰 Total: *$${Number(pedH.total || 0).toFixed(2)}*${/efectivo/i.test(String(pedH.payment_method || '')) ? ' (pagás al recibir)' : ''}\n\n`
           + `Cualquier cosa me escribís 🙏 ¡Gracias por esperarnos!`;
         const telH = String(pedH.customer_phone || '').replace(/\D/g, '');
         const w = (await ventanaAbierta(telH)) ? await enviarTexto(telH, txt, 'REPOSICION-AGENDADA') : null;
