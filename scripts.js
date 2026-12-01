@@ -1301,8 +1301,8 @@ async function cargarLugaresReales() {
     });
 
     const etiquetaGrupo = {
-        miercoles: '📅 Miércoles — entrega con Cindy',
-        sabado: '📅 Sábado — entrega con Cindy',
+        miercoles: '📅 Miércoles',
+        sabado: '📅 Sábado',
         coordinar: '🏠 Casa Matriz — Santa Tecla (noche)'
     };
 
@@ -1367,7 +1367,7 @@ function renderPuntosCards() {
                 <span class="punto-card__check">${activo ? '✅' : '📍'}</span>
                 <span class="punto-card__txt">
                     <strong>${lugar}</strong>
-                    <small>🕒 ${hora || 'horario a coordinar'} · 🚗 Entrega gratis con Cindy</small>
+                    <small>🕒 ${hora || 'horario a elegir'} · 🚚 Entrega gratis</small>
                 </span>
             </button>`;
         });
@@ -2216,15 +2216,10 @@ function updateWishlistUI() {
 const C807_FEE = 1.00; // Retiro en agencia C807 (solo tarjeta)
 const DELIVERY_FEE = C807_FEE; // compatibilidad
 
-// Muestra aviso de WhatsApp cuando el método de entrega es punto fijo con Cindy
-function showPointWhatsApp() {
-    const sel = $('checkout-point');
-    const box = $('checkout-whatsapp-box');
-    if (!sel || !box) return;
-    const method = document.querySelector('input[name="delivery-method"]:checked')?.value || 'punto';
-    // Punto fijo = entrega coordinada con Cindy (se confirma por WhatsApp)
-    box.style.display = method === 'punto' ? '' : 'none';
-}
+// (30-nov-2026) Se quitó el aviso «Entrega coordinada con Cindy»: el cliente
+// elige punto + día + hora y con eso alcanza. Se deja la función vacía para no
+// romper las llamadas antiguas.
+function showPointWhatsApp() { }
 
 // Muestra la dirección de la agencia C807 elegida + link a Google Maps
 function showC807Address() {
@@ -3547,7 +3542,6 @@ const CHECKOUT_PASOS_TODOS = [
     { id: 'step-cupon',     icono: '🎟️', titulo: 'Cupón' },
     { id: 'step-confirmar', icono: '🛍️', titulo: 'Confirmar' },
     { id: 'step-ffo',       icono: '🧾', titulo: 'Factura' },
-    { id: 'step-fcc',       icono: '🏢', titulo: 'Crédito fiscal' },
 ];
 let CHECKOUT_PASOS = [];          // los que aplican a esta compra (se arma al abrir)
 let checkoutInvitado = false;     // true = eligió "seguir como invitada" en la puerta
@@ -3586,7 +3580,7 @@ function refrescarPasos() {
         const resumen = sec.querySelector('.checkout-step__resumen');
         const estado = sec.querySelector('.checkout-step__estado');
         if (resumen) resumen.textContent = (hecho && checkoutResumenes[p.id]) ? checkoutResumenes[p.id] : '';
-        if (estado) estado.textContent = activo ? 'Abierto' : (hecho ? '✓ Listo' : ((p.id === 'step-cupon' || p.id === 'step-ffo' || p.id === 'step-fcc') ? 'Opcional' : (i === 0 ? 'Elegir' : 'Completar')));
+        if (estado) estado.textContent = activo ? 'Abierto' : (hecho ? '✓ Listo' : ((p.id === 'step-cupon' || p.id === 'step-ffo' || p.id === '') ? 'Opcional' : (i === 0 ? 'Elegir' : 'Completar')));
     });
     renderCheckoutProgress();
 }
@@ -4509,14 +4503,10 @@ function tipoFacturaElegido() {
 function toggleFacturaUI() {
     const tipo = tipoFacturaElegido();
     const datos = $('factura-datos');
-    const ccf = $('factura-ccf-campos');
     const correoGrupo = $('factura-correo-grupo');
     const quiereCorreo = !!($('factura-por-correo') && $('factura-por-correo').checked);
     if (datos) datos.style.display = tipo === 'ninguna' ? 'none' : '';
-    if (ccf) ccf.style.display = tipo === 'ccf' ? '' : 'none';
     if (correoGrupo) correoGrupo.style.display = quiereCorreo ? '' : 'none';
-    const aviso = $('fcc-aviso');
-    if (aviso) aviso.style.display = tipo === 'ccf' ? 'none' : '';
 }
 
 // Valida SOLO si el cliente pidió documento. Devuelve { ok, error, datos }
@@ -4539,26 +4529,10 @@ function datosFactura() {
         d.customer_email = correo;
     }
     if (tipo === 'ccf') {
-        const nombre = ($('factura-nombre') ? $('factura-nombre').value : '').trim();
-        const nit = ($('factura-nit') ? $('factura-nit').value : '').trim();
-        const nrc = ($('factura-nrc') ? $('factura-nrc').value : '').trim();
-        const giro = ($('factura-giro') ? $('factura-giro').value : '').trim();
-        const dir = ($('factura-direccion') ? $('factura-direccion').value : '').trim();
-        if (!nombre) return { ok: false, error: '🏢 Falta la razón social para el comprobante de crédito fiscal' };
-        // Se aceptan NIT/NRC con o sin guiones (se valida la cantidad de dígitos, no el formato exacto):
-        // trabar a un cliente legítimo por los guiones sería perder la venta.
-        const nitDig = nit.replace(/\D/g, '');
-        const nrcDig = nrc.replace(/\D/g, '');
-        if (nitDig.length < 9 || nitDig.length > 14) {
-            return { ok: false, error: '🏢 Revisá el NIT: se escribe 0000-000000-000-0 (ejemplo: 0614-150590-101-5)' };
-        }
-        if (nrcDig.length < 5 || nrcDig.length > 7) {
-            return { ok: false, error: '🏢 Revisá el NRC: se escribe 00000-0 (ejemplo: 123456-7)' };
-        }
-        if (!giro) return { ok: false, error: '🏢 Falta el giro o actividad económica' };
-        if (!dir) return { ok: false, error: '🏢 Falta la dirección del receptor' };
-        d.factura_nombre = nombre; d.factura_nit = nit; d.factura_nrc = nrc;
-        d.factura_giro = giro; d.factura_direccion = dir;
+        // 🏢 El CCF se pide acá, pero los DATOS FISCALES se cargan en «Mis facturas»
+        //    (ese es el formulario del CCF). No trabamos la compra por eso.
+        d.factura_nombre = ($('checkout-name') ? $('checkout-name').value : '').trim() || 'Por definir';
+        d.factura_datos_pendientes = true;
     } else {
         d.factura_nombre = ($('checkout-name') ? $('checkout-name').value : '').trim() || 'Consumidor final';
     }

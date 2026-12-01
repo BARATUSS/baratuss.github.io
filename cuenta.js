@@ -220,7 +220,7 @@
     /* ---------------- mis datos ---------------- */
     async function cargarDatos() {
         const { data } = await sb.from('profiles')
-            .select('name,email,phone,address,city,dui,codigo_referido')
+            .select('name,email,phone,address,city,dui,codigo_referido,ccf_razon_social,ccf_nit,ccf_nrc,ccf_giro,ccf_direccion')
             .eq('id', yo.id).maybeSingle();
         perfil = data || {};
         $('dNombre').value = perfil.name || '';
@@ -228,6 +228,7 @@
         $('dTelefono').value = perfil.phone || '';
         $('dDireccion').value = perfil.address || '';
         $('dCiudad').value = perfil.city || '';
+        pintarCCF();
         const nom = (perfil.name || '').split(' ')[0];
         if (nom) $('hola').textContent = 'Hola, ' + nom;
         pintarInvita();
@@ -271,6 +272,53 @@
         cargarDatos();
     }
 
+
+    /* ---------------- comprobante de crédito fiscal (CCF) ---------------- */
+    function pintarCCF() {
+        if (!$('ccfRazon')) return;
+        $('ccfRazon').value = perfil.ccf_razon_social || perfil.name || '';
+        $('ccfNit').value = perfil.ccf_nit || '';
+        $('ccfNrc').value = perfil.ccf_nrc || '';
+        $('ccfGiro').value = perfil.ccf_giro || '';
+        $('ccfDireccion').value = perfil.ccf_direccion || perfil.address || '';
+        // Si ya tiene datos cargados, la tarjeta abre sola
+        if (perfil.ccf_nit) {
+            $('ccfForm').hidden = false;
+            $('ccfToggle').textContent = 'Editar datos';
+        }
+    }
+
+    async function guardarCCF() {
+        const msg = $('ccfMsg');
+        const razon = ($('ccfRazon').value || '').trim();
+        const nit = ($('ccfNit').value || '').trim();
+        const nrc = ($('ccfNrc').value || '').trim();
+        const giro = ($('ccfGiro').value || '').trim();
+        const dir = ($('ccfDireccion').value || '').trim();
+        const nitDig = nit.replace(/\D/g, '');
+        const nrcDig = nrc.replace(/\D/g, '');
+        msg.style.color = '#b9453a';
+        if (razon.length < 3) { msg.textContent = '⚠️ Escribí la razón social.'; return; }
+        if (nitDig.length < 9 || nitDig.length > 14) { msg.textContent = '⚠️ Revisá el NIT (0000-000000-000-0).'; return; }
+        if (nrcDig.length < 5 || nrcDig.length > 7) { msg.textContent = '⚠️ Revisá el NRC (00000-0).'; return; }
+        if (giro.length < 3) { msg.textContent = '⚠️ Escribí el giro o actividad económica.'; return; }
+        if (dir.length < 5) { msg.textContent = '⚠️ Escribí la dirección fiscal.'; return; }
+
+        msg.style.color = '#8a6b66';
+        msg.textContent = '💾 Guardando…';
+        const { error } = await sb.from('profiles').update({
+            ccf_razon_social: razon, ccf_nit: nit, ccf_nrc: nrc,
+            ccf_giro: giro, ccf_direccion: dir,
+        }).eq('id', yo.id);
+        if (error) { msg.style.color = '#b9453a'; msg.textContent = '⚠️ No se pudo guardar: ' + error.message; return; }
+        msg.style.color = '#1a7f4b';
+        msg.textContent = '✅ Datos fiscales guardados. Los usamos para emitir tu CCF.';
+        perfil.ccf_razon_social = razon; perfil.ccf_nit = nit; perfil.ccf_nrc = nrc;
+        perfil.ccf_giro = giro; perfil.ccf_direccion = dir;
+        $('ccfToggle').textContent = 'Editar datos';
+        toast('Datos fiscales guardados');
+    }
+
     /* ---------------- arranque ---------------- */
     async function init() {
         if (!window.supabase || !window.supabase.createClient) {
@@ -297,6 +345,15 @@
         cargarFavoritos();
         cargarCupones();
         cargarFacturas();
+        if ($('ccfToggle')) {
+            $('ccfToggle').addEventListener('click', () => {
+                const f = $('ccfForm');
+                f.hidden = !f.hidden;
+                $('ccfToggle').textContent = f.hidden ? 'Pedir CCF' : 'Ocultar';
+                if (!f.hidden) $('ccfRazon').focus();
+            });
+        }
+        if ($('ccfGuardar')) $('ccfGuardar').addEventListener('click', guardarCCF);
     }
 
     document.addEventListener('click', (ev) => {

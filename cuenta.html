@@ -114,7 +114,31 @@ header.cuenta{position:sticky;top:0;z-index:20;background:rgba(253,250,249,.92);
       <div id="listaCupones" class="empty">Cargando…</div>
     </section>
 
-    <section class="panel" id="p-facturas"><div id="listaFacturas" class="empty">Cargando…</div></section>
+    <section class="panel" id="p-facturas">
+      <div id="listaFacturas" class="empty">Cargando…</div>
+
+      <!-- 🏢 COMPROBANTE DE CRÉDITO FISCAL: el formulario vive AQUÍ, no en el checkout -->
+      <div class="card" id="ccfCard" style="margin-top:16px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+          <div>
+            <div style="font-weight:800;color:#2b1d1a;">🏢 Comprobante de crédito fiscal (CCF)</div>
+            <div style="font-size:.8rem;color:#8a6b66;margin-top:2px;">¿Necesitás CCF para tu compra? Cargá tus datos fiscales.</div>
+          </div>
+          <button type="button" class="btn btn--ghost btn--sm" id="ccfToggle">Pedir CCF</button>
+        </div>
+
+        <div id="ccfForm" hidden style="margin-top:14px;padding-top:14px;border-top:1px solid #f0e6e3;">
+          <p style="font-size:.8rem;color:#8a6b66;margin:0 0 10px;">Tal como están en tu registro de contribuyente. Con estos datos emitimos tu CCF.</p>
+          <div class="field"><label>Nombre o razón social</label><input id="ccfRazon" placeholder="Como está en tu registro"></div>
+          <div class="field"><label>NIT</label><input id="ccfNit" placeholder="0614-150590-101-5" inputmode="numeric"></div>
+          <div class="field"><label>NRC (si corresponde)</label><input id="ccfNrc" placeholder="123456-7" inputmode="numeric"></div>
+          <div class="field"><label>Giro o actividad económica</label><input id="ccfGiro" placeholder="Ej: comercio al por menor de ropa"></div>
+          <div class="field"><label>Dirección fiscal</label><input id="ccfDireccion" placeholder="Departamento, municipio y dirección"></div>
+          <p id="ccfMsg" style="font-size:.78rem;margin:6px 0 10px;min-height:16px;"></p>
+          <button type="button" class="btn btn--primary" id="ccfGuardar">Guardar datos fiscales</button>
+        </div>
+      </div>
+    </section>
 
     <section class="panel" id="p-datos">
       <div class="card">
@@ -135,6 +159,6 @@ header.cuenta{position:sticky;top:0;z-index:20;background:rgba(253,250,249,.92);
 <div class="toast" id="toast"></div>
 
 <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
-<script src="cuenta.js?v=20261130invita"></script>
+<script src="cuenta.js?v=20261130ccf"></script>
 </body>
 </html>

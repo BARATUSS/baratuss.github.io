@@ -810,7 +810,7 @@
                     </label>
                 </div>
 
-                <!-- Selector de punto BARATUSS (ventanas reales: Mié/Sáb, entrega gratis con Cindy) -->
+                <!-- Selector de punto BARATUSS (ventanas reales: Mié/Sáb, entrega gratis) -->
                 <div class="form-group" id="checkout-point-group" style="margin-top:12px;">
                     <label for="checkout-point">Elegí día y punto de entrega (gratis):</label>
                     <!-- Tarjetas dinámicas de día/punto. El <select> de abajo queda OCULTO como fuente de
@@ -823,12 +823,12 @@
                         <div id="horas-cards" class="horas-cards"></div>
                         <input type="hidden" id="checkout-hora" value="">
                     </div>
-                    <select id="checkout-point" onchange="showPointWhatsApp()" style="display:none;">
-                        <optgroup label="📅 Miércoles — entrega con Cindy">
+                    <select id="checkout-point"  style="display:none;">
+                        <optgroup label="📅 Miércoles">
                             <option value="Mié — Metrocentro (09:00-12:00)">Metrocentro San Salvador · 09:00–12:00</option>
                             <option value="Mié — Plaza Merliot (14:00-16:00)">Plaza Merliot · 14:00–16:00</option>
                         </optgroup>
-                        <optgroup label="📅 Sábado — entrega con Cindy">
+                        <optgroup label="📅 Sábado">
                             <option value="Sáb — Metrocentro (09:00-11:00)">Metrocentro San Salvador · 09:00–11:00</option>
                             <option value="Sáb — Plaza Merliot (12:30-14:00)">Plaza Merliot · 12:30–14:00</option>
                         </optgroup>
@@ -837,57 +837,9 @@
                         </optgroup>
                     </select>
                     <small style="opacity:.7;display:block;margin-top:6px;">
-                        🚗 Entrega gratis con Cindy — solo en los días/puntos indicados.
-                        ¿Necesitás otro punto u horario? Coordinamos por WhatsApp.
+                        🚚 Entrega gratis en el punto y día que elijas.
                     </small>
-                    <!-- Aviso WhatsApp para entrega personal con Cindy -->
-                    <div id="checkout-whatsapp-box" style="display:none;margin-top:12px;padding:12px 14px;background:#e8f7ee;border:1.5px solid #25D366;border-radius:12px;">
-                        <div style="font-size:.85rem;color:#1a7a3f;font-weight:600;margin-bottom:8px;">
-                            📲 Entrega coordinada con Cindy
-                        </div>
-                        <div style="font-size:.8rem;color:#333;margin-bottom:10px;">
-                            Cindy te confirmará la entrega por WhatsApp. Si necesitás otro punto u horario, escribinos.
-                        </div>
-                        <a href="https://wa.me/50376626575?text=Hola%20Cindy%2C%20quiero%20coordinar%20mi%20entrega" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:8px;background:#25D366;color:#fff;padding:10px 18px;border-radius:100px;text-decoration:none;font-weight:700;font-size:.85rem;">
-                            💬 Escribinos por WhatsApp
-                        </a>
-                    </div>
-                </div>
 
-                <!-- Selector de agencia C807 -->
-                <div class="form-group" id="checkout-c807-group" style="display:none;margin-top:12px;">
-                    <label for="checkout-c807-point">Elegí la agencia C807 más cercana:</label>
-                    <select id="checkout-c807-point" onchange="showC807Address()">
-                        <optgroup label="🏙️ San Salvador / La Libertad">
-                            <option data-maps="https://www.google.com/maps/place/Centro+Comercial+Metrogaler%C3%ADas/@13.7070223,-89.2100921,17z" value="Agencia C807 — Metrogalerías (San Salvador)" data-address="Centro Comercial Metrogalerías, Local No 3-2A, Calle Los Sisimiles, San Salvador">Metrogalerías (San Salvador)</option>
-                            <option data-maps="https://www.google.com/maps/dir/13.6929516,-89.2181818/C807+Xpress+centro+comercial+las+terrazas" value="Agencia C807 — Las Terrazas, Centro SS" data-address="4ta Calle Poniente, 2do nivel Local 21, Centro de San Salvador">Las Terrazas, Centro de San Salvador</option>
-                            <option data-maps="https://www.google.com/maps/search/Mercado+de+Pulgas/@13.71191023104259,-89.2069760510,17z" value="Agencia C807 — Las Pulgas (Blvd Los Héroes)" data-address="Centro Comercial Las Pulgas, Locales 205-206, Blvd. Los Héroes (frente a Repuestos Omar), San Salvador">Las Pulgas (Blvd. Los Héroes)</option>
-                            <option data-maps="https://goo.gl/maps/VpQ8U51LxzDC9Bg77" value="Agencia C807 — Santa Tecla" data-address="Entre 4ta Calle Oriente y Av. Eduardo Zablah Touche, Santa Tecla">Santa Tecla</option>
-                            <option data-maps="https://maps.app.goo.gl/ZQtsi3DY6wLvMVGD9" value="Agencia C807 — HUB Plan de La Laguna (Ant. Cuscatlán)" data-address="Calle Circunvalación, Polígono D, Lote 7, Zona Industrial Plan de la Laguna, Antiguo Cuscatlán">HUB Plan de La Laguna (Antiguo Cuscatlán)</option>
-                            <option data-maps="https://maps.app.goo.gl/kCMvd8CQFqKCbZPv9" value="Agencia C807 — HUB San Blas" data-address="Plaza Los Alpes Local 6, carretera El Litoral, San Blas, La Libertad">HUB San Blas</option>
-                            <option data-maps="https://goo.gl/maps/buEwSDH8XfQqa5sy7" value="Agencia C807 — C.C. Paseo Venecia" data-address="Local PAD5 dentro del estacionamiento de Paseo Venecia (a la par de Maxi Despensa), San Salvador">C.C. Paseo Venecia</option>
-                            <option data-maps="https://maps.app.goo.gl/uRMFyhbWb6Lu1jjGA" value="Agencia C807 — HUB Plaza Amanecer (Soyapango)" data-address="Gasolinera Puma Morazán, Km 6½ Blvd. Ejército Nacional, contiguo a Soyapango, Terminal Plaza Amanecer">HUB Plaza Amanecer (Soyapango)</option>
-                        </optgroup>
-                        <optgroup label="🇸🇻 Otros departamentos">
-                            <option data-maps="https://goo.gl/maps/uPu43YYVn3q1s1Gh9" value="Agencia C807 — HUB Santa Ana" data-address="Barrio Nuevo, 10a Av. Sur, entre 27 y 29 Calle Poniente N. 105, Santa Ana">HUB Santa Ana</option>
-                            <option data-maps="https://goo.gl/maps/To2HtQFk2TTK4CFK9" value="Agencia C807 — HUB Sonsonate" data-address="Av. Las Palmeras, salida a San Salvador (frente al nuevo Banco Agrícola), Sonsonate">HUB Sonsonate</option>
-                            <option data-maps="https://maps.app.goo.gl/JDcxbi3Zp5BNNksW6" value="Agencia C807 — HUB Ahuachapán" data-address="Paraje Joya de Pacaya, Cantón El Barro de Los Ausoles, Lotes 2, 3 y 13, Ahuachapán">HUB Ahuachapán</option>
-                            <option data-maps="https://maps.app.goo.gl/nF9GX4yNC1J6nYzt9" value="Agencia C807 — HUB Chalatenango" data-address="Parcelación Hacienda El Coyolito, Cantón Quitasol, Chalatenango">HUB Chalatenango</option>
-                            <option data-maps="https://maps.app.goo.gl/7NEzA6xG28wRP5Bx9" value="Agencia C807 — HUB Cojutepeque" data-address="8va Av. Norte y Carretera Panamericana No. 16, Barrio Santa Lucía, Cojutepeque, Cuscatlán">HUB Cojutepeque</option>
-                            <option data-maps="https://maps.app.goo.gl/Mu4ueJKXCbVxWwVL8" value="Agencia C807 — HUB San Vicente" data-address="Barrio San José y Calvario, 3a Calle Poniente 24, San Vicente">HUB San Vicente</option>
-                            <option data-maps="https://goo.gl/maps/DW1cKp8SEq2ZMPkC8" value="Agencia C807 — HUB La Paz" data-address="Lotificación Valle Dorado, Lote 1 Polígono 14, El Rosario, La Paz">HUB La Paz</option>
-                            <option data-maps="https://www.google.com/maps/place/C807+Xpress+Agencia+San+Miguel/@13.4924639,-88.1720146,17z" value="Agencia C807 — HUB San Miguel" data-address="Colonia Granillo, Calle Candelaria #4, entre 8 y 10 Av. Norte, San Miguel">HUB San Miguel</option>
-                            <option data-maps="https://maps.app.goo.gl/bry2kCneppshfibW9" value="Agencia C807 — HUB Usulután" data-address="5ta Calle Oriente y 8 Av. Sur #46, Barrio El Calvario, Usulután">HUB Usulután</option>
-                            <option data-maps="https://goo.gl/maps/d8vd5BseTkXUfJFn8" value="Agencia C807 — HUB La Unión" data-address="Calle Circunvalación, Ex Hotel Centro Americano Local 30, La Unión">HUB La Unión</option>
-                        </optgroup>
-                    </select>
-                    <div class="c807-address" id="checkout-c807-address" style="display:none;margin-top:8px;padding:10px 14px;background:#f5f5f5;border-left:3px solid #ff9686;border-radius:8px;font-size:.85rem;">
-                        📍 <strong id="c807-address-name"></strong><br>
-                        <span id="c807-address-text"></span><br>
-                        <a id="c807-address-maps" href="#" target="_blank" rel="noopener" style="display:none;margin-top:8px;background:#ff9686;color:#fff;padding:6px 14px;border-radius:100px;text-decoration:none;font-weight:600;font-size:.8rem;">
-                            📍 Ver en Google Maps
-                        </a>
-                    </div>
                     <small style="opacity:.7;display:block;margin-top:6px;">
                         📦 Te llamarán al teléfono cuando tu pedido esté en la agencia.
                         <a href="https://c807xpress.com/sv/agencias/" target="_blank" rel="noopener">Ver horarios de agencias</a>
@@ -992,7 +944,7 @@
                         <input type="radio" name="factura-tipo" value="ccf">
                         <div class="checkout-option__box">
                             <span class="checkout-option__icon">🏢</span>
-                            <div><strong>Quiero factura (CCF)</strong><small>Para empresas: NIT, NRC, giro y dirección</small></div>
+                            <div><strong>Quiero comprobante de crédito fiscal (CCF)</strong><small>Los datos fiscales los cargás en «Mis facturas», después de tu compra</small></div>
                         </div>
                     </label>
                 </div>
@@ -1006,39 +958,14 @@
                         <input type="email" id="checkout-email" placeholder="tucorreo@ejemplo.com" autocomplete="email">
                     </div>
                 </div>
-                <button type="button" class="btn btn--primary btn--full checkout-step__continue" data-paso="8">Continuar →</button>
-            </div>
-        </section>
-
-        <!-- ================= PASO 10 · 🏢 CRÉDITO FISCAL (FCC) ================= -->
-        <section class="checkout-step" id="step-fcc" data-paso="9">
-            <button type="button" class="checkout-step__head" onclick="editarPaso(9)">
-                <span class="checkout-step__num">10</span>
-                <span class="checkout-step__titulo">🏢 Crédito fiscal</span>
-                <span class="checkout-step__resumen"></span>
-                <span class="checkout-step__estado">Opcional</span>
-            </button>
-            <div class="checkout-step__body">
-                <div id="factura-ccf-campos" style="display:none;">
-                    <div class="checkout-step__intro">
-                        Datos para tu comprobante de crédito fiscal 🏢
-                        <small>Tal como están en tu registro de contribuyente.</small>
-                    </div>
-                    <div class="form-group"><label>Nombre o razón social</label><input type="text" id="factura-nombre" placeholder="Como está en tu registro"></div>
-                    <div class="form-group" style="margin-bottom:10px;"><label>NIT</label><input type="text" id="factura-nit" placeholder="0000-000000-000-0" inputmode="numeric"></div>
-                    <div class="form-group" style="margin-bottom:10px;"><label>NRC (si corresponde)</label><input type="text" id="factura-nrc" placeholder="00000-0" inputmode="numeric"></div>
-                    <div class="form-group" style="margin-bottom:10px;"><label>Giro o actividad económica</label><input type="text" id="factura-giro" placeholder="Ej: comercio al por menor de ropa"></div>
-                    <div class="form-group" style="margin-bottom:10px;"><label>Dirección</label><input type="text" id="factura-direccion" placeholder="Departamento, municipio y dirección"></div>
-                </div>
-                <div id="fcc-aviso" style="display:none;margin-top:6px;padding:10px 12px;background:#f7f7ff;border:1.5px solid #e3e3f7;border-radius:12px;font-size:.8rem;color:#5b5b7a;">
-                    No pediste comprobante de crédito fiscal — podés confirmar tu pedido 👇
-                </div>
+                <div id="fcc-aviso" style="display:none;"></div>
                 <button class="btn btn--primary btn--full" id="checkout-confirm" style="margin-top:16px;">🛍️ Confirmar pedido</button>
                 <p style="font-size:.72rem;color:var(--gray-400);text-align:center;margin-top:10px;line-height:1.5;">
                     Al confirmar aceptás nuestra <a href="privacidad.html" target="_blank" rel="noopener" style="color:var(--accent-dark);text-decoration:underline;">Política de Privacidad</a> 🔒 y las <a href="terminos.html" target="_blank" rel="noopener" style="color:var(--accent-dark);text-decoration:underline;">Condiciones del Servicio</a> 📜
                 </p>
             </div>
         </section>
+
     </div>
 </div>
 
@@ -1504,6 +1431,6 @@
 
 <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="scripts.js?v=20261130gracias"></script>
+<script src="scripts.js?v=20261130sinccf"></script>
 </body>
 </html>
