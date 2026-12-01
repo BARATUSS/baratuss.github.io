@@ -343,21 +343,21 @@
         kpisClientes() {
             const total = this.clientes.length;
             const conCompras = this.clientes.filter(c => c.pedidos > 0).length;
-            const gastado = this.clientes.reduce((a, c) => a + c.gastado, 0);
+            const gastado = arr(this.clientes).reduce((a, c) => a + c.gastado, 0);
             const reincidentes = this.clientes.filter(c => c.pedidos > 1).length;
             const corte = Date.now() - 30 * 86400e3;
             const nuevos = this.clientes.filter(c => c.creado && new Date(c.creado).getTime() > corte).length;
             return {
                 total, conCompras, reincidentes, nuevos,
-                ticket: conCompras ? gastado / this.clientes.reduce((a, c) => a + c.pedidos, 0) : 0,
+                ticket: conCompras ? gastado / arr(this.clientes).reduce((a, c) => a + c.pedidos, 0) : 0,
                 gastado
             };
         },
 
         kpisProveedores() {
             const activos = this.proveedores.filter(p => p.estado === 'activo');
-            const plazo = activos.length ? activos.reduce((a, p) => a + p.plazo, 0) / activos.length : 0;
-            const trimestre = this.proveedores.reduce((a, p) => a + (p.trimestre || 0), 0);
+            const plazo = activos.length ? arr(activos).reduce((a, p) => a + p.plazo, 0) / activos.length : 0;
+            const trimestre = arr(this.proveedores).reduce((a, p) => a + (p.trimestre || 0), 0);
             return { activos: activos.length, total: this.proveedores.length, plazo, trimestre, pausados: this.proveedores.filter(p => p.estado !== 'activo').length };
         },
 
@@ -1106,9 +1106,9 @@
 
     function renderAsesores() {
         const activos = N.asesores.filter(a => a.estado === 'activo');
-        const ventas = activos.reduce((x, a) => x + a.ventas, 0);
-        const meta = activos.reduce((x, a) => x + a.meta, 0);
-        const comisiones = activos.reduce((x, a) => x + a.ventas * a.comision / 100, 0);
+        const ventas = arr(activos).reduce((x, a) => x + a.ventas, 0);
+        const meta = arr(activos).reduce((x, a) => x + a.meta, 0);
+        const comisiones = arr(activos).reduce((x, a) => x + a.ventas * a.comision / 100, 0);
 
         gid('aseKpis').innerHTML = `
             <div class="kpi"><div class="kpi__label">Asesores activos</div><div class="kpi__value">${activos.length}</div><div class="kpi__sub">de ${N.asesores.length} en planilla</div></div>

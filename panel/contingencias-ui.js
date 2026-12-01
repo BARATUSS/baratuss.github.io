@@ -217,7 +217,7 @@
         const b = Store.bodegaDanados();
         const bloque = (clave, icono, titulo, nota, clase) => {
             const items = b.pilas[clave] || [];
-            const costo = items.reduce((a, c) => a + c.costo, 0);
+            const costo = arr(items).reduce((a, c) => a + c.costo, 0);
             return `<div class="ctg-pila ${clase}">
                 <div class="ctg-pila__head">
                     <span>${icono} ${titulo}</span>

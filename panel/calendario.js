@@ -209,7 +209,7 @@
                 eventos = eventos.filter(e => String(e.titulo || '').toLowerCase().includes(q));
             }
             stops = stops.filter(passaLugar);
-            const entregas = stops.reduce((a, s) => a + s.blocks.reduce((x, b) => x + b.used, 0), 0);
+            const entregas = arr(stops).reduce((a, s) => a + arr(s.blocks).reduce((x, b) => x + b.used, 0), 0);
             const hayAgencia = d.getDay() === AGENCIA_DIA && pasaActividad('agencia');
             if (!pasaActividad('evento')) eventos = [];
 

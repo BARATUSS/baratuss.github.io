@@ -407,7 +407,7 @@ const Analisis = {
             filas.push({ d, r });
         }
         const meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-        const tot = filas.reduce((a, f) => ({
+        const tot = arr(filas).reduce((a, f) => ({
             pedidos: a.pedidos + f.r.pedidos, ingresos: a.ingresos + f.r.ingresos,
             costo: a.costo + f.r.costo, descuentos: a.descuentos + f.r.descuentos,
             mermas: a.mermas + f.r.mermas, comisiones: a.comisiones + f.r.comisiones,

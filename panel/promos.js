@@ -76,8 +76,8 @@
         promos = leer();
 
         const vivas = promos.filter(p => estadoReal(p) === 'activa');
-        const usos = promos.reduce((a, p) => a + (Number(p.usos) || 0), 0);
-        const otorgado = promos.reduce((a, p) => a + (Number(p.usos) || 0) * (p.tipo === 'pct' ? 6.5 : p.tipo === 'monto' ? (p.valor || 0) : 3.2), 0);
+        const usos = arr(promos).reduce((a, p) => a + (Number(p.usos) || 0), 0);
+        const otorgado = arr(promos).reduce((a, p) => a + (Number(p.usos) || 0) * (p.tipo === 'pct' ? 6.5 : p.tipo === 'monto' ? (p.valor || 0) : 3.2), 0);
 
         const lista = filtro === 'todas' ? promos : promos.filter(p => estadoReal(p) === filtro);
 

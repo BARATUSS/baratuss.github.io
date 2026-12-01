@@ -464,6 +464,7 @@ const REAL = {
                     place: m[2] || destino,
                     slot: m[3] || '',
                     cap: 99,
+                    blocks: [],
                     notes: 'Derivado de despachos'
                 };
                 stops.push(porDestino[destino]);
@@ -494,7 +495,7 @@ const REAL = {
                     category: p ? p.category : 'ropa'
                 };
             });
-            const subtotal = items.reduce((a, i) => a + i.unit_final * i.qty, 0);
+            const subtotal = arr(items).reduce((a, i) => a + i.unit_final * i.qty, 0);
             const estado = ESTADO[o.status] || 'preparacion';
             const canal = CANAL[o.delivery_type] || 'punto';
             const destino = stopPorReferencia[o.reference];

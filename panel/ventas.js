@@ -82,8 +82,8 @@ const Ventas = {
     },
 
     totales(l) {
-        const unidades = l.reduce((a, o) => a + o.items.reduce((x, i) => x + (i.qty || 0), 0), 0);
-        const facturado = l.reduce((a, o) => a + (Number(o.total) || 0), 0);
+        const unidades = arr(l).reduce((a, o) => a + arr(o.items).reduce((x, i) => x + (i.qty || 0), 0), 0);
+        const facturado = arr(l).reduce((a, o) => a + (Number(o.total) || 0), 0);
         const conCtg = l.filter(o => this.casoDe(o.id)).length;
         return {
             pedidos: l.length,

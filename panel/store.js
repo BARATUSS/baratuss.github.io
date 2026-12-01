@@ -275,7 +275,7 @@ function buildStopSeed() {
             stops.push({
                 id: 'stop-' + iso(d).replace(/-/g, '') + '-' + p.from.replace(':', ''),
                 place: null, city: '', date: iso(d), from: p.from, to: p.to,
-                capacity: blocks.reduce((a, b) => a + b.cap, 0),
+                capacity: arr(blocks).reduce((a, b) => a + b.cap, 0),
                 blocks
             });
         });
@@ -577,7 +577,7 @@ function buildOrderSeed(products) {
             const metodoPago = rnd() < 0.46 ? 'wompi' : (rnd() < 0.70 ? 'efectivo' : 'transferencia');
             const canal = rnd() < 0.62 ? 'punto' : (rnd() < 0.62 ? 'agencia' : 'domicilio');
             const envio = canal === 'domicilio' ? 3 : (canal === 'agencia' ? 1 : 0);
-            const subtotal = Math.round(items.reduce((a, i) => a + i.unit_final * i.qty, 0) * 100) / 100;
+            const subtotal = Math.round(arr(items).reduce((a, i) => a + i.unit_final * i.qty, 0) * 100) / 100;
             const total = Math.round((subtotal + envio) * 100) / 100;
 
             const created = new Date(dia);
@@ -778,6 +778,9 @@ function buildDevolucionSeed(orders) {
 /* ============================================================
    API DEL STORE
    ============================================================ */
+/* 🛟 Nunca llamar .reduce/.filter sobre algo que puede venir vacío o faltante */
+function arr(x) { return Array.isArray(x) ? x : []; }
+
 const Store = {
     data: null,
 
@@ -886,7 +889,7 @@ const Store = {
     stockProduct(productId) {
         const p = this.product(productId);
         if (!p) return 0;
-        return p.variants.reduce((a, v) => a + this.stockOf(v.sku), 0);
+        return arr(p.variants).reduce((a, v) => a + this.stockOf(v.sku), 0);
     },
 
     soldQty(productId, sinceDays) {
@@ -1602,7 +1605,7 @@ const Store = {
         const blocks = slotTimes(from, to).map(t => ({ time: t, cap: BLOCK_CAP, used: 0 }));
         const s = {
             id, place: lugar || null, city: lugar || '', date, from, to,
-            capacity: blocks.reduce((a, b) => a + b.cap, 0), blocks
+            capacity: arr(blocks).reduce((a, b) => a + b.cap, 0), blocks: arr(blocks)
         };
         this.stops.push(s);
         return s;
@@ -1757,7 +1760,7 @@ const Store = {
                 const cap = Math.max(BLOCK_CAP, b.used || 0);
                 if (b.cap !== cap) b.cap = cap;
             });
-            const total = s.blocks.reduce((a, b) => a + b.cap, 0);
+            const total = arr(s.blocks).reduce((a, b) => a + b.cap, 0);
             s.capacity = total;
         });
     },
@@ -1778,7 +1781,7 @@ const Store = {
         return {
             stop: s,
             blocks: s.blocks.map(b => Object.assign({}, b, { free: Math.max(0, b.cap - b.used) })),
-            used: s.blocks.reduce((a, b) => a + b.used, 0),
+            used: arr(s.blocks).reduce((a, b) => a + b.used, 0),
             capacity: s.capacity,
             orders,
             delivered,

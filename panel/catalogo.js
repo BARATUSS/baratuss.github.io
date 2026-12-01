@@ -75,7 +75,7 @@ const Catalogo = {
         const alt = Store.alertasStock();
         const agotados = alt.filter(a => a.nivel === 'agotado');
         const bajos = alt.filter(a => a.nivel === 'bajo');
-        const valorReponer = alt.reduce((a, x) => a + Math.max(0, x.min - x.st + 1) * (x.p.cost_price || 0), 0);
+        const valorReponer = arr(alt).reduce((a, x) => a + Math.max(0, x.min - x.st + 1) * (x.p.cost_price || 0), 0);
         const unicos = (Store.data.products || []).filter(p => (p.tipo || 'unico') === 'unico').length;
 
         cont.innerHTML = `

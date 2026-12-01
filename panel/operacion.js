@@ -28,8 +28,8 @@ const Operacion = {
             .sort((a, b) => (a.date + a.from).localeCompare(b.date + b.from));
         const s = futuros[0];
         if (!s) return null;
-        const libres = s.blocks.reduce((a, b) => a + Math.max(0, b.cap - b.used), 0);
-        const total = s.blocks.reduce((a, b) => a + b.cap, 0);
+        const libres = arr(s.blocks).reduce((a, b) => a + Math.max(0, b.cap - b.used), 0);
+        const total = arr(s.blocks).reduce((a, b) => a + b.cap, 0);
         const usado = total - libres;
         return { stop: s, libres, total, usado };
     },

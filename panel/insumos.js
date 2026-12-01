@@ -144,7 +144,7 @@ const Insumos = {
     /* La bolsa sale del volumen, no del monto: calzado siempre grande */
     tallaBolsa(order) {
         if (!order || !order.items) return 'pequena';
-        const piezas = order.items.reduce((a, i) => a + (i.qty || 0), 0);
+        const piezas = arr(order.items).reduce((a, i) => a + (i.qty || 0), 0);
         const hayCalzado = order.items.some(i => {
             const p = Store.product(i.productId);
             return p && p.category === 'calzado';

@@ -183,8 +183,8 @@ function renderResumen() {
 function renderChart() {
     const days = Store.salesByDay(14);
     const max = Math.max(1, ...days.map(d => d.units));
-    const total = days.reduce((a, d) => a + d.units, 0);
-    const peak = days.reduce((a, d) => (d.units > a.units ? d : a), days[0]);
+    const total = arr(days).reduce((a, d) => a + d.units, 0);
+    const peak = arr(days).reduce((a, d) => (d.units > a.units ? d : a), arr(days)[0]);
 
     $('chart').innerHTML = days.map(d => {
         const h = Math.round((d.units / max) * 100);
@@ -338,7 +338,7 @@ function renderInventario() {
     markActiveCols();
 
     const totalProducts = Store.data.products.length;
-    const totalVariants = Store.data.products.reduce((a, p) => a + p.variants.length, 0);
+    const totalVariants = arr(Store.data && Store.data.products).reduce((a, p) => a + arr(p.variants).length, 0);
     $('invTotalProducts').textContent = num(totalProducts);
     $('invTotalVariants').textContent = num(totalVariants);
 
@@ -458,8 +458,8 @@ function renderMovimientos() {
 
     const entradas = list.filter(m => m.type === 'entrada');
     const salidas = list.filter(m => m.type === 'salida');
-    const uEnt = entradas.reduce((a, m) => a + m.qty, 0);
-    const uSal = salidas.reduce((a, m) => a + m.qty, 0);
+    const uEnt = arr(entradas).reduce((a, m) => a + m.qty, 0);
+    const uSal = arr(salidas).reduce((a, m) => a + m.qty, 0);
 
     $('mvKpis').innerHTML = `
         <div class="kpi kpi--green">
@@ -528,9 +528,9 @@ function renderMovimientos() {
    ============================================================ */
 function renderRanking() {
     const rows = Store.bestSellers(RANK_DAYS);
-    const totalUnits = rows.reduce((a, r) => a + r.units, 0);
-    const totalRev = rows.reduce((a, r) => a + r.revenue, 0);
-    const totalCost = rows.reduce((a, r) => a + r.units * r.product.cost_price, 0);
+    const totalUnits = arr(rows).reduce((a, r) => a + r.units, 0);
+    const totalRev = arr(rows).reduce((a, r) => a + r.revenue, 0);
+    const totalCost = arr(rows).reduce((a, r) => a + r.units * r.product.cost_price, 0);
     const ticket = rows.length ? totalRev / totalUnits : 0;
 
     $('rankSub').textContent = RANK_DAYS === 60 ? 'Todo el historial' : `Últimos ${RANK_DAYS} días`;
@@ -1183,7 +1183,7 @@ function renderOrdersTable() {
         const next = Store.orderNext(o);
         const puede = Store.can('order.advance');
         const itemsTxt = o.items.map(i => `${i.icon || '📦'} ${i.name}`).join('<br>');
-        const nItems = o.items.reduce((a, i) => a + i.qty, 0);
+        const nItems = arr(o.items).reduce((a, i) => a + i.qty, 0);
 
         return `<tr class="row-ord" data-ord="${o.id}">
             <td>
@@ -1248,7 +1248,7 @@ function renderOrdersTable() {
             const grupo = rows.filter(o => o.state === st);
             if (!grupo.length) return;
             const meta = ORDER_STATE_META[st] || { icon: '', label: st };
-            const monto = grupo.reduce((x, o) => x + (Number(o.total) || 0), 0);
+            const monto = arr(grupo).reduce((x, o) => x + (Number(o.total) || 0), 0);
             const abierto = !!ORD_ABIERTOS[st];
             if (abierto) abiertos++;
             html.push(`<tr class="ord-grp ${abierto ? 'ord-grp--on' : ''}" data-ordgrp="${st}">
@@ -1278,7 +1278,7 @@ function renderOrdersTable() {
             const m = ORDER_STATE_META[o.state];
             const next = Store.orderNext(o);
             const puede = Store.can('order.advance');
-            const nItems = o.items.reduce((a, i) => a + i.qty, 0);
+            const nItems = arr(o.items).reduce((a, i) => a + i.qty, 0);
             const embalable = o.state === 'nuevo' || o.state === 'preparacion';
 
             let accion = '';
@@ -1729,7 +1729,7 @@ function bind() {
         };
         th.tabIndex = 0;
         th.setAttribute('role', 'button');
-        th.setAttribute('aria-label', 'Ordenar por ' + th.innerText.replace(/[▲▼↕]/g, '').trim());
+        th.setAttribute('aria-label', 'Ordenar por ' + (th.textContent || '').replace(/[▲▼↕]/g, '').trim());
         th.addEventListener('click', ordenar);
         th.addEventListener('keydown', (e) => {
             if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ordenar(); }
