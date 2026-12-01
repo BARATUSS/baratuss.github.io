@@ -563,6 +563,15 @@ serve(async (req) => {
       let guardados = 0, cruzados = 0, respondidos = 0, errores = 0;
 
       for (const entry of body.entry || []) {
+        /* La cuenta de WhatsApp (WABA) viene en entry.id: se guarda una vez
+           para poder administrar plantillas desde el panel. */
+        try {
+          if (entry && entry.id) {
+            await supabase.from('config_operativa')
+              .upsert({ clave: 'waba_id', valor: String(entry.id) }, { onConflict: 'clave' });
+          }
+        } catch (e) { /* no rompe el webhook */ }
+
         for (const change of entry.changes || []) {
           const value = change.value || {};
           const phoneNumberId = value.metadata?.phone_number_id || null;
