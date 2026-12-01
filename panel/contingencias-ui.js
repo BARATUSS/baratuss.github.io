@@ -387,8 +387,53 @@
             ${avisoMargen}`;
     }
 
+    /* ---------- MODO REAL ----------
+       La ficha es la misma de siempre. Lo único distinto: al guardar se manda
+       de verdad a la base y sale el mensaje a la clienta. */
+    async function crearReal(o) {
+        const btn = gid('ctgCreate');
+        const err = gid('ctgError');
+        const nivel = sel.sev === 'total' ? 'grave' : sel.sev;
+        if (err) err.textContent = '';
+        if (!window.CtgReal) { if (err) err.textContent = 'Falta cargar el módulo de envío.'; return; }
+        btn.disabled = true;
+        const antes = btn.textContent;
+        try {
+            let foto = '';
+            if (sel.foto) {
+                btn.textContent = 'Subiendo la foto…';
+                const blob = await (await fetch(sel.foto)).blob();
+                foto = await window.CtgReal.subirBlob(blob);
+            }
+            btn.textContent = 'Mandando el aviso…';
+            const r = await window.CtgReal.reportar({
+                reference: o.reference,
+                motivo: gid('ctgCausa').value,
+                nivel,
+                detalle: (gid('ctgNota').value || '').trim(),
+                foto_url: foto,
+                reposicion_dias: 15,
+            });
+            gid('ctgModal').classList.remove('overlay--on');
+            avisar(r.avisado_cliente ? '⚠ Contingencia avisada a la clienta' : '⚠ Contingencia registrada (WhatsApp cerrado)');
+            try { if (typeof REAL !== 'undefined' && REAL.cargar) await REAL.cargar(); } catch (e) { }
+            renderContingencias();
+            if (typeof renderPedidos === 'function') { try { renderPedidos(); } catch (e) { } }
+            try { renderGroupBadge(); } catch (e) { }
+        } catch (e) {
+            const m = String(e.message || e);
+            if (err) err.textContent = m.indexOf('no_autorizado') >= 0 ? 'Necesitás iniciar sesión como administradora.' : m;
+            if (m.indexOf('no_autorizado') >= 0 && REAL.abrirLogin) REAL.abrirLogin();
+            btn.disabled = false; btn.textContent = antes;
+        }
+    }
+
     function crear() {
         const o = Store.order(sel.pedido);
+        if (!o) return;
+        /* En el panel publicado, guardar = avisar de verdad */
+        if (typeof REAL !== 'undefined' && REAL.fuente && REAL.fuente() === 'directo') return crearReal(o);
+
         const item = o.items.find(i => i.variantSku === sel.linea);
         const r = Store.reportarContingencia({
             orderId: sel.pedido,

@@ -149,24 +149,7 @@ function renderCurrent() {
     if (VIEW === 'insumos' && typeof Insumos !== 'undefined') Insumos.render();
     if (VIEW === 'cancelaciones' && typeof Cancelaciones !== 'undefined') Cancelaciones.render();
     if (VIEW === 'pedidos') renderPedidos();
-    if (VIEW === 'contingencias') {
-        /* en modo real la maqueta estorba: queda solo la ficha verdadera */
-        if (typeof REAL !== 'undefined' && REAL.fuente && REAL.fuente() === 'directo') {
-            const vc = document.getElementById('view-contingencias');
-            if (vc) Array.from(vc.children).forEach(c => { if (c.id !== 'ctgRealRoot') c.style.display = 'none'; });
-        }
-        renderContingencias();
-        if (typeof window.CtgReal !== 'undefined') CtgReal.cargar();
-        const bn = $('btnNuevaCtg');
-        if (bn && !bn.__real) {
-            bn.__real = true;
-            bn.onclick = (ev) => {
-                ev.preventDefault();
-                const r = $('ctgRealRoot');
-                if (r) { r.scrollIntoView({ behavior: 'smooth', block: 'start' }); r.style.outline = '3px solid #ff9686'; setTimeout(() => r.style.outline = '', 1200); }
-            };
-        }
-    }
+    if (VIEW === 'contingencias') renderContingencias();
     if (VIEW === 'reposiciones' && typeof window.Reposicion !== 'undefined') Reposicion.cargar();
     if (VIEW === 'movimientos') renderMovimientos();
     if (VIEW === 'clientes' && typeof renderClientes === 'function') renderClientes();
@@ -1942,12 +1925,7 @@ function bind() {
         const ctg = e.target.closest('[data-ctg]');
         if (ctg) {
             e.preventDefault(); e.stopPropagation();
-            /* En modo real se abre la ficha verdadera: guarda y manda el mensaje. */
-            if (typeof REAL !== 'undefined' && REAL.fuente && REAL.fuente() === 'directo' && window.CtgReal) {
-                const o = (Store.orders || []).find(x => x.id === ctg.dataset.ctg);
-                CtgReal.abrir((o && o.reference) || ctg.dataset.ctg);
-                return;
-            }
+            if (typeof window.abrirContingencia === 'function') { window.abrirContingencia(ctg.dataset.ctg); return; }
             abrirCtgQuick(ctg.dataset.ctg); return;
         }
         const back = e.target.closest('[data-ctgback]');

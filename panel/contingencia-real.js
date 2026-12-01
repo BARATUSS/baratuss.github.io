@@ -174,6 +174,22 @@
             });
         },
 
+        /* Para que la ficha original del panel use el mismo camino */
+        async subirBlob(blob) {
+            const token = await REAL.token();
+            if (!token) throw new Error('sin sesión');
+            const nombre = 'ctg-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7) + '.jpg';
+            const r = await fetch(SB + '/storage/v1/object/contingencias/' + nombre, {
+                method: 'POST',
+                headers: { apikey: ANON, Authorization: 'Bearer ' + token, 'Content-Type': 'image/jpeg', 'x-upsert': 'true' },
+                body: blob,
+            });
+            if (!r.ok) throw new Error('no se pudo subir la foto (' + r.status + ')');
+            return SB + '/storage/v1/object/public/contingencias/' + nombre;
+        },
+
+        reportar(body) { return invocar('reportar', body); },
+
         async subirFoto(file) {
             const token = await REAL.token();
             if (!token) throw new Error('sin sesión');
