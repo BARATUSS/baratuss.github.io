@@ -3066,12 +3066,17 @@ let verifCorreoTimer = null;
 function correoValido(c) { return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(c || '').trim()); }
 
 function pintarCorreoVerificado() {
+    const correo = ($('checkout-verif-email')?.value || '').trim().toLowerCase();
     const msg = $('verif-correo-msg');
-    if (msg) msg.innerHTML = '✅ <b>Este correo ya está confirmado.</b> No hace falta ningún código: seguí con tu pedido 💗';
+    if (msg) msg.innerHTML = '✅ <b>' + (correo || 'Tu correo') + ' ya está confirmado.</b> No hace falta ningún código.'
+        + '<br><small style="color:#1a7f4b;">Seguí nomás: tocá «Crear cuenta» 💗</small>';
+    // Se esconde TODO lo de códigos: al cliente verificado no se le ofrece enviar nada
     const enviar = $('verif-correo-enviar'); if (enviar) enviar.style.display = 'none';
     const re = $('verif-correo-reenviar'); if (re) { re.hidden = true; re.disabled = true; }
+    const fila = $('verif-correo-fila'); if (fila) fila.style.display = 'none';
     const inp = $('verif-correo-codigo'); if (inp) { inp.value = ''; inp.disabled = true; }
     const conf = $('verif-correo-confirmar'); if (conf) conf.style.display = 'none';
+    const ayu = $('verif-correo-ayuda'); if (ayu) ayu.style.display = 'none';
     clearInterval(verifCorreoTimer);
     pararVigencia();
 }
@@ -3079,6 +3084,8 @@ function pintarCorreoVerificado() {
 function pintarCorreoInicial() {
     const enviar = $('verif-correo-enviar'); if (enviar) { enviar.style.display = ''; enviar.disabled = false; enviar.textContent = 'Enviarme el código 📧'; }
     const re = $('verif-correo-reenviar'); if (re) { re.hidden = true; re.disabled = false; }
+    const fila = $('verif-correo-fila'); if (fila) fila.style.display = '';
+    const ayu = $('verif-correo-ayuda'); if (ayu) ayu.style.display = '';
     const inp = $('verif-correo-codigo'); if (inp) inp.disabled = false;
     const conf = $('verif-correo-confirmar'); if (conf) { conf.style.display = ''; conf.textContent = 'Confirmar ✅'; }
     clearInterval(verifCorreoTimer);
@@ -3249,6 +3256,12 @@ async function enviarCodigoCorreo() {
 }
 
 // El correo cambió: volvemos al estado inicial y consultamos
+document.addEventListener('blur', (ev) => {
+    if (ev.target && ev.target.id === 'checkout-verif-email' && ev.target.value) {
+        setTimeout(() => { try { revisarPanelCorreo(); } catch (_x) { } }, 150);
+    }
+}, true);
+
 document.addEventListener('change', (ev) => {
     if (ev.target && ev.target.id === 'checkout-verif-email') {
         pintarCorreoInicial();
@@ -4623,6 +4636,9 @@ document.getElementById('open-login').addEventListener('click', (e) => {
     showLoginForm(); openModal('auth');
 });
 document.getElementById('open-register').addEventListener('click', (e) => {
+    // Al abrir, preguntamos si ese correo ya está confirmado: si lo está,
+    // no se le ofrece ningún código (era la confusión de "no me llega").
+    setTimeout(() => { try { revisarPanelCorreo(); } catch (_x) { } }, 600);
     e.preventDefault(); userMenu.classList.remove('user-menu--open');
     document.getElementById('login-form').style.display = 'none';
     document.getElementById('register-form').style.display = '';

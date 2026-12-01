@@ -637,7 +637,7 @@
                             💗 Te mandamos un código de 6 números a tu correo. 🔒
                         </div>
                         <div id="verif-correo-vence" style="font-size:.76rem;color:#b45309;font-weight:700;margin:-4px 0 10px;min-height:17px;"></div>
-                        <div style="display:flex;gap:8px;margin-bottom:10px;">
+                        <div id="verif-correo-fila" style="display:flex;gap:8px;margin-bottom:10px;">
                             <input id="verif-correo-codigo" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code"
                                    placeholder="• • • • • •"
                                    style="flex:1;padding:12px;border:1.5px solid #d0d9ff;border-radius:10px;font-size:1.1rem;text-align:center;letter-spacing:6px;">
@@ -656,7 +656,7 @@
                                 style="display:block;width:100%;margin-top:9px;padding:11px;border:1.5px solid #3a52a8;border-radius:10px;background:#fff;color:#3a52a8;font-weight:700;font-size:.84rem;cursor:pointer;">
                             🔄 Reenviar código
                         </button>
-                        <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:9px;">
+                        <div id="verif-correo-ayuda" style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:9px;">
                             <small style="font-size:.73rem;color:#6b7280;line-height:1.45;flex:1;min-width:180px;">
                                 ¿No te llegó? Mirá en <b>Spam</b> o <b>Promociones</b>. Pasados <b>30 s</b> podés pedir otro código con el mismo botón.
                             </small>
@@ -1481,6 +1481,6 @@
 
 <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="scripts.js?v=20261130registro"></script>
+<script src="scripts.js?v=20261130verificado"></script>
 </body>
 </html>
