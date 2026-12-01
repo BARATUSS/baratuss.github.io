@@ -80,7 +80,7 @@
                     <td>
                         <b>${DIAS[d.getDay()].slice(0, 3)} ${d.getDate()} ${MESES[d.getMonth()]}</b>
                         ${esHoy ? ' <span class="chip chip--ok">hoy</span>' : ''}
-                        ${sinAsignar ? ' <span class="chip chip--warn" title="Sin responsable asignado">⚠ sin asignar</span>' : ''}
+                        ${sinAsignar ? ' <span class="chip" title="Usa el default">por defecto</span>' : ''}
                     </td>
                     <td>
                         <select class="ed-canal" style="width:100%;padding:6px;border-radius:8px;border:1px solid var(--border,#ddd)">
