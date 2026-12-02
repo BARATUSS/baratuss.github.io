@@ -234,6 +234,128 @@ async function enviarWALista(telefono: string, nombre: string): Promise<boolean>
   } catch (_e) { return false; }
 }
 
+/* ===== Botoneras y listas genéricas (para el flujo de cambio de entrega) ===== */
+async function enviarBotonera(tel: string, texto: string, botones: { id: string; titulo: string }[], cabecera = ''): Promise<boolean> {
+  try {
+    const r = await fetch('https://graph.facebook.com/v21.0/' + PHONE_ID + '/messages', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + WA_TOKEN, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp', to: tel, type: 'interactive',
+        interactive: {
+          type: 'button',
+          ...(cabecera ? { header: { type: 'text', text: cabecera.slice(0, 60) } } : {}),
+          body: { text: texto },
+          action: { buttons: botones.slice(0, 3).map(b => ({ type: 'reply', reply: { id: b.id, title: String(b.titulo).slice(0, 20) } })) },
+        },
+      }),
+    });
+    const d = await r.json();
+    if (!d?.messages) console.log('BTN fallo', JSON.stringify(d).slice(0, 200));
+    return !!d?.messages;
+  } catch (_e) { return false; }
+}
+
+async function enviarListaOpciones(tel: string, cabecera: string, cuerpo: string, filas: { id: string; title: string; description?: string }[], botonLista = 'Ver opciones'): Promise<boolean> {
+  try {
+    const r = await fetch('https://graph.facebook.com/v21.0/' + PHONE_ID + '/messages', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + WA_TOKEN, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp', to: tel, type: 'interactive',
+        interactive: {
+          type: 'list',
+          header: { type: 'text', text: cabecera.slice(0, 60) },
+          body: { text: cuerpo },
+          footer: { text: 'BARATUSS' },
+          action: { button: botonLista.slice(0, 20), sections: [{ title: 'Opciones', rows: filas.slice(0, 10) }] },
+        },
+      }),
+    });
+    const d = await r.json();
+    return !!d?.messages;
+  } catch (_e) { return false; }
+}
+
+/* Días y horas que hay en el calendario, para reagendar sin inventar nada */
+async function diasDisponibles(): Promise<{ fecha: string; lugar: string; desde: string; hasta: string }[]> {
+  const { data } = await supabase.from('lugares_entrega')
+    .select('nombre, dia, hora_desde, hora_hasta, activo, orden').eq('activo', true).order('orden', { ascending: true });
+  const lugares = (data || []) as any[];
+  if (!lugares.length) return [];
+  const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+  const hoy = new Date(Date.now() - 6 * 3600000);   // hora El Salvador
+  const out: { fecha: string; lugar: string; desde: string; hasta: string }[] = [];
+  for (let i = 1; i <= 21 && out.length < 10; i++) {
+    const d = new Date(hoy.getTime() + i * 86400000);
+    const nombreDia = DIAS[d.getDay()];
+    const iso = d.toISOString().slice(0, 10);
+    for (const l of lugares) {
+      if (String(l.dia || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '') ===
+          nombreDia.normalize('NFD').replace(/[\u0300-\u036f]/g, '')) {
+        out.push({ fecha: iso, lugar: String(l.nombre), desde: String(l.hora_desde || '').slice(0, 5), hasta: String(l.hora_hasta || '').slice(0, 5) });
+      }
+    }
+  }
+  return out.slice(0, 10);
+}
+
+function horasDe(desde: string, hasta: string): string[] {
+  const mM = /^(\d{1,2}):(\d{2})$/.exec(desde || ''), mH = /^(\d{1,2}):(\d{2})$/.exec(hasta || '');
+  if (!mM || !mH) return [];
+  let m = Number(mM[1]) * 60 + Number(mM[2]);
+  const fin = Number(mH[1]) * 60 + Number(mH[2]);
+  const out: string[] = [];
+  for (let i = 0; m < fin && i < 12; i++, m += 30) {
+    out.push(String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'));
+  }
+  return out;
+}
+
+/* Deja el pedido como cancelado y libera la pieza. Devolución SOLO si pagó con tarjeta. */
+async function cancelarPorCliente(ref: string, motivo: string, tel: string): Promise<{ ok: boolean; tarjeta: boolean }> {
+  const { data: ord } = await supabase.from('orders').select('*').eq('reference', ref).maybeSingle();
+  if (!ord) return { ok: false, tarjeta: false };
+  const metodos = String((ord as any).payment_method || (ord as any).payment_status || '').toLowerCase();
+  const pagadoTarjeta = /tarjeta|card|wompi|stripe/.test(metodos) || /pagado|aprobado|completado/.test(String((ord as any).payment_status || '').toLowerCase());
+
+  // piezas de vuelta al inventario
+  const { data: filas } = await supabase.from('despachos').select('id, inventory_id, qty').eq('order_reference', ref);
+  for (const f of (filas || []) as any[]) {
+    if (f.inventory_id) {
+      try { await supabase.rpc('devolver_stock', { p_id: Number(f.inventory_id), p_qty: Number(f.qty || 1) }); } catch (_e) { /* sigue */ }
+    }
+  }
+
+  await supabase.from('orders').update({ status: 'cancelado', updated_at: new Date().toISOString(), contingencia_activo: false }).eq('reference', ref);
+  await supabase.from('despachos').update({ estado_logistico: 'cancelado', updated_at: new Date().toISOString() }).eq('order_reference', ref);
+
+  if (pagadoTarjeta) {
+    try {
+      await supabase.from('reembolsos').insert({
+        order_reference: ref,
+        customer_name: (ord as any).customer_name,
+        customer_phone: (ord as any).customer_phone,
+        monto: Number((ord as any).total || 0),
+        motivo: 'cliente canceló · ' + motivo,
+        metodo: 'tarjeta',
+        estado: 'pendiente',
+        notas: 'Generado desde WhatsApp el ' + new Date().toISOString(),
+      });
+    } catch (e) { console.log('reembolso error', String(e)); }
+  }
+
+  await avisarTelegram('🚫 CLIENTE CANCELÓ\n\nPedido: ' + ref + '\nCliente: ' + (ord as any).customer_name +
+    '\nMotivo: ' + motivo + '\nPieza: devuelta al stock' +
+    (pagadoTarjeta ? '\n💳 PAGÓ CON TARJETA → devolución pendiente de $' + Number((ord as any).total || 0).toFixed(2) : '\n💵 Efectivo: no se devuelve dinero (no había pagado)'));
+
+  const despues = pagadoTarjeta
+    ? 'Tu pedido quedó cancelado y ya preparamos la *devolución a tu tarjeta* (5 a 10 días hábiles).'
+    : 'Tu pedido quedó cancelado. No se te cobró nada.';
+  await responderWhatsApp(tel, 'Listo 💛 ' + despues + '\n\nGracias por avisarnos. Te esperamos pronto en Baratuss 🛍️');
+  return { ok: true, tarjeta: pagadoTarjeta };
+}
+
 // ===== MENÚ PRINCIPAL DUDU (30-sep-2026, doc "MENÚ PRINCIPAL — DUDU / BARATUSS") =====
 // Cuando un cliente escribe SIN un pedido activo, se le orienta con este menú o se responde
 // su consulta directa (intención clara). Todo se consulta de Supabase/config, nunca se inventa.
@@ -983,6 +1105,105 @@ serve(async (req) => {
             const respondidoConf = notas.includes('RESP-CONF') || notas.includes('RESP-OK');
             const respondidoPreg = notas.includes('PREG-RESP');
 
+            /* ===== CAMBIO DE ENTREGA: reagendar o cancelar ===== */
+            const btnId = String(msg.interactive?.button_reply?.id || msg.interactive?.list_reply?.id || '');
+            if (btnId === 'cam_reag' || btnId === 'cam_canc' || btnId.startsWith('rg_d|') ||
+                btnId.startsWith('rg_h|') || btnId.startsWith('canc_')) {
+              const refP = String((desp as any).order_reference || '');
+              let n2 = String((desp as any).notas || '');
+
+              if (btnId === 'cam_reag') {
+                const dias = await diasDisponibles();
+                if (!dias.length) {
+                  await responderWhatsApp(tel, 'Por ahora no hay días abiertos en el calendario 🙏 Te escribe Cindy para coordinar.');
+                } else {
+                  const filas = dias.map(d => {
+                    const f = new Date(d.fecha + 'T12:00:00');
+                    const etq = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'][f.getDay()] + ' ' + f.getDate() + '/' + (f.getMonth() + 1);
+                    return { id: ('rg_d|' + d.fecha + '|' + d.lugar + '|' + d.desde + '|' + d.hasta).slice(0, 200), title: (etq + ' · ' + d.lugar).slice(0, 24), description: d.desde + ' a ' + d.hasta };
+                  });
+                  await enviarListaOpciones(tel, 'Reagendar entrega', 'Elegí el día y el lugar que te sirva 👇', filas, 'Ver días');
+                }
+                n2 += '\n📅 REAG-PEDIDO ' + sello;
+                await supabase.from('despachos').update({ notas: n2.trim().slice(-4000), visto: false }).eq('id', (desp as any).id);
+                respondidos++;
+                continue;
+              }
+
+              if (btnId === 'cam_canc') {
+                await enviarListaOpciones(tel, 'Cancelar el pedido',
+                  '¿Me contás por qué lo cancelás? 💛 Así lo dejamos anotado.',
+                  [
+                    { id: 'canc_ya', title: 'Ya no lo quiero', description: 'Cancelo el pedido y libero la pieza' },
+                    { id: 'canc_precio', title: 'El precio / el envío', description: 'Me pareció caro' },
+                    { id: 'canc_otra', title: 'Otra razón', description: 'Prefiero contarlo por acá' },
+                    { id: 'canc_reag2', title: 'Mejor reagendar', description: 'Quiero cambiar el día' },
+                  ], 'Ver motivos');
+                n2 += '\n📅 CANC-PREGUNTA ' + sello;
+                await supabase.from('despachos').update({ notas: n2.trim().slice(-4000), visto: false }).eq('id', (desp as any).id);
+                respondidos++;
+                continue;
+              }
+
+              if (btnId === 'canc_reag2') {
+                const dias = await diasDisponibles();
+                const filas = dias.map(d => {
+                  const f = new Date(d.fecha + 'T12:00:00');
+                  const etq = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'][f.getDay()] + ' ' + f.getDate() + '/' + (f.getMonth() + 1);
+                  return { id: ('rg_d|' + d.fecha + '|' + d.lugar + '|' + d.desde + '|' + d.hasta).slice(0, 200), title: (etq + ' · ' + d.lugar).slice(0, 24), description: d.desde + ' a ' + d.hasta };
+                });
+                await enviarListaOpciones(tel, 'Reagendar entrega', 'Elegí el día y el lugar que te sirva 👇', filas, 'Ver días');
+                respondidos++;
+                continue;
+              }
+
+              if (btnId.startsWith('rg_d|')) {
+                const [, fecha, lugar, desde, hasta] = btnId.split('|');
+                const horas = horasDe(desde, hasta);
+                const filas = horas.map(h => ({ id: ('rg_h|' + fecha + '|' + lugar + '|' + desde + '|' + hasta + '|' + h).slice(0, 200), title: h }));
+                await enviarListaOpciones(tel, 'Elegí la hora', 'Día ' + fecha + ' en ' + lugar + '. Turnos de 30 minutos 👇', filas, 'Ver horas');
+                n2 += '\n📅 REAG-DIA ' + sello + ': ' + fecha + ' ' + lugar;
+                await supabase.from('despachos').update({ notas: n2.trim().slice(-4000), visto: false }).eq('id', (desp as any).id);
+                respondidos++;
+                continue;
+              }
+
+              if (btnId.startsWith('rg_h|')) {
+                const [, fecha, lugar, desde, hasta, hora] = btnId.split('|');
+                const f = new Date(fecha + 'T12:00:00');
+                const nombres = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+                const destinoNuevo = nombres[f.getDay()].slice(0, 3) + ' — ' + lugar + ' (' + desde + '-' + hasta + ') · ' + hora;
+                const anterior = String((desp as any).destino || '');
+                await supabase.from('despachos').update({
+                  fecha_programada: fecha,
+                  destino: destinoNuevo,
+                  reprogramado_de: anterior,
+                  estado_logistico: 'pendiente-preparacion',
+                  updated_at: new Date().toISOString(),
+                }).eq('order_reference', refP);
+                await supabase.from('orders').update({ status: 'pendiente', delivery_point: lugar, updated_at: new Date().toISOString() }).eq('reference', refP);
+                n2 += '\n✅ REAG-OK ' + sello + ': ' + destinoNuevo;
+                await supabase.from('despachos').update({ notas: n2.trim().slice(-4000), visto: false }).eq('id', (desp as any).id);
+                await responderWhatsApp(tel, '¡Listo ' + nombre + '! 💛 Quedó reagendada.\n\n📅 *' + destinoNuevo + '*\n📦 Pedido ' + refP + '\n\nTe escribo de nuevo un día antes para confirmar.');
+                await avisarTelegram('🔄 CLIENTE REAGENDÓ\n\nPedido: ' + refP + '\nNuevo: ' + destinoNuevo + '\nAntes: ' + anterior);
+                respondidos++;
+                continue;
+              }
+
+              if (btnId === 'canc_ya' || btnId === 'canc_precio' || btnId === 'canc_otra') {
+                const motivos: Record<string, string> = {
+                  canc_ya: 'ya no lo quiero',
+                  canc_precio: 'el precio / el costo de envío',
+                  canc_otra: 'otra razón',
+                };
+                await cancelarPorCliente(refP, motivos[btnId] || 'sin motivo', tel);
+                n2 += '\n🚫 CANCELADO ' + sello + ': ' + (motivos[btnId] || '');
+                await supabase.from('despachos').update({ notas: n2.trim().slice(-4000), visto: false }).eq('id', (desp as any).id);
+                respondidos++;
+                continue;
+              }
+            }
+
             if (clase === 'confirmacion') {
               if (!notas.includes('✅ CONF')) notas += '\n✅ CONF ' + sello + ': ' + texto;
               if (!respondidoConf) {
@@ -1017,6 +1238,19 @@ serve(async (req) => {
 
             } else if (clase === 'cambio') {
               notas += '\n🔄 REPROG ' + sello + ': ' + texto;
+              /* Primero se le pregunta qué quiere hacer: reagendar o cancelar. */
+              const yaPreguntado = (notas.match(/📅 CAMBIO-PREG/g) || []).length;
+              if (yaPreguntado === 0) {
+                const okBtn = await enviarBotonera(tel,
+                  'Sin problema ' + nombre + ' 💛 ¿Qué preferís hacer con tu pedido?',
+                  [{ id: 'cam_reag', titulo: 'Reagendar' }, { id: 'cam_canc', titulo: 'Cancelar' }], 'Tu entrega');
+                if (okBtn) { notas += '\n📅 CAMBIO-PREG ' + sello; respondidos++; }
+                await supabase.from('despachos').update({ notas: notas.trim().slice(-4000), visto: false }).eq('id', (desp as any).id);
+                cruzados++;
+                await avisarTelegram('🔄 CLIENTE NO PODRÁ\n\nPedido: ' + (desp as any).order_reference +
+                  '\nCliente: ' + (desp as any).customer_name + '\nSe le preguntó: reagendar o cancelar.');
+                continue;
+              }
               // Menú de ventanas: se envía la primera vez, y se reenvía si el cliente insiste (pudo perderlo). Máximo 2 envíos.
               const enviosMenu = (notas.match(/📤 MENU-VENT/g) || []).length;
               const vecesPideCambio = (notas.match(/🔄 REPROG/g) || []).length;
