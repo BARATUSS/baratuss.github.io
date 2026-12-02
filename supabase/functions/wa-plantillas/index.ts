@@ -83,6 +83,8 @@ serve(async (req) => {
         nombre: t.name, estado: t.status, categoria: t.category, idioma: t.language,
         botones: (t.components || []).filter((c: any) => c.type === 'BUTTONS')
           .flatMap((c: any) => (c.buttons || []).map((x: any) => x.text)),
+        cuerpo: ((t.components || []).find((c: any) => c.type === 'BODY') || {}).text || '',
+        variables: (((t.components || []).find((c: any) => c.type === 'BODY') || {}).text || '').match(/\{\{\d+\}\}/g)?.length || 0,
       }));
       return json({ ok: true, waba, plantillas: lista });
     }

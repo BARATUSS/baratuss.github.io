@@ -23,7 +23,8 @@ const PLANTILLAS: Record<string, string[]> = {
   // ⚠️ Las versiones viejas tienen los emojis rotos (?): apenas Meta apruebe las v3,
   // el sistema las usa solo, sin tocar nada más.
   agradecimiento: ['pedido_confirmado_baratuss_v4', 'pedido_confirmado_baratuss_v3', 'pedido_confirmado_baratuss_v2', 'pedido_confirmado_baratuss'],
-  recordatorio: ['recordatorio_entrega_baratuss_v3', 'recordatorio_entrega_baratuss_v2', 'recordatorio_entrega_baratuss'],
+  recordatorio: ['recordatorio_entrega_botones', 'recordatorio_entrega_baratuss_v3', 'recordatorio_entrega_baratuss_v2', 'recordatorio_entrega_baratuss'],
+  confirmacion: ['confirmacion_entrega_botones', 'recordatorio_entrega_baratuss_v3', 'recordatorio_entrega_baratuss_v2', 'recordatorio_entrega_baratuss'],
   retiro: ['pedido_listo_retiro_baratuss_v3', 'pedido_listo_retiro_baratuss_v2', 'pedido_listo_retiro_baratuss'],
   gracias: ['gracias_entrega_baratuss'],
 };
@@ -70,7 +71,15 @@ async function enviarConRespaldo(tel: string, paso: string, params: string[], et
   for (const p of candidatas) {
     // Las v4 llevan un parámetro más (la entrega). Las viejas, no: si se las mandamos,
     // Meta las rechaza. Así cada versión recibe exactamente lo que espera.
-    const usar = (p.includes('_v4') && extra.length) ? params.concat(extra) : params;
+    /* Cada plantilla tiene su propio número de variables:
+       · recordatorio_entrega_botones → nombre, fecha, lugar
+       · confirmacion_entrega_botones → nombre, lugar
+       · v4 → lleva un parámetro más (la entrega)
+       · las viejas → las tres de siempre */
+    let usar = params;
+    if (p === 'confirmacion_entrega_botones') usar = [params[0], params[2] || params[1]];
+    else if (p === 'recordatorio_entrega_botones') usar = [params[0], params[1], params[2]];
+    else if (p.includes('_v4') && extra.length) usar = params.concat(extra);
     const wamid = await enviarPlantilla(tel, p, usar, etiqueta);
     if (wamid) return { wamid, plantilla: p, texto: '(plantilla: ' + p + ')' };
   }
@@ -484,7 +493,7 @@ serve(async (_req) => {
       const minutos = (hi - hora) * 60;
       if (minutos >= 0 && minutos <= 120) {
         if (await reclamarPedido(ref, notas, '📤 CONF-2H ' + sello, 'CONF-2H')) {
-          const env = await enviarPaso(tel, 'recordatorio', [nombre, 'HOY ' + destino, destino], 'CONFIRMACION-2H',
+          const env = await enviarPaso(tel, 'confirmacion', [nombre, 'HOY ' + destino, destino], 'CONFIRMACION-2H',
             textoNatural('confirmacion', nombre, ref, '', 'HOY', destino));
           if (env) {
             await registrarSaliente(env.wamid, tel, env.plantilla, ref, env.texto || '');
