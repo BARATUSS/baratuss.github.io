@@ -87,7 +87,8 @@
     function pagoPendiente(o) {
         const ps = String(o.payment_status || '').toLowerCase();
         const pm = String(o.payment_method || '').toLowerCase();
-        const esTarjeta = /tarjeta|wompi|card/.test(pm) || !!o.transaction_id || ps === 'aprobado';
+        const esTarjeta = /tarjeta|wompi|card/.test(pm) || !!o.transaction_id || ps === 'aprobado'
+            || (!pm && ps === 'pendiente');
         return esTarjeta && !/aprobado|pagado|completado/.test(ps);
     }
 

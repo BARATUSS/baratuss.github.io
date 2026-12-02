@@ -602,14 +602,18 @@ const REAL = {
                Antes todo caía en "efectivo" y se veía como si fuera a cobrar en la entrega. */
             const pmTxt = String(o.payment_method || '').toLowerCase();
             const psTxt = String(o.payment_status || '').toLowerCase();
+            /* Si no hay forma de pago guardada y el pedido quedó en 'pendiente',
+               vino de la pasarela: es tarjeta. (Efectivo y transferencia siempre se guardan.) */
             const esTarjeta = /tarjeta|wompi|card|visa|master/.test(pmTxt)
                 || !!o.transaction_id
-                || psTxt === 'aprobado';
+                || psTxt === 'aprobado'
+                || (!pmTxt && psTxt === 'pendiente');
             const pagoPendiente = esTarjeta && !/aprobado|pagado|completado/.test(psTxt);
 
             return {
                 id: 'sb-' + o.id,
                 reference: o.reference,
+                token: o.qr_token || null,
                 sb_id: o.id,
                 customer_name: o.customer_name || 'Cliente',
                 customer_phone: o.customer_phone || '',

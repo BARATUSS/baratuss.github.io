@@ -28,11 +28,11 @@ serve(async (req) => {
   let body: any = {};
   try { body = await req.json(); } catch (_e) { /* sin body */ }
 
-  // ===== RESERVAR (5 minutos para el cliente que llego primero) =====
+  // ===== RESERVAR (10 minutos para el cliente que llego primero) =====
   if (ruta === 'reservar') {
     const items = Array.isArray(body.items) ? body.items : [];
     const token = String(body.token || '');
-    const minutos = Number(body.minutos) || 5;
+    const minutos = Number(body.minutos) || 10;
     if (!items.length || !token) return json({ ok: false, error: 'faltan_datos' });
 
     for (const it of items) {

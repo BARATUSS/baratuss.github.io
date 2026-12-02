@@ -1077,7 +1077,7 @@ async function reservarMiCarrito(items) {
             body: JSON.stringify({
                 items: items.map(i => ({ id: i.id, qty: i.qty || 1 })),
                 token: sessionToken(),
-                minutos: 5
+                minutos: RESERVA_MINUTOS
             })
         });
     } catch (_e) { /* si falla la red, no se bloquea la compra */ }
@@ -2205,7 +2205,8 @@ function pkgSeguimiento(o, d, incs) {
     const abierta = incs.find(i => ['resuelto', 'resuelta', 'anulada', 'cancelado_cliente'].indexOf(String(i.estado)) === -1);
     const ps2 = String(o.payment_status || '').toLowerCase();
     const pm2 = String(o.payment_method || '').toLowerCase();
-    const tarjeta2 = /tarjeta|wompi|card/.test(pm2) || !!o.transaction_id || ps2 === 'aprobado';
+    const tarjeta2 = /tarjeta|wompi|card/.test(pm2) || !!o.transaction_id || ps2 === 'aprobado'
+        || (!pm2 && ps2 === 'pendiente');
     const pagoPend = tarjeta2 && !/aprobado|pagado|completado/.test(ps2);
     const e = String((d && d.estado_logistico) || o.status || '');
     let actual = 1;
@@ -2390,9 +2391,9 @@ function showC807Address() {
     }
 }
 
-// ===== RESERVA DE STOCK (5 minutos) — Fase 1+2 entregas =====
+// ===== RESERVA DE STOCK (10 minutos) — Fase 1+2 entregas =====
 const STOCK_API_URL = 'https://lizybztwnlrlvsrmgnug.functions.supabase.co/stock-api';
-const RESERVA_MINUTOS = 5;
+const RESERVA_MINUTOS = 10;
 let reservaTimerId = null;
 
 function sessionToken() {
@@ -4541,7 +4542,7 @@ function showTicket(data) {
                 factura_nombre: data.factura_nombre, factura_nit: data.factura_nit,
                 factura_nrc: data.factura_nrc, factura_giro: data.factura_giro,
                 factura_direccion: data.factura_direccion, customer_email: data.customer_email,
-                ref: data.ref, items: data.items, total: data.total,
+                ref: data.ref, token: data.qr_token, items: data.items, total: data.total,
                 name: data.name, phone: data.phone, punto: data.punto,
             };
             const etiqueta = data.factura_tipo === 'ccf' ? 'comprobante de crédito fiscal' : 'factura de consumidor final';
@@ -4563,6 +4564,7 @@ function showTicket(data) {
             if (compBox) compBox.style.display = '';
             const qrPayload = JSON.stringify({
                 ref: data.ref,
+                t: data.qr_token || data.token || '',
                 total: Number(data.total || 0),
                 punto: data.punto || ''
             });

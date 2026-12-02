@@ -83,6 +83,16 @@ const MOTIVOS_CUPON: Record<string, string> = {
   no_corresponde: 'Ese cupón es de otro cliente',
 };
 
+/* Código opaco del pedido: el MISMO que va en el comprobante y en la etiqueta.
+   No se puede adivinar como la referencia, así que nadie falsifica una entrega. */
+function generarTokenQr(): string {
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const az = crypto.getRandomValues(new Uint8Array(10));
+  let t = '';
+  for (let i = 0; i < 10; i++) t += abc[az[i] % abc.length];
+  return t;
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
 
@@ -334,8 +344,10 @@ Deno.serve(async (req) => {
   const referencia = nuevaReferencia();
 
   // ------------------------------------------------------------ 7) PEDIDO
+  const qrToken = generarTokenQr();
   const pedido: Record<string, unknown> = {
     reference: referencia,
+    qr_token: qrToken,
     items,
     total,
     status: 'pendiente',
@@ -473,6 +485,7 @@ Deno.serve(async (req) => {
   return json({
     ok: true,
     reference: referencia,
+    qr_token: qrToken,
     ...desglose,
     stock_apartado: true,
   });

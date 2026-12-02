@@ -327,6 +327,8 @@ serve(async (req) => {
         referido_por_codigo: referidoAplicado, referido_descuento: descuentoReferido > 0 ? descuentoReferido : null,
         status: 'pendiente', payment_status: 'pendiente',
         payment_method: 'tarjeta',
+        qr_token: Array.from(crypto.getRandomValues(new Uint8Array(10)))
+            .map(n => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n % 32]).join(''),
         transaction_id: payData.idTransaccion || null,
         delivery_type: tipoEntrega,
         delivery_fee: envio,
