@@ -1693,6 +1693,53 @@ function renderOrderDetail(id) {
     $('ordError').classList.remove('modal-error--on');
 }
 
+/* Eliminar un pedido (solo pruebas): devuelve la pieza al stock y lo borra de la base */
+async function eliminarPedido(id) {
+    const o = Store.order(id);
+    if (!o) return;
+    if (!Store.can('order.advance')) { toast('Solo la administradora puede eliminar pedidos', true); return; }
+
+    const ok = confirm(
+        '¿Eliminar el pedido ' + o.reference + '?\n\n' +
+        '• Se borra de la base y de la lista\n' +
+        '• La pieza vuelve al stock\n' +
+        '• Se borran su despacho y sus contingencias\n\n' +
+        'No se puede deshacer. Usalo solo con pedidos de prueba.'
+    );
+    if (!ok) return;
+
+    const ref = o.reference;
+    try {
+        const filas = await REAL.tabla('despachos?select=id,inventory_id,qty&order_reference=eq.' + encodeURIComponent(ref)).catch(() => []) || [];
+        for (const f of filas) {
+            if (f.inventory_id) {
+                try { await REAL.escribir('POST', 'rpc/devolver_stock', { p_id: Number(f.inventory_id), p_qty: Number(f.qty || 1) }); } catch (e) { /* sigue */ }
+            }
+        }
+        await REAL.escribir('DELETE', 'incidencias_entrega?order_reference=eq.' + encodeURIComponent(ref));
+        await REAL.escribir('DELETE', 'despachos?order_reference=eq.' + encodeURIComponent(ref));
+        await REAL.escribir('DELETE', 'orders?reference=eq.' + encodeURIComponent(ref));
+
+        Store.orders = (Store.orders || []).filter(x => x.reference !== ref);
+        try { Store.saveOrders && Store.saveOrders(true); } catch (e) { }
+
+        if (typeof closeOrderDetail === 'function') closeOrderDetail();
+        renderPedidos();
+        renderSession();
+        toast('🗑 Pedido ' + ref + ' eliminado · pieza devuelta al stock');
+    } catch (e) {
+        toast('No se pudo eliminar: ' + e.message, true);
+    }
+}
+
+document.addEventListener('click', (ev) => {
+    const b = ev.target.closest && ev.target.closest('[data-delord]');
+    if (!b) return;
+    ev.stopPropagation();
+    ev.preventDefault();
+    eliminarPedido(b.getAttribute('data-delord'));
+}, true);
+
 function stateColor(st) {
     const c = (ORDER_STATE_META[st] || {}).color;
     return c === 'yellow' ? '#f1c40f' : c === 'blue' ? '#3498db' : c === 'green' ? '#27ae60'
@@ -1738,6 +1785,7 @@ function renderOrderActions(o) {
 
     if (!puede) {
         piezas.push('<span class="hint-line" style="margin:0;margin-right:auto;">🔒 Solo el administrador puede cambiar el estado</span>');
+        piezas.push(`<button class="btn btn--ghost btn--sm" data-delord="${o.id}" title="Borrar un pedido de prueba" style="color:#b9453a">🗑 Eliminar</button>`);
         piezas.push('<button class="btn btn--ghost" id="ordBtnClose">Cerrar</button>');
     } else {
         if (prev && !cerrado) {
