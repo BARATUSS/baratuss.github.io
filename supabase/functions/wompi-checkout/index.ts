@@ -326,6 +326,7 @@ serve(async (req) => {
         cupon_codigo: cuponAplicado, cupon_descuento: descuentoCupon || null,
         referido_por_codigo: referidoAplicado, referido_descuento: descuentoReferido > 0 ? descuentoReferido : null,
         status: 'pendiente', payment_status: 'pendiente',
+        payment_method: 'tarjeta',
         transaction_id: payData.idTransaccion || null,
         delivery_type: tipoEntrega,
         delivery_fee: envio,

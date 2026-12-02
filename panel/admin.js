@@ -1049,7 +1049,7 @@ let ORD_OPEN = null;
 
 const DELIVERY_LABEL = { domicilio: '🏠 Domicilio', retiro: '🏪 Punto de entrega', agencia: '🚚 Agencia' };
 const ENTREGA_TIPO_LABEL = { agencia: '🚚 Agencia', fisica: '🏍️ Entrega física' };
-const PAY_LABEL = { wompi: '💳 Wompi', efectivo: '💵 Efectivo' };
+const PAY_LABEL = { wompi: '💳 Tarjeta (Wompi)', tarjeta: '💳 Tarjeta', efectivo: '💵 Efectivo', transferencia: '💸 Transferencia' };
 const PAY_STATUS_LABEL = { aprobado: 'aprobado', pendiente: 'pendiente', pagado: 'pagado', rechazado: 'rechazado' };
 
 function renderPedidos() {
@@ -1198,7 +1198,12 @@ function renderOrdersTable() {
 
     const filaOrden = (o) => {
         const m = ORDER_STATE_META[o.state];
-        const next = Store.orderNext(o);
+        if (o.state === 'espera-pago') {
+        toast('⏳ Este pedido espera el pago en Wompi: no se alista hasta que el pago se confirme.', true);
+        return;
+    }
+
+    const next = Store.orderNext(o);
         const puede = Store.can('order.advance');
         const itemsTxt = o.items.map(i => `${i.icon || '📦'} ${i.name}`).join('<br>');
         const nItems = arr(o.items).reduce((a, i) => a + i.qty, 0);

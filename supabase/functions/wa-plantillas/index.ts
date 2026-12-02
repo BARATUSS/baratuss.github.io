@@ -89,6 +89,33 @@ serve(async (req) => {
       return json({ ok: true, waba, plantillas: lista });
     }
 
+    /* Enviar una plantilla a un número (para probar antes de que salga sola) */
+    if (accion === 'enviar') {
+      const plantilla = String(b.plantilla || '').trim();
+      const telefono = String(b.telefono || '').replace(/\D/g, '');
+      const params: string[] = Array.isArray(b.params) ? b.params.map((x: any) => String(x)) : [];
+      if (!plantilla) return json({ ok: false, error: 'falta la plantilla' }, 400);
+      if (telefono.length < 8) return json({ ok: false, error: 'teléfono inválido' }, 400);
+
+      const to = telefono.length === 8 ? '503' + telefono : telefono;
+      const cuerpo: any = {
+        messaging_product: 'whatsapp',
+        to,
+        type: 'template',
+        template: { name: plantilla, language: { code: 'es' } },
+      };
+      if (params.length) cuerpo.template.components = [{ type: 'body', parameters: params.map(t => ({ type: 'text', text: t })) }];
+
+      const r = await fetch(`${GRAPH}/${PHONE_ID}/messages`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${WA_TOKEN}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(cuerpo),
+      });
+      const d = await r.json();
+      const wamid = d?.messages?.[0]?.id || null;
+      return json({ ok: !!wamid, to, plantilla, wamid, respuesta: wamid ? undefined : d });
+    }
+
     if (accion === 'crear') {
       const nombre = String(b.nombre || '').trim();
       const texto = String(b.texto || '').trim();

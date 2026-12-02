@@ -2203,6 +2203,10 @@ function pkgSeguimiento(o, d, incs) {
         { t: 'Entregado', i: '📬', sub: '¡Ya lo tenés con vos!' }
     ];
     const abierta = incs.find(i => ['resuelto', 'resuelta', 'anulada', 'cancelado_cliente'].indexOf(String(i.estado)) === -1);
+    const ps2 = String(o.payment_status || '').toLowerCase();
+    const pm2 = String(o.payment_method || '').toLowerCase();
+    const tarjeta2 = /tarjeta|wompi|card/.test(pm2) || !!o.transaction_id || ps2 === 'aprobado';
+    const pagoPend = tarjeta2 && !/aprobado|pagado|completado/.test(ps2);
     const e = String((d && d.estado_logistico) || o.status || '');
     let actual = 1;
     if (abierta) actual = 1;
@@ -2269,9 +2273,9 @@ function pkgSeguimiento(o, d, incs) {
     return `<div style="margin-top:10px">
         <button type="button" data-pkg-toggle style="width:100%;text-align:left;cursor:pointer;display:flex;align-items:center;gap:8px;
             padding:9px 11px;border-radius:12px;border:1px solid #eee;background:#fafafa">
-            <span style="font-size:15px">${abierta ? '⚠️' : PASOS[actual].i}</span>
+            <span style="font-size:15px">${pagoPend ? '⏳' : (abierta ? '⚠️' : PASOS[actual].i)}</span>
             <span style="flex:1;min-width:0">
-                <span style="display:block;font-weight:800;font-size:13px;color:${abierta ? '#dc2626' : '#2563eb'}">${abierta ? 'En contingencia' : PASOS[actual].t}</span>
+                <span style="display:block;font-weight:800;font-size:13px;color:${pagoPend ? '#b45309' : (abierta ? '#dc2626' : '#2563eb')}">${pagoPend ? 'Esperando el pago' : (abierta ? 'En contingencia' : PASOS[actual].t)}</span>
                 ${d && d.destino ? `<span style="display:block;font-size:11.5px;color:#777">${d.destino}</span>` : ''}
             </span>
             <span data-pkg-rot style="font-size:11.5px;color:#888;white-space:nowrap">Ver detalle ▾</span>

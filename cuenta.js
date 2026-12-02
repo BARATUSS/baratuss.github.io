@@ -69,7 +69,8 @@
         'entregado': { txt: 'Entregado', icon: '📬', tono: '#16a34a' },
         'contingencia': { txt: 'En contingencia', icon: '⚠️', tono: '#dc2626' },
         'reprogramado': { txt: 'Reprogramado', icon: '📅', tono: '#f59e0b' },
-        'cancelado': { txt: 'Cancelado', icon: '✕', tono: '#dc2626' }
+        'cancelado': { txt: 'Cancelado', icon: '✕', tono: '#dc2626' },
+        'espera-pago': { txt: 'Esperando el pago', icon: '⏳', tono: '#f59e0b' }
     };
 
     const PASOS = [
@@ -82,8 +83,17 @@
 
     const ABIERTOS = new Set();
 
+    /* Pedido con tarjeta: no está "en preparación" hasta que Wompi confirma el pago */
+    function pagoPendiente(o) {
+        const ps = String(o.payment_status || '').toLowerCase();
+        const pm = String(o.payment_method || '').toLowerCase();
+        const esTarjeta = /tarjeta|wompi|card/.test(pm) || !!o.transaction_id || ps === 'aprobado';
+        return esTarjeta && !/aprobado|pagado|completado/.test(ps);
+    }
+
     function pasoDe(o, d, abierta) {
         const e = String((d && d.estado_logistico) || o.status || '');
+        if (pagoPendiente(o)) return 0;
         if (abierta) return 1;
         if (/entregado/.test(e)) return 4;
         if (/salio|en_ruta|en camino/.test(e)) return 3;
@@ -106,7 +116,8 @@
 
     function bloquePaquete(o, d, incs) {
         const abierta = incs.find(i => ['resuelto', 'resuelta', 'anulada', 'cancelado_cliente'].indexOf(String(i.estado)) === -1);
-        const clave = abierta ? 'contingencia' : (d ? String(d.estado_logistico || '') : String(o.status || ''));
+        const clave = pagoPendiente(o) ? 'espera-pago'
+            : (abierta ? 'contingencia' : (d ? String(d.estado_logistico || '') : String(o.status || '')));
         const m = MAPA_PAQUETE[clave] || { txt: 'En preparación', icon: '🔨', tono: '#2563eb' };
         const actual = pasoDe(o, d, abierta);
         const abierto = ABIERTOS.has(o.reference);
@@ -182,11 +193,11 @@
             </button>
 
             <div data-pkg-detalle style="display:${abierto ? 'block' : 'none'};margin-top:10px">
-                <div style="background:#eef4fc;border-radius:12px;padding:12px 14px;display:flex;gap:12px;align-items:flex-start">
-                    <span style="font-size:24px;line-height:1">${abierta ? '⚠️' : PASOS[actual].i}</span>
+                <div style="background:${pagoPendiente(o) ? '#fff7e6' : '#eef4fc'};border-radius:12px;padding:12px 14px;display:flex;gap:12px;align-items:flex-start">
+                    <span style="font-size:24px;line-height:1">${pagoPendiente(o) ? '⏳' : (abierta ? '⚠️' : PASOS[actual].i)}</span>
                     <div>
-                        <div style="font-weight:800;font-size:15px;color:#1f2937">${esc(abierta ? 'Hay una novedad con tu pedido' : PASOS[actual].t)}</div>
-                        <div style="font-size:12.5px;color:#55607a;margin-top:2px">${esc(abierta ? 'Te escribimos por WhatsApp para resolverlo juntas.' : PASOS[actual].sub)}</div>
+                        <div style="font-weight:800;font-size:15px;color:#1f2937">${esc(pagoPendiente(o) ? 'Esperando el pago' : (abierta ? 'Hay una novedad con tu pedido' : PASOS[actual].t))}</div>
+                        <div style="font-size:12.5px;color:#55607a;margin-top:2px">${esc(pagoPendiente(o) ? 'Tu pedido se alista en cuanto se confirme el pago con tarjeta. Si ya pagaste, se actualiza solo en unos minutos.' : (abierta ? 'Te escribimos por WhatsApp para resolverlo juntas.' : PASOS[actual].sub))}</div>
                     </div>
                 </div>
 
@@ -213,7 +224,7 @@
     async function cargarPedidos() {
         const cont = $('listaPedidos');
         const { data, error } = await sb.from('orders')
-            .select('id,reference,total,status,payment_status,created_at,delivery_point,delivery_type,items,factura_numero')
+            .select('id,reference,total,status,payment_status,payment_method,transaction_id,created_at,delivery_point,delivery_type,items,factura_numero')
             .eq('user_id', yo.id)
             .order('created_at', { ascending: false })
             .limit(60);

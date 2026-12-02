@@ -598,6 +598,15 @@ const REAL = {
             const historial = hist.map(x => Object.assign({}, x, { fecha: x.fecha && String(x.fecha).length <= 10 ? x.fecha + 'T12:00:00' : x.fecha }))
                 .sort((a2, b2) => new Date(a2.fecha || 0) - new Date(b2.fecha || 0));
 
+            /* Tarjeta: el pedido NO cuenta hasta que Wompi confirma el pago.
+               Antes todo caía en "efectivo" y se veía como si fuera a cobrar en la entrega. */
+            const pmTxt = String(o.payment_method || '').toLowerCase();
+            const psTxt = String(o.payment_status || '').toLowerCase();
+            const esTarjeta = /tarjeta|wompi|card|visa|master/.test(pmTxt)
+                || !!o.transaction_id
+                || psTxt === 'aprobado';
+            const pagoPendiente = esTarjeta && !/aprobado|pagado|completado/.test(psTxt);
+
             return {
                 id: 'sb-' + o.id,
                 reference: o.reference,
@@ -612,12 +621,12 @@ const REAL = {
                 delivery_fee: Number(o.delivery_fee) || 0,
                 agency: canal === 'agencia' ? 'Agencia C807' : null,
                 entrega_tipo: canal === 'punto' ? null : (canal === 'agencia' ? 'agencia' : 'fisica'),
-                payment_method: o.payment_method || (o.payment_status === 'efectivo' ? 'efectivo' : 'efectivo'),
+                payment_method: esTarjeta ? 'wompi' : (o.payment_method || 'efectivo'),
                 payment_status: o.payment_status || 'pendiente',
                 items, discount: Number(o.cupon_descuento) || 0,
                 subtotal: Math.round(subtotal * 100) / 100,
                 total: Number(o.total) || Math.round(subtotal * 100) / 100,
-                state: enCtg ? 'contingencia' : estado,
+                state: enCtg ? 'contingencia' : (pagoPendiente ? 'espera-pago' : estado),
                 prev_state: enCtg ? estado : null,
                 contingencia_estado: enCtg ? (ctgAbierta[o.reference] || 'contingencia') : null,
                 /* Marca PERMANENTE: la pieza ya se vendió con contingencia.

@@ -290,6 +290,7 @@ function buildStopSeed() {
 const ORDER_STATES = ['nuevo', 'preparacion', 'listo', 'salio', 'entregado'];
 
 const ORDER_STATE_META = {
+    'espera-pago': { label: 'Esperando pago',   color: 'yellow', icon: '⏳' },
     nuevo:       { label: 'Nuevo pedido',       color: 'yellow', icon: '🆕' },
     preparacion: { label: 'En preparación',     color: 'blue',   icon: '🔨' },
     listo:       { label: 'Listo para entrega', color: 'green',  icon: '✅' },
