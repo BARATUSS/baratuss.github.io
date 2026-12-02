@@ -1182,6 +1182,9 @@ serve(async (req) => {
                   updated_at: new Date().toISOString(),
                 }).eq('order_reference', refP);
                 await supabase.from('orders').update({ status: 'pendiente', delivery_point: lugar, updated_at: new Date().toISOString() }).eq('reference', refP);
+                /* Se borran los avisos viejos (recordatorio y confirmación) para que
+                   el motor vuelva a avisarle con la FECHA NUEVA. */
+                n2 = n2.split('\n').filter(l => !/📤 RECORD-AM|📤 RECORD-PM|📤 CONF-2H|📤 RESP-CONF|✅ CONF/.test(l)).join('\n');
                 n2 += '\n✅ REAG-OK ' + sello + ': ' + destinoNuevo;
                 await supabase.from('despachos').update({ notas: n2.trim().slice(-4000), visto: false }).eq('id', (desp as any).id);
                 await responderWhatsApp(tel, '¡Listo ' + nombre + '! 💛 Quedó reagendada.\n\n📅 *' + destinoNuevo + '*\n📦 Pedido ' + refP + '\n\nTe escribo de nuevo un día antes para confirmar.');
