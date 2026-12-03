@@ -1013,14 +1013,23 @@
     }
 
     function renderUsuarios() {
-        const activos = N.usuarios.filter(u => u.estado === 'activo').length;
+        /* No hay tabla de usuarios ni de roles en la base: no se inventan cuentas.
+           Las cuentas reales con acceso están en Clientes → Cuentas con acceso. */
+        N.usuarios = [];
+        const activos = 0;
         gid('usrKpis').innerHTML = `
             <div class="kpi"><div class="kpi__label">Usuarios</div><div class="kpi__value">${N.usuarios.length}</div><div class="kpi__sub">${activos} activos</div></div>
             <div class="kpi"><div class="kpi__label">Administradores</div><div class="kpi__value">${N.usuarios.filter(u => u.rol === 'admin').length}</div><div class="kpi__sub">acceso total</div></div>
             <div class="kpi kpi--good"><div class="kpi__label">Con doble factor</div><div class="kpi__value">${N.usuarios.filter(u => u.mfa).length}</div><div class="kpi__sub">2FA activo</div></div>
             <div class="kpi kpi--warn"><div class="kpi__label">Suspendidos</div><div class="kpi__value">${N.usuarios.filter(u => u.estado !== 'activo').length}</div><div class="kpi__sub">sin acceso</div></div>`;
 
-        gid('usrBody').innerHTML = N.usuarios.map(u => `<tr class="row-usr" data-usr="${u.id}">
+        gid('usrBody').innerHTML = `<tr><td colspan="6" style="padding:26px 14px;text-align:center;color:#a08d87">
+            <div style="font-size:1.6rem">👤</div>
+            <b>Todavía no hay usuarios del panel</b>
+            <div class="ng-mini" style="margin-top:6px;max-width:460px;margin-left:auto;margin-right:auto">
+                Esta pantalla es para las cuentas de trabajo (vendedores, bodega). Se activa cuando existan esos accesos.
+                Mientras tanto, las cuentas reales de clientas están en <b>Clientes → 🔐 Cuentas con acceso</b>.
+            </div></td></tr>` + N.usuarios.map(u => `<tr class="row-usr" data-usr="${u.id}">
             <td><b>${esc(u.nombre)}</b><div class="ng-mini">${esc(u.email)}</div></td>
             <td>${esc(ROL_LABEL[u.rol] || u.rol)}</td>
             <td><span class="locked">••••••••</span></td>
@@ -1105,6 +1114,8 @@
     }
 
     function renderAsesores() {
+        /* Igual que usuarios: sin tabla de asesores en la base, no se inventan ventas ni comisiones. */
+        N.asesores = [];
         const activos = N.asesores.filter(a => a.estado === 'activo');
         const ventas = arr(activos).reduce((x, a) => x + a.ventas, 0);
         const meta = arr(activos).reduce((x, a) => x + a.meta, 0);
@@ -1116,7 +1127,12 @@
             <div class="kpi"><div class="kpi__label">Comisiones</div><div class="kpi__value">${plata(comisiones)}</div><div class="kpi__sub">a pagar este mes</div></div>
             <div class="kpi kpi--warn"><div class="kpi__label">Avance de meta</div><div class="kpi__value">${meta ? Math.round(ventas / meta * 100) : 0}%</div><div class="kpi__sub">del equipo</div></div>`;
 
-        gid('aseBody').innerHTML = N.asesores.map(a => {
+        gid('aseBody').innerHTML = `<tr><td colspan="6" style="padding:26px 14px;text-align:center;color:#a08d87">
+            <div style="font-size:1.6rem">💼</div>
+            <b>Todavía no hay asesoras de venta</b>
+            <div class="ng-mini" style="margin-top:6px;max-width:460px;margin-left:auto;margin-right:auto">
+                Cuando definas comisiones, esta pantalla se llena con las ventas reales de cada asesora.
+            </div></td></tr>` + N.asesores.map(a => {
             const pct = a.meta ? Math.min(100, Math.round(a.ventas / a.meta * 100)) : 0;
             return `<tr class="row-ase" data-ase="${a.id}">
                 <td><b>${esc(a.nombre)}</b><div class="ng-mini">${esc(a.id)} · desde ${fmtFecha(a.desde)}</div></td>

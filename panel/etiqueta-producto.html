@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Etiquetas de producto · Baratuss</title>
+<style>
+    /* ---------- Etiqueta de producto: por defecto 50 × 30 mm ---------- */
+    @page { size: 50mm 30mm; margin: 0; }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+        font-family: Inter, "Segoe UI", system-ui, sans-serif;
+        background: #e9e9ee;
+        min-height: 100vh;
+        padding: 18px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 14px;
+    }
+
+    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+    .toolbar button, .toolbar a {
+        font: inherit; font-size: 13px; font-weight: 600;
+        padding: 9px 14px; border-radius: 9px;
+        border: 1px solid #d6d6de; background: #fff; color: #2b2b33;
+        text-decoration: none; cursor: pointer;
+    }
+    .toolbar button.primary { background: #ff9686; border-color: #ff9686; color: #3a1a14; }
+    .hint { font-size: 12px; color: #6b6b78; max-width: 62mm; text-align: center; line-height: 1.5; }
+
+    /* ---------- la etiqueta ---------- */
+    .label {
+        width: 50mm;
+        height: 30mm;
+        background: #fff;
+        color: #000;
+        padding: 1.6mm 2mm;
+        display: flex;
+        gap: 1.5mm;
+        align-items: stretch;
+        box-shadow: 0 4px 16px rgba(0,0,0,.16);
+        overflow: hidden;
+        break-after: page;
+        page-break-after: always;
+    }
+    .label:last-child { break-after: auto; page-break-after: auto; }
+
+    .lbl-txt { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: .6mm; }
+    .lbl-nom { font-size: 6.6pt; font-weight: 700; line-height: 1.1; text-transform: uppercase; letter-spacing: -.1pt; }
+    .lbl-color { font-size: 8pt; font-weight: 800; line-height: 1.1; }
+    .lbl-meta { font-size: 5.6pt; line-height: 1.15; color: #222; }
+    .lbl-code { font-size: 5.6pt; font-weight: 700; letter-spacing: .2pt; margin-top: .4mm; }
+    .lbl-qr { flex: 0 0 18mm; display: flex; align-items: center; justify-content: center; }
+    .lbl-qr svg { width: 18mm; height: 18mm; display: block; }
+
+    @media print {
+        body { background: #fff; padding: 0; gap: 0; display: block; }
+        .toolbar, .hint { display: none !important; }
+        .label { box-shadow: none; margin: 0; }
+    }
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+    <button class="primary" onclick="window.print()">🖨 Imprimir etiquetas</button>
+    <button onclick="window.close()">Cerrar</button>
+</div>
+<div class="hint" id="hint">Las etiquetas se imprimen una por etiqueta, de 50 × 30 mm.</div>
+
+<div id="hoja"></div>
+
+<script src="qr.js?v=20261203tag"></script>
+<script>
+(function () {
+    function param(nombre) {
+        const m = new URLSearchParams(location.search).get(nombre);
+        return m ? m : '';
+    }
+
+    function leerDatos() {
+        const d = param('d');
+        if (!d) return null;
+        try { return JSON.parse(decodeURIComponent(d)); } catch (e) { return null; }
+    }
+
+    function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function codigoItem(it) {
+        const base = String(it.k || it.s || 'PROD').replace(/\s+/g, '');
+        const color = String(it.c || '').trim();
+        return color ? (base + '/' + color) : base;
+    }
+
+    function etiqueta(it) {
+        const code = codigoItem(it).slice(0, 60);
+        let qr = '';
+        try { qr = QR.svg(code, 200, 2); } catch (e) { qr = '<div style="font-size:6pt">sin QR</div>'; }
+        const tallas = it.t && String(it.t).trim() ? String(it.t) : '';
+        return `<div class="label">
+            <div class="lbl-txt">
+                <div class="lbl-nom">${esc(it.n || 'Producto')}</div>
+                ${it.c ? `<div class="lbl-color">${esc(it.c)}</div>` : ''}
+                ${tallas ? `<div class="lbl-meta">Talla ${esc(tallas)}</div>` : ''}
+                <div class="lbl-code">${esc(code)}</div>
+            </div>
+            <div class="lbl-qr">${qr}</div>
+        </div>`;
+    }
+
+    function pintar() {
+        const datos = leerDatos();
+        const hoja = document.getElementById('hoja');
+        if (!datos || !datos.items || !datos.items.length) {
+            hoja.innerHTML = '<div class="hint">No vino ninguna etiqueta para imprimir.<br>Cerrá esta ventana y probá de nuevo.</div>';
+            return;
+        }
+        /* medidas configurables (por defecto 50 × 30 mm) */
+        const w = Number(datos.w) || 50, h = Number(datos.h) || 30;
+        let css = '@page { size: ' + w + 'mm ' + h + 'mm; margin: 0; }';
+        css += '.label{width:' + w + 'mm;height:' + h + 'mm;}';
+        const st = document.createElement('style');
+        st.textContent = css;
+        document.head.appendChild(st);
+
+        let html = '';
+        datos.items.forEach(it => {
+            const n = Math.max(1, Math.min(200, Number(it.q) || 1));
+            for (let i = 0; i < n; i++) html += etiqueta(it);
+        });
+        hoja.innerHTML = html;
+
+        const total = datos.items.reduce((a, it) => a + Math.max(1, Number(it.q) || 1), 0);
+        document.getElementById('hint').textContent = total + ' etiqueta' + (total === 1 ? '' : 's') + ' de ' + w + ' × ' + h + ' mm.';
+        if (String(param('auto')) === '1') setTimeout(() => window.print(), 500);
+    }
+
+    pintar();
+})();
+</script>
+</body>
+</html>

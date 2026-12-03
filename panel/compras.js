@@ -27,6 +27,7 @@
         insumos: [],
         cargando: false,
         error: '',
+        filtroProv: null,         // ver las facturas de un proveedor
         borrador: null            // compra en captura
     };
 
@@ -165,7 +166,12 @@
 
     function vistaFacturas() {
         if (!S.facturas.length) return '<div class="ng-vacio">Todavía no hay facturas registradas.</div>';
-        return `
+        const filtro = S.filtroProv ? S.proveedores.find(p => String(p.id) === String(S.filtroProv)) : null;
+        const lista = filtro ? S.facturas.filter(f => String(f.proveedor_id) === String(filtro.id)) : S.facturas;
+        const chipFiltro = filtro ? `<div class="cmp-nota" style="margin-bottom:10px">Facturas de <b>${esc(filtro.nombre)}</b> · ${lista.length}
+            <button class="btn btn--ghost btn--xs" id="cmpQuitarFiltro" style="margin-left:8px">ver todas</button></div>` : '';
+        if (filtro && !lista.length) return chipFiltro + '<div class="ng-vacio">Este proveedor todavía no tiene facturas registradas.</div>';
+        return chipFiltro + `
             <div class="cmp-card">
             <table class="cmp-tabla">
                 <thead><tr>
@@ -173,7 +179,7 @@
                     <th class="num">Total</th><th>Pago</th><th></th>
                 </tr></thead>
                 <tbody>
-                ${S.facturas.map(f => `
+                ${lista.map(f => `
                     <tr>
                         <td>${fecha(f.fecha_emision)}</td>
                         <td><b>${esc(nombreProv(f))}</b>
@@ -204,6 +210,8 @@
                         <input id="prvNrc" class="cmp-in" placeholder="123456-7"></label>
                     <label class="cmp-lab">Giro
                         <input id="prvGiro" class="cmp-in" placeholder="Venta de ropa al por mayor"></label>
+                    <label class="cmp-lab">Con quién se habla
+                        <input id="prvContacto" class="cmp-in" placeholder="Doña Marta"></label>
                     <label class="cmp-lab">Teléfono
                         <input id="prvTel" class="cmp-in" placeholder="2222-3333"></label>
                     <label class="cmp-lab">Correo
@@ -236,19 +244,32 @@
         return boton + form + `
             <div class="cmp-card">
             <table class="cmp-tabla">
-                <thead><tr><th>Proveedor</th><th>NIT / NRC</th><th>Contacto</th><th class="num">Compras</th><th></th></tr></thead>
+                <thead><tr><th>Proveedor</th><th>NIT / NRC</th><th>Contacto</th><th class="num">Compras</th><th class="num">Debe</th><th class="num">Última</th><th></th></tr></thead>
                 <tbody>
                 ${S.proveedores.map(p => {
-                    const compras = S.facturas.filter(f => String(f.proveedor_id) === String(p.id));
+                    const compras = S.facturas.filter(f => String(f.proveedor_id) === String(p.id))
+                        .sort((a, b2) => String(b2.fecha_emision).localeCompare(String(a.fecha_emision)));
                     const total = compras.reduce((a, f) => a + (Number(f.total) || 0), 0);
+                    const debe = compras.filter(f => f.estado_pago !== 'pagada')
+                        .reduce((a, f) => a + Math.max(0, (Number(f.total) || 0) - (Number(f.pagado) || 0)), 0);
+                    const ultima = compras[0] ? fecha(compras[0].fecha_emision) : null;
+                    const tel = String(p.telefono || '').replace(/[^0-9]/g, '');
                     return `<tr>
                         <td><b>${esc(p.nombre)}</b>${p.activo === false ? ' <span class="ng-mini">(inactivo)</span>' : ''}
                             ${p.giro ? `<div class="ng-mini">${esc(p.giro)}</div>` : ''}</td>
                         <td>${p.nit ? esc(p.nit) : '<span class="ng-mini" style="color:#b9453a">falta NIT</span>'}
                             ${p.nrc ? `<div class="ng-mini">NRC ${esc(p.nrc)}</div>` : ''}</td>
-                        <td>${esc(p.contacto || '—')}<div class="ng-mini">${esc(p.telefono || p.email || '')}</div></td>
+                        <td>${esc(p.contacto || '—')}
+                            <div class="ng-mini">${tel ? `<a href="tel:${tel}" style="color:inherit">${esc(p.telefono)}</a>` : ''}
+                            ${tel ? ` · <a href="https://wa.me/503${tel}" target="_blank" rel="noopener" style="color:inherit">WhatsApp</a>` : ''}
+                            ${p.email ? `<div>${esc(p.email)}</div>` : ''}</div></td>
                         <td class="num">${compras.length}<div class="ng-mini">${money(total)}</div></td>
-                        <td style="text-align:right"><button class="btn btn--ghost btn--xs" data-cmp-prov="${p.id}">✎ Datos fiscales</button></td>
+                        <td class="num">${debe > 0 ? `<b style="color:#b9453a">${money(debe)}</b><div class="ng-mini">por pagar</div>` : '<span class="ng-mini" style="color:#2f8f5b">al día</span>'}</td>
+                        <td class="num">${ultima ? `<span class="ng-mini">${ultima}</span>` : '<span class="ng-mini">—</span>'}</td>
+                        <td style="text-align:right;white-space:nowrap">
+                            <button class="btn btn--ghost btn--xs" data-cmp-verprov="${p.id}">Compras</button>
+                            <button class="btn btn--ghost btn--xs" data-cmp-prov="${p.id}">✎</button>
+                        </td>
                     </tr>`;
                 }).join('')}
                 </tbody>
@@ -410,17 +431,18 @@
                         <div><span class="ng-mini">Origen</span><br>${f.origen === 'saldo_inicial' ? 'Inventario de arranque' : 'Compra'}</div>
                     </div>
                     <table class="tbl" style="margin-top:14px">
-                        <thead><tr><th>#</th><th>Descripción</th><th>Va a</th><th class="num">Cant.</th><th class="num">Costo</th><th class="num">Total</th></tr></thead>
+                        <thead><tr><th>#</th><th>Descripción</th><th>Va a</th><th></th><th class="num">Cant.</th><th class="num">Costo</th><th class="num">Total</th></tr></thead>
                         <tbody>
                         ${(S.lineas || []).map(l => `<tr>
                             <td>${l.linea_no}</td>
                             <td>${esc(l.descripcion_original)}
                                 ${(l.tallas && l.tallas.length) ? `<div class="ng-mini">tallas ${esc(l.tallas.join(' · '))}</div>` : ''}</td>
                             <td><span class="ng-mini">${esc(l.clasificacion)}</span></td>
+                            <td>${l.clasificacion === 'mercancia' ? `<button class="btn btn--ghost btn--xs" data-cmp-tag="${l.id}" title="Imprimir etiquetas de esta línea">🏷</button>` : ''}</td>
                             <td class="num">${l.cantidad_facturada}</td>
                             <td class="num">${money(l.precio_unitario)}</td>
                             <td class="num">${money(l.total_linea)}</td>
-                        </tr>`).join('') || '<tr><td colspan="6" class="ng-mini">Cargando líneas…</td></tr>'}
+                        </tr>`).join('') || '<tr><td colspan="7" class="ng-mini">Cargando líneas…</td></tr>'}
                         </tbody>
                     </table>
                     <div style="text-align:right;margin-top:12px;font-size:.9rem">
@@ -581,6 +603,11 @@
             }
             if (id === 'prvCancelar') { const c = $('cmpProvCaja'); if (c) c.hidden = true; return; }
             if (id === 'prvGuardar') { guardarProveedor(); return; }
+            if (id === 'cmpQuitarFiltro') { S.filtroProv = null; pintar(); return; }
+            const tag = ev.target.getAttribute && ev.target.getAttribute('data-cmp-tag');
+            if (tag) { imprimirEtiquetas(tag); return; }
+            const verProv = ev.target.getAttribute && ev.target.getAttribute('data-cmp-verprov');
+            if (verProv) { S.filtroProv = verProv; S.tab = 'facturas'; pintar(); return; }
             if (id === 'cmpCerrarDet' || id === 'cmpCerrarDet2') { S.abierta = null; pintarDetalle(); return; }
             if (id === 'cmpAddLinea') {
                 S.borrador.lineas.push({ desc: '', clasificacion: 'mercancia', ref: '', cant: 1, costo: 0, sumar: true });
@@ -634,6 +661,24 @@
         });
     }
 
+    /* ---------- etiquetas por línea (una por color) ---------- */
+    function imprimirEtiquetas(lineaId) {
+        const l = (S.lineas || []).find(x => String(x.id) === String(lineaId));
+        if (!l) return;
+        const prod = S.productos.find(p => String(p.id) === String(l.inventory_id));
+        if (!prod) return alert('Esta línea no está vinculada a un producto del inventario.');
+        const item = {
+            n: prod.name,
+            c: l.color || '',
+            t: Array.isArray(prod.sizes) ? prod.sizes.join(' / ') : (prod.sizes || ''),
+            k: prod.sku || ('P' + prod.id),
+            q: Number(l.cantidad_facturada) || 1
+        };
+        const url = 'etiqueta-producto.html?d=' + encodeURIComponent(JSON.stringify({ items: [item] }));
+        const w = window.open(url, '_blank');
+        if (!w) alert('El navegador bloqueó la ventana. Permití las ventanas emergentes para imprimir etiquetas.');
+    }
+
     async function guardarProveedor() {
         const v = (id) => { const el = $(id); return el ? el.value.trim() : ''; };
         const nombre = v('prvNombre');
@@ -641,9 +686,19 @@
         const btn = $('prvGuardar');
         if (btn) { btn.disabled = true; btn.textContent = 'Guardando…'; }
         try {
+            const nit = v('prvNit');
+            if (nit) {
+                const ya = await get('proveedores?select=id,nombre&nit=eq.' + encodeURIComponent(nit));
+                if (ya && ya.length) {
+                    alert('Ese NIT ya está registrado con «' + ya[0].nombre + '».');
+                    if (btn) { btn.disabled = false; btn.textContent = 'Guardar proveedor'; }
+                    return;
+                }
+            }
             await post('proveedores', {
                 nombre,
-                nit: v('prvNit') || null,
+                contacto: v('prvContacto') || null,
+                nit: nit || null,
                 nrc: v('prvNrc') || null,
                 giro: v('prvGiro') || null,
                 telefono: v('prvTel') || null,
