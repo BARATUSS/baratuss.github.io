@@ -224,8 +224,8 @@ const Insumos = {
                 </div>
                 <div class="kpi">
                     <div class="kpi__label">Alcanza para</div>
-                    <div class="kpi__value">${alcanza}</div>
-                    <div class="kpi__sub">bolsa + etiqueta · ${Math.round(this.mezcla().grande * 100)}% grande</div>
+                    <div class="kpi__value">${lista.length ? alcanza : '—'}</div>
+                    <div class="kpi__sub">${lista.length ? 'bolsa + etiqueta · ' + Math.round(this.mezcla().grande * 100) + '% grande' : 'sin insumos cargados'}</div>
                 </div>
                 <div class="kpi ${bajos.length ? 'kpi--bad' : ''}">
                     <div class="kpi__label">Bajo el mínimo</div>
@@ -261,7 +261,40 @@ const Insumos = {
             <div class="page-head">
                 <div>
                     <h1>Insumos</h1>
-                    <p>Bolsas, etiquetas y papel: lo que se gasta empacando. Cada pedido descuenta una bolsa y una etiqueta.</p>
+                    <p>Bolsas, etiquetas y papel: lo que se gasta empacando. Solo aparece lo que cargues vos.</p>
+                </div>
+                <div><button class="btn btn--primary btn--sm" id="insNuevo">＋ Agregar insumo</button></div>
+            </div>
+
+            <div class="card" id="insFormCaja" hidden style="margin-bottom:14px">
+                <div class="card__head"><h3>Nuevo insumo</h3><span class="muted">Lo que comprás para empacar</span></div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px 14px;padding:14px 16px">
+                    <label class="cmp-lab">Nombre
+                        <input id="insNombre" class="cmp-in" placeholder="Bolsa kraft 25×35"></label>
+                    <label class="cmp-lab">Categoría
+                        <select id="insCat" class="cmp-in">
+                            <option value="empaque">Empaque</option>
+                            <option value="etiqueta">Etiqueta</option>
+                            <option value="marca">Marca</option>
+                            <option value="otro">Otro</option>
+                        </select></label>
+                    <label class="cmp-lab">Se mide en
+                        <select id="insUnidad" class="cmp-in">
+                            <option value="unidad">Unidad</option>
+                            <option value="rollo">Rollo</option>
+                            <option value="hoja">Hoja</option>
+                            <option value="metro">Metro</option>
+                        </select></label>
+                    <label class="cmp-lab">Cuántos tenés
+                        <input id="insStock" class="cmp-in cmp-in--n" type="number" min="0" step="1" value="0"></label>
+                    <label class="cmp-lab">Mínimo para avisar
+                        <input id="insMin" class="cmp-in cmp-in--n" type="number" min="0" step="1" value="0"></label>
+                    <label class="cmp-lab">Costo por unidad
+                        <input id="insCosto" class="cmp-in cmp-in--n" type="number" min="0" step="0.01" value="0"></label>
+                </div>
+                <div style="display:flex;gap:8px;justify-content:flex-end;padding:0 16px 16px">
+                    <button class="btn btn--ghost" id="insCancelar">Cancelar</button>
+                    <button class="btn btn--primary" id="insGuardar">Guardar insumo</button>
                 </div>
             </div>
             ${kpis}
@@ -284,7 +317,11 @@ const Insumos = {
                                 <th></th>
                             </tr>
                         </thead>
-                        <tbody>${filas}</tbody>
+                        <tbody>${lista.length ? filas : `<tr><td colspan="8" style="padding:26px 14px;text-align:center">
+                            <div style="font-size:.9rem;font-weight:700;margin-bottom:4px">No hay insumos cargados</div>
+                            <div class="muted" style="font-size:.78rem">No inventamos ninguno: acá solo aparece lo que vos cargues.
+                            Si querés controlar bolsas, etiquetas o cinta, agregalos con el botón de arriba.</div>
+                        </td></tr>`}</tbody>
                     </table>
                 </div>
             </div>
@@ -305,6 +342,81 @@ const Insumos = {
                 this.render();
             });
         });
+
+        /* ---- formulario para cargar un insumo de verdad ---- */
+        const caja = document.getElementById('insFormCaja');
+        const bn = document.getElementById('insNuevo');
+        if (bn) bn.onclick = () => {
+            caja.hidden = !caja.hidden;
+            if (!caja.hidden) { const n = document.getElementById('insNombre'); if (n) n.focus(); }
+        };
+        const bc = document.getElementById('insCancelar');
+        if (bc) bc.onclick = () => { caja.hidden = true; };
+        const bg = document.getElementById('insGuardar');
+        if (bg) bg.onclick = () => this.guardarInsumo();
+    },
+
+    _real() {
+        try { return window.REAL && REAL.modo() === 'real'; }
+        catch (e) { return false; }
+    },
+    _token() {
+        try {
+            const s = JSON.parse(localStorage.getItem('panel_sesion_baratuss') || 'null');
+            return (s && (s.access_token || s.token)) || null;
+        } catch (e) { return null; }
+    },
+
+    async guardarInsumo() {
+        const v = id => { const el = document.getElementById(id); return el ? el.value : ''; };
+        const nombre = String(v('insNombre')).trim();
+        if (nombre.length < 3) { if (typeof toast === 'function') toast('Escribí el nombre del insumo', true); return; }
+
+        const fila = {
+            sku: 'INS-' + Date.now().toString(36).toUpperCase().slice(-6),
+            nombre,
+            categoria: v('insCat') || 'otro',
+            unidad: v('insUnidad') || 'unidad',
+            stock: Number(v('insStock')) || 0,
+            minimo: Number(v('insMin')) || 0,
+            costo_unitario: Number(v('insCosto')) || 0,
+            activo: true
+        };
+        const btn = document.getElementById('insGuardar');
+        if (btn) { btn.disabled = true; btn.textContent = 'Guardando…'; }
+
+        try {
+            if (this._real()) {
+                const t = this._token();
+                if (!t) throw new Error('Iniciá sesión como administradora');
+                const r = await fetch(REAL.SB_URL + '/rest/v1/insumos', {
+                    method: 'POST',
+                    headers: {
+                        apikey: REAL.SB_ANON, Authorization: 'Bearer ' + t,
+                        'Content-Type': 'application/json', Prefer: 'return=representation'
+                    },
+                    body: JSON.stringify(fila)
+                });
+                if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.message || ('Error ' + r.status)); }
+                const filas = await REAL.tabla('insumos?select=*&order=id.asc');
+                Store.insumos = REAL.mapearInsumos(filas);
+            } else {
+                Store.insumos = (Store.insumos || []).concat([Object.assign({}, fila, {
+                    id: 'ins-' + Date.now(), tipo: fila.categoria, talla: '',
+                    unidad_compra: fila.unidad, contenido: 1,
+                    costo_pieza: fila.costo_unitario, por_pedido: 0
+                })]);
+                this.guardar();
+            }
+            const caja = document.getElementById('insFormCaja');
+            if (caja) caja.hidden = true;
+            this.render();
+            if (typeof toast === 'function') toast('📦 ' + nombre + ' cargado');
+        } catch (e) {
+            if (typeof toast === 'function') toast('No se pudo guardar: ' + e.message, true);
+        } finally {
+            if (btn) { btn.disabled = false; btn.textContent = 'Guardar insumo'; }
+        }
     }
 };
 
