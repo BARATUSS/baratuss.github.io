@@ -1427,3 +1427,37 @@ ul { list-style: none; }
     input, select, textarea { font-size: 16px; }
 }
 
+
+
+/* ============================================================
+   REGISTRO POR PASOS (una pregunta por pantalla)
+   ============================================================ */
+.rp-barra { margin: 2px 0 16px; }
+.rp-barra__txt { display: flex; justify-content: space-between; font-size: .72rem; font-weight: 800;
+    color: #8a6b66; margin-bottom: 6px; letter-spacing: .03em; text-transform: uppercase; }
+.rp-barra__rail { height: 7px; background: #ffe6e1; border-radius: 99px; overflow: hidden; }
+.rp-barra__rail span { display: block; height: 100%; width: 0;
+    background: linear-gradient(90deg, #ff9686, #ff7f6e); border-radius: 99px; transition: width .35s ease; }
+
+.rp-step { animation: rpIn .3s ease both; }
+@keyframes rpIn { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+
+.rp-nav { display: flex; gap: 10px; margin: 16px 0 10px; }
+.rp-nav__back { flex: 0 0 auto; padding: 13px 16px; border: 1.5px solid #ffd9d2; background: #fff;
+    color: #8a6b66; border-radius: 12px; font-weight: 700; font-size: .86rem; cursor: pointer; font-family: inherit; }
+.rp-nav__next { flex: 1; padding: 14px; border: none; border-radius: 12px;
+    background: linear-gradient(135deg, #ff9686, #ff7f6e); color: #fff; font-weight: 800; font-size: .95rem;
+    cursor: pointer; font-family: inherit; box-shadow: 0 4px 14px rgba(255,150,134,.35); }
+.rp-nav__next:active { transform: translateY(1px); }
+
+.rp-sug { margin-top: 10px; }
+.rp-sug__t { font-size: .73rem; color: #b3a5a2; margin-bottom: 7px; }
+.rp-sug button { margin: 0 6px 6px 0; padding: 8px 13px; border-radius: 99px; border: 1.5px solid #ffd9d2;
+    background: #fff; font-weight: 800; font-size: .78rem; color: #8a6b66; cursor: pointer;
+    font-family: inherit; letter-spacing: .05em; }
+.rp-sug button.rp-sug--on { background: #ffe9e4; border-color: #ff9686; color: #b9453a; }
+
+.rp-final { text-align: center; padding: 22px 6px 8px; }
+.rp-final__ico { font-size: 2.4rem; line-height: 1; }
+.rp-final__t { font-size: 1.15rem; font-weight: 800; color: #3a2e2c; margin-top: 8px; }
+.rp-final__s { font-size: .85rem; color: #8a6b66; margin-top: 6px; line-height: 1.5; }
