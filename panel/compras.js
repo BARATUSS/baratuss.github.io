@@ -280,7 +280,8 @@
                         <td><select class="cmp-in" data-cmp-l="ref" data-i="${i}">
                                 <option value="">— sin vincular —</option>
                                 ${l.clasificacion === 'insumo'
-                                    ? S.insumos.map(s => `<option value="i${s.id}" ${l.ref === 'i' + s.id ? 'selected' : ''}>${esc(s.nombre)}</option>`).join('')
+                                    ? `<option value="nuevo" ${l.ref === 'nuevo' ? 'selected' : ''}>＋ Crear insumo nuevo…</option>` +
+                                      S.insumos.map(s => `<option value="i${s.id}" ${l.ref === 'i' + s.id ? 'selected' : ''}>${esc(s.nombre)}</option>`).join('')
                                     : l.clasificacion === 'gasto'
                                         ? ''
                                         : S.productos.map(p => `<option value="p${p.id}" ${l.ref === 'p' + p.id ? 'selected' : ''}>${esc(p.name)} · ${esc(p.sku || '')}</option>`).join('')}
@@ -393,6 +394,13 @@
         if (!b.proveedor_id) return alert('Elegí el proveedor.');
         if (!lineasOk.length) return alert('Agregá al menos una línea con cantidad.');
 
+        const sinVincular = lineasOk.filter(l => (l.clasificacion === 'mercancia' || l.clasificacion === 'insumo') && !l.ref);
+        if (sinVincular.length) {
+            return alert('Estas líneas no están vinculadas, así que no van a sumar a ningún inventario:\n\n· ' +
+                sinVincular.map(l => l.desc || '(sin descripción)').join('\n· ') +
+                '\n\nElegí el producto o insumo en la columna «Producto o insumo», o cambiá la línea a «Gasto» si no entra al inventario.');
+        }
+
         btn.disabled = true; btn.textContent = 'Guardando…';
         try {
             const prov = S.proveedores.find(p => String(p.id) === String(b.proveedor_id));
@@ -416,13 +424,28 @@
                 n++;
                 const esIns = l.clasificacion === 'insumo';
                 const esMer = l.clasificacion === 'mercancia';
-                const idInv = esMer && l.ref.startsWith('p') ? Number(l.ref.slice(1)) : null;
-                const idIns = esIns && l.ref.startsWith('i') ? Number(l.ref.slice(1)) : null;
+                const idInv = esMer && String(l.ref).startsWith('p') ? Number(l.ref.slice(1)) : null;
+
+                /* insumo nuevo: se crea en el momento, con esta misma compra */
+                let idIns = null;
+                if (esIns && l.ref === 'nuevo') {
+                    const creado = await post('insumos', {
+                        sku: 'INS-' + Date.now().toString(36).toUpperCase().slice(-6),
+                        nombre: String(l.desc || 'Insumo nuevo').slice(0, 80),
+                        categoria: 'otro', unidad: 'unidad',
+                        stock: 0, minimo: 0, costo_unitario: Number(l.costo) || 0, activo: true
+                    });
+                    const fila = Array.isArray(creado) ? creado[0] : creado;
+                    idIns = fila && fila.id;
+                    if (idIns) S.insumos.push({ id: idIns, nombre: fila.nombre, unidad: 'unidad', stock: 0, costo_unitario: fila.costo_unitario });
+                } else if (esIns && String(l.ref).startsWith('i')) {
+                    idIns = Number(l.ref.slice(1));
+                }
                 const total = Math.round((Number(l.cant) || 0) * (Number(l.costo) || 0) * 100) / 100;
 
                 await post('compra_lineas', {
                     fac_recibida_id: fac.id, linea_no: n,
-                    descripcion_original: l.desc || (idInv ? (S.productos.find(p => p.id === idInv) || {}).name : ''),
+                    descripcion_original: l.desc || (idInv ? (S.productos.find(p => p.id === idInv) || {}).name : '') || (idIns ? ((S.insumos.find(x => x.id === idIns) || {}).nombre || '') : ''),
                     clasificacion: l.clasificacion,
                     inventory_id: idInv, insumo_id: idIns,
                     cantidad_facturada: Number(l.cant) || 0,
