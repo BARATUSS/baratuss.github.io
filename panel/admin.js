@@ -72,7 +72,7 @@ const TITULOS = {
 const GRUPOS = {
     operacion: ['resumen', 'pedidos', 'confirmados', 'ventas', 'calendario', 'contingencias', 'reposiciones', 'cancelaciones'],
     catalogo: ['catresumen', 'inventario', 'compras', 'alertas', 'movimientos', 'insumos', 'rendimiento'],
-    comercial: ['analisis', 'promociones', 'clientes', 'proveedores', 'personal'],
+    comercial: ['analisis', 'promociones', 'clientes', 'personal'],
     admin: ['admin', 'usuarios', 'asesores']
 };
 

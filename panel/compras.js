@@ -262,7 +262,7 @@
             proveedor_id: '', tipo: 'CCF', numero: '', numero_control: '',
             fecha_emision: new Date().toISOString().slice(0, 10),
             fecha_recepcion: new Date().toISOString().slice(0, 10),
-            iva: 0, descuento: 0, estado_pago: 'pendiente', observaciones: '',
+            iva: 0, descuento: 0, estado_pago: 'pendiente', observaciones: '', sumarColores: false,
             lineas: [{ desc: '', clasificacion: 'mercancia', ref: '', cant: 1, costo: 0, sumar: true }]
         };
     }
@@ -329,7 +329,9 @@
                                     : l.clasificacion === 'gasto'
                                         ? ''
                                         : S.productos.map(p => `<option value="p${p.id}" ${l.ref === 'p' + p.id ? 'selected' : ''}>${esc(p.name)} · ${esc(p.sku || '')}</option>`).join('')}
-                            </select></td>
+                            </select>
+                            ${l.clasificacion === 'mercancia' ? `<input class="cmp-in" style="margin-top:6px;font-size:.76rem" data-cmp-l="color" data-i="${i}" value="${esc(l.color || '')}" placeholder="Color / tono (opcional)">` : ''}
+                        </td>
                         <td class="num"><input class="cmp-in cmp-in--n" type="number" min="0" step="1" data-cmp-l="cant" data-i="${i}" value="${l.cant}"></td>
                         <td class="num"><input class="cmp-in cmp-in--n" type="number" min="0" step="0.01" data-cmp-l="costo" data-i="${i}" value="${l.costo}"></td>
                         <td class="num">${money((Number(l.cant) || 0) * (Number(l.costo) || 0))}</td>
@@ -346,6 +348,10 @@
                     </select></label>
                 <label class="cmp-lab">Observaciones
                     <input id="cmpObs" class="cmp-in" value="${esc(b.observaciones)}" placeholder="opcional"></label>
+                <label class="cmp-lab" style="text-transform:none;letter-spacing:normal;font-weight:500;color:#6d5a55;font-size:.78rem;display:flex;gap:8px;align-items:flex-start;margin-top:26px">
+                    <input id="cmpSumarColores" type="checkbox" ${b.sumarColores ? 'checked' : ''} style="width:16px;height:16px;accent-color:#ff9686;margin-top:2px">
+                    <span>Agregar los colores nuevos a la ficha del producto</span>
+                </label>
             </div>
             <div class="cmp-resumen">
                 <div class="cmp-resumen__row"><span>Subtotal</span><b id="cmpSub">${money(total)}</b></div>
@@ -495,10 +501,23 @@
                     cantidad_facturada: Number(l.cant) || 0,
                     unidad: esIns ? ((S.insumos.find(s => s.id === idIns) || {}).unidad || 'unidad') : 'unidad',
                     precio_unitario: Number(l.costo) || 0, total_linea: total,
-                    tallas: idInv ? ((S.productos.find(p => p.id === idInv) || {}).sizes || null) : null
+                    tallas: idInv ? ((S.productos.find(p => p.id === idInv) || {}).sizes || null) : null,
+                    color: l.color ? String(l.color).trim() : null
                 });
 
                 /* entrada al inventario */
+                /* el color nuevo entra a la ficha del producto solo si lo pidió */
+                if (esMer && idInv && l.color && b.sumarColores) {
+                    const prod = S.productos.find(x => x.id === idInv);
+                    const actuales = String(prod.colors || '').split(',').map(x => x.trim()).filter(Boolean);
+                    const nuevoColor = String(l.color).trim();
+                    if (nuevoColor && !actuales.some(c => c.toLowerCase() === nuevoColor.toLowerCase())) {
+                        const csv = actuales.concat([nuevoColor]).join(', ');
+                        await patch('inventory?id=eq.' + idInv, { colors: csv });
+                        prod.colors = csv;
+                    }
+                }
+
                 if (esMer && idInv && l.sumar !== false) {
                     const p = S.productos.find(x => x.id === idInv);
                     const nuevo = (Number(p.stock) || 0) + (Number(l.cant) || 0);
@@ -589,6 +608,7 @@
             if (el.id === 'cmpRecep') { S.borrador.fecha_recepcion = el.value; return; }
             if (el.id === 'cmpPago') { S.borrador.estado_pago = el.value; return; }
             if (el.id === 'cmpObs') { S.borrador.observaciones = el.value; return; }
+            if (el.id === 'cmpSumarColores') { S.borrador.sumarColores = el.checked; return; }
 
             if (el.hasAttribute && el.hasAttribute('data-cmp-l') && S.borrador) {
                 const i = Number(el.getAttribute('data-i'));
