@@ -54,6 +54,56 @@
         try { localStorage.setItem(PROMO_KEY, JSON.stringify(lista)); } catch (e) { }
     }
 
+    /* ---------- modo real: las promociones viven en Supabase ---------- */
+    const ES_REAL = () => {
+        try { return window.REAL && typeof REAL.modo === 'function' && REAL.modo() === 'real'; }
+        catch (e) { return false; }
+    };
+    function _tok() {
+        try {
+            const s = JSON.parse(localStorage.getItem('panel_sesion_baratuss') || 'null');
+            return (s && (s.access_token || s.token)) || null;
+        } catch (e) { return null; }
+    }
+    async function rest(ruta, op) {
+        const t = _tok();
+        if (!t) throw new Error('Iniciá sesión como administradora');
+        const o = Object.assign({}, op || {});
+        o.headers = Object.assign({
+            apikey: REAL.SB_ANON, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json'
+        }, o.headers || {});
+        const r = await fetch(REAL.SB_URL + '/rest/v1/' + ruta, o);
+        const txt = await r.text();
+        let d = null; try { d = txt ? JSON.parse(txt) : null; } catch (e) { d = txt; }
+        if (!r.ok) throw new Error((d && (d.message || d.hint)) || ('Error ' + r.status));
+        return d;
+    }
+    async function cargarReal() {
+        const filas = await rest('promociones?select=*&order=id.desc') || [];
+        return filas.map(r => ({
+            id: r.id, nombre: r.nombre, tipo: r.tipo, valor: Number(r.valor) || 0,
+            alcance: r.alcance, objetivo: r.objetivo || '', codigo: r.codigo || '',
+            desde: r.desde || '', hasta: r.hasta || '',
+            minimo: Number(r.minimo) || 0, tope: Number(r.tope) || 0,
+            usos: Number(r.usos) || 0, estado: r.estado || 'activa', acumulable: !!r.acumulable
+        }));
+    }
+    async function guardarReal(promo, esNueva) {
+        const cuerpo = {
+            nombre: promo.nombre, tipo: promo.tipo, valor: promo.valor,
+            alcance: promo.alcance, objetivo: promo.objetivo || null,
+            codigo: promo.codigo || null, desde: promo.desde || null, hasta: promo.hasta || null,
+            minimo: promo.minimo || 0, tope: promo.tope || 0, acumulable: false,
+            estado: promo.estado || 'activa'
+        };
+        if (esNueva) {
+            const [fila] = await rest('promociones', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(cuerpo) });
+            return fila;
+        }
+        await rest('promociones?id=eq.' + promo.id, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(cuerpo) });
+        return promo;
+    }
+
     let promos = [];
     let filtro = 'todas';
 
@@ -70,14 +120,25 @@
         vencida: '', agotada: 'ng-badge--warn'
     };
 
-    function render() {
+    async function render() {
         const cont = gid('promoRoot');
         if (!cont) return;
-        promos = leer();
+
+        if (ES_REAL()) {
+            try { promos = await cargarReal(); }
+            catch (e) {
+                promos = [];
+                cont.innerHTML = `<div class="cmp-vacio" style="margin-top:10px">No se pudieron leer las promociones: ${esc(e.message)}</div>`;
+                return;
+            }
+        } else {
+            promos = leer();
+        }
 
         const vivas = promos.filter(p => estadoReal(p) === 'activa');
-        const usos = arr(promos).reduce((a, p) => a + (Number(p.usos) || 0), 0);
-        const otorgado = arr(promos).reduce((a, p) => a + (Number(p.usos) || 0) * (p.tipo === 'pct' ? 6.5 : p.tipo === 'monto' ? (p.valor || 0) : 3.2), 0);
+        const usos = (Array.isArray(promos) ? promos : []).reduce((a, p) => a + (Number(p.usos) || 0), 0);
+        /* solo se puede calcular en dinero lo que es monto fijo; los % dependen del ticket */
+        const otorgado = (Array.isArray(promos) ? promos : []).reduce((a, p) => a + (p.tipo === 'monto' ? (Number(p.usos) || 0) * (Number(p.valor) || 0) : 0), 0);
 
         const lista = filtro === 'todas' ? promos : promos.filter(p => estadoReal(p) === filtro);
 
@@ -93,7 +154,7 @@
             <div class="kpis">
                 <div class="kpi kpi--good"><div class="kpi__label">Activas hoy</div><div class="kpi__value">${vivas.length}</div><div class="kpi__sub">de ${promos.length} campañas</div></div>
                 <div class="kpi"><div class="kpi__label">Usos canjeados</div><div class="kpi__value">${usos}</div><div class="kpi__sub">en todas las campañas</div></div>
-                <div class="kpi kpi--warn"><div class="kpi__label">Descuento otorgado</div><div class="kpi__value">${plata(otorgado)}</div><div class="kpi__sub">estimado por uso</div></div>
+                <div class="kpi kpi--warn"><div class="kpi__label">Descuento otorgado</div><div class="kpi__value">${plata(otorgado)}</div><div class="kpi__sub">solo montos fijos</div></div>
                 <div class="kpi"><div class="kpi__label">Programadas</div><div class="kpi__value">${promos.filter(p => estadoReal(p) === 'programada').length}</div><div class="kpi__sub">arrancan solas</div></div>
             </div>
 
@@ -132,7 +193,7 @@
                                     <button class="btn btn--ghost btn--xs" data-accion="estado" data-id="${p.id}">${st === 'pausada' ? '▶' : '⏸'}</button>
                                 </td>
                             </tr>`;
-        }).join('') || '<tr><td colspan="8" class="ng-vacio">No hay campañas con ese filtro.</td></tr>'}
+        }).join('') || '<tr><td colspan="8" class="ng-vacio">' + (promos.length ? 'No hay campañas con ese filtro.' : 'Todavía no hay campañas. Creá la primera con «Nueva promoción».') + '</td></tr>'}
                         </tbody>
                     </table>
                 </div>
@@ -154,15 +215,24 @@
         });
         gid('promoNueva').onclick = () => formPromo(null);
         cont.querySelectorAll('[data-accion]').forEach(b => {
-            b.onclick = e => {
+            b.onclick = async e => {
                 e.stopPropagation();
-                const p = promos.find(x => x.id === b.dataset.id);
+                const p = promos.find(x => String(x.id) === String(b.dataset.id));
                 if (!p) return;
                 if (b.dataset.accion === 'editar') return formPromo(p);
-                p.estado = p.estado === 'pausada' ? 'activa' : 'pausada';
-                guardar(promos);
-                render();
-                if (typeof toast === 'function') toast(p.estado === 'pausada' ? 'Campaña pausada' : 'Campaña reactivada');
+                const nuevo = p.estado === 'pausada' ? 'activa' : 'pausada';
+                try {
+                    if (ES_REAL()) {
+                        await rest('promociones?id=eq.' + p.id, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ estado: nuevo }) });
+                    } else {
+                        p.estado = nuevo;
+                        guardar(promos);
+                    }
+                    await render();
+                    if (typeof toast === 'function') toast(nuevo === 'pausada' ? 'Campaña pausada' : 'Campaña reactivada');
+                } catch (err) {
+                    if (typeof toast === 'function') toast('No se pudo: ' + err.message, true);
+                }
             };
         });
     }
@@ -223,7 +293,7 @@
         gid('prValor').oninput = revisar;
         revisar();
 
-        gid('prGuardar').onclick = () => {
+        gid('prGuardar').onclick = async () => {
             const nombre = gid('prNombre').value.trim();
             if (nombre.length < 3) { if (typeof toast === 'function') toast('Escribí el nombre de la campaña', true); return; }
             const datos = {
@@ -239,12 +309,21 @@
                 tope: Number(gid('prTope').value) || 0,
                 acumulable: false
             };
-            if (p) Object.assign(p, datos);
-            else promos.push(Object.assign({ id: 'promo-' + Date.now().toString(36), usos: 0, estado: 'activa' }, datos));
-            guardar(promos);
-            promoCerrar();
-            render();
-            if (typeof toast === 'function') toast(p ? 'Campaña actualizada' : 'Campaña creada');
+            try {
+                if (ES_REAL()) {
+                    const fila = Object.assign({}, p || {}, datos);
+                    await guardarReal(fila, !p);
+                } else {
+                    if (p) Object.assign(p, datos);
+                    else promos.push(Object.assign({ id: 'promo-' + Date.now().toString(36), usos: 0, estado: 'activa' }, datos));
+                    guardar(promos);
+                }
+                promoCerrar();
+                await render();
+                if (typeof toast === 'function') toast(p ? 'Campaña actualizada' : 'Campaña creada');
+            } catch (e) {
+                if (typeof toast === 'function') toast('No se pudo guardar: ' + e.message, true);
+            }
         };
     }
 

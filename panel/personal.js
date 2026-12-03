@@ -81,7 +81,7 @@
             cont.innerHTML = `
             <div class="page-head" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
                 <div>
-                    <h1 style="margin:0">🧑‍🚚 Personal</h1>
+                    <h1 style="margin:0">🚚 Personal</h1>
                     <p class="muted" style="margin:4px 0 0">Quiénes entregan. Los horarios y las horas no se tocan: solo cambia la persona.</p>
                 </div>
                 <button class="btn btn--primary" id="pNuevo">+ Agregar persona</button>

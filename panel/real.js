@@ -219,7 +219,7 @@ const REAL = {
 
     /* ---------------- cargar todo y poblar el panel ---------------- */
     async cargar() {
-        const [inv, ord, inc, cup, ree, des, mov, prov, prof, cfg, ven] = await Promise.all([
+        const [inv, ord, inc, cup, ree, des, mov, prov, prof, cfg, ven, ins] = await Promise.all([
             this.tabla('inventory?select=*&order=id.desc&limit=2000').catch(e => {
                 this.ultimoError = e.message;
                 this.falloInventario = true;
@@ -234,7 +234,8 @@ const REAL = {
             this.tabla('proveedores?select=*&limit=500').catch(() => []),
             this.tabla('profiles?select=id,name,email,phone,is_admin,city&limit=500').catch(() => []),
             this.tabla('config_operativa?select=clave,valor&limit=200').catch(() => []),
-            this.tabla('ventas?select=*&order=fecha_compra.desc&limit=2000').catch(() => [])
+            this.tabla('ventas?select=*&order=fecha_compra.desc&limit=2000').catch(() => []),
+            this.tabla('insumos?select=*&order=id.asc').catch(() => [])
         ]);
 
         if (!(await this.sesionActiva())) {
@@ -246,6 +247,9 @@ const REAL = {
         /* Quien entra al panel publicado es la administradora: se le da el rol completo. */
         try { if (this.fuente() === 'directo' && typeof Store !== 'undefined' && Store.setRole) Store.setRole('admin'); } catch (e) { }
         Store.hydrate(datos);
+
+        /* Insumos reales (la tabla existe): se muestran los de la base, no los de ejemplo. */
+        try { Store.insumos = this.mapearInsumos(ins); } catch (e) { }
         this.ultimos = datos;
         this.aplicarNegocio(datos);
 
@@ -456,6 +460,27 @@ const REAL = {
     },
 
     /* ---------------- traducir las tablas al modelo del panel ---------------- */
+    /* ---- insumos: de la tabla real al formato que usa la vista ---- */
+    mapearInsumos(filas) {
+        return (filas || []).map(r => {
+            const cat = String(r.categoria || '').toLowerCase();
+            const nom = String(r.nombre || '').toLowerCase();
+            let tipo = cat || 'otro', talla = '';
+            if (cat.includes('etiqueta') || nom.includes('etiqueta')) tipo = 'etiqueta';
+            else if (nom.includes('bolsa')) { tipo = 'bolsa'; talla = /grande/.test(nom) ? 'grande' : 'pequena'; }
+            const costo = Number(r.costo_unitario) || 0;
+            return {
+                id: r.id, sku: r.sku || '', nombre: r.nombre || '',
+                tipo, talla, categoria: r.categoria || '',
+                unidad: r.unidad || 'unidad', unidad_compra: r.unidad || 'unidad', contenido: 1,
+                stock: Number(r.stock) || 0, minimo: Number(r.minimo) || 0,
+                costo_pieza: costo, costo_unitario: costo,
+                por_pedido: (tipo === 'bolsa' || tipo === 'etiqueta') ? 1 : 0,
+                activo: r.activo !== false, proveedor: r.proveedor || '', notas: r.notas || ''
+            };
+        });
+    },
+
     mapear({ inv, ord, inc, cup, ree, des, mov, prov, prof, cfg, ven }) {
 
         const CAT_ICON = { ropa: '👗', calzado: '👟', accesorios: '💍', skincare: '🧴', maquillaje: '💄' };

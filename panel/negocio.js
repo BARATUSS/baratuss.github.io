@@ -971,7 +971,7 @@
                 <div class="panel__title">Accesos rápidos</div>
                 <div class="ng-accesos">
                     <button class="ng-acceso" data-view="usuarios"><b>👤 Usuarios y permisos</b><span>Quién entra y qué puede hacer</span></button>
-                    <button class="ng-acceso" data-view="asesores"><b>🧑‍💼 Asesores de venta</b><span>Personal de Baratuss, comisiones y funciones</span></button>
+                    <button class="ng-acceso" data-view="asesores"><b>💼 Asesores de venta</b><span>Personal de Baratuss, comisiones y funciones</span></button>
                     <button class="ng-acceso" data-view="contingencias"><b>⚠️ Contingencias</b><span>Qué se ofrece cuando algo se daña</span></button>
                     <button class="ng-acceso" data-view="movimientos"><b>🔄 Entradas y salidas</b><span>Todo movimiento de inventario</span></button>
                 </div>

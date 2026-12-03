@@ -102,7 +102,7 @@
             <div class="cmp-card agd">
                 <div class="agd__head">
                     <div>
-                        <h3>🧑‍🚚 Quién entrega cada día</h3>
+                        <h3>🚚 Quién entrega cada día</h3>
                         <p>Elegí el canal y la persona. Ese nombre y teléfono son los que se le dicen a la clienta al confirmar.</p>
                     </div>
                     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">

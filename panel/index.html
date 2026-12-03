@@ -94,7 +94,7 @@
                 <button class="side__item" data-view="promociones"><i>🏷️</i><span>Promociones</span></button>
                 <button class="side__item" data-view="clientes"><i>👥</i><span>Clientes</span></button>
                 <button class="side__item" data-view="proveedores"><i>🏭</i><span>Proveedores</span></button>
-                <button class="side__item" data-view="personal"><i>🧑‍🚚</i><span>Personal</span></button>
+                <button class="side__item" data-view="personal"><i>🚚</i><span>Personal</span></button>
             </div>
         </div>
 
@@ -108,7 +108,7 @@
             <div class="side__grpbody">
                 <button class="side__item" data-view="admin"><i>🏪</i><span>General</span></button>
                 <button class="side__item" data-view="usuarios"><i>👤</i><span>Usuarios y permisos</span></button>
-                <button class="side__item" data-view="asesores"><i>🧑‍💼</i><span>Asesores de venta</span></button>
+                <button class="side__item" data-view="asesores"><i>💼</i><span>Asesores de venta</span></button>
             </div>
         </div>
     </nav>
@@ -142,7 +142,7 @@
 
 <div id="modoRealAviso" class="modo-real-aviso" hidden>
     <b>🔌 Datos reales de Baratuss</b> · solo lectura: nada de lo que hagas acá se guarda en Supabase todavía.
-    <span>Las vistas <b>Insumos</b>, <b>Promociones</b>, <b>Asesores</b> y <b>Calendario</b> siguen con datos de ejemplo porque su tabla aún no existe en la base.</span>
+    <span>Todo lo que ves sale de la base real. Solo <b>Asesores de venta</b> sigue con datos de ejemplo porque esa tabla todavía no existe.</span>
 </div>
 
 <div class="wrap" id="mainWrap">
@@ -746,7 +746,7 @@
     <section class="view" id="view-asesores">
         <div class="page-head">
             <div>
-                <h1>🧑‍💼 Asesores de venta</h1>
+                <h1>💼 Asesores de venta</h1>
                 <p>Personal de Baratuss. Se les asignan funciones concretas: cotizar, cobrar, entregar, aplicar descuentos, reportar contingencias.</p>
             </div>
         </div>
@@ -1553,15 +1553,15 @@
         window.__sinSupabaseJs = !window.supabase;
     </script>
     <script src="store.js?v=20261201pago"></script>
-    <script src="real.js?v=20261202conf"></script>
+    <script src="real.js?v=20261203ins"></script>
 <script src="contingencias.js?v=20261201repo2"></script>
-<script src="admin.js?v=20261203dia"></script>
+<script src="admin.js?v=20261203ins"></script>
 <script src="resultados.js?v=20261201repo2"></script>
-<script src="promos.js?v=20261201repo2"></script>
+<script src="promos.js?v=20261203real"></script>
 <script src="analisis.js?v=20261201repo2"></script>
 <script src="operacion.js?v=20261201turno"></script>
     <script src="catalogo.js?v=20261201repo2"></script>
-    <script src="insumos.js?v=20261201repo2"></script>
+    <script src="insumos.js?v=20261203ins"></script>
     <script src="compras.js?v=20261203ui"></script>
     <script src="ventas.js?v=20261201repo2"></script>
 <script src="cancelaciones.js?v=20261201repo2"></script>
@@ -1569,7 +1569,7 @@
 <script src="lugares.js?v=20261201repo2"></script>
 <script src="espera.js?v=20261201repo2"></script>
 <script src="reposicion.js?v=20261201repo2"></script>
-<script src="contingencia-real.js?v=20261202conf"></script>
+<script src="contingencia-real.js?v=20261203ins"></script>
 <script src="encuestas.js?v=20261201repo2"></script>
 <script src="negocio.js?v=20261201repo2"></script>
 <script src="cuentas.js?v=20261203b"></script>

@@ -2463,7 +2463,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 aviso.innerHTML = '<b>🔌 Datos reales de Baratuss</b> · ' +
                     info.productos + ' productos · ' + info.fotos + ' con foto · ' +
                     info.pedidos + ' pedidos' +
-                    '<span>Las vistas Insumos, Promociones, Asesores y Calendario siguen con datos de ejemplo porque su tabla aún no existe.</span>';
+                    '<span>Todo sale de la base real. Solo Asesores de venta sigue con datos de ejemplo.</span>';
             }
             toast('🔌 Datos reales · ' + info.productos + ' productos · ' +
                 info.pedidos + ' pedidos · ' + info.fotos + ' con foto');
