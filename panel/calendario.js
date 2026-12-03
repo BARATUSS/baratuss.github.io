@@ -292,6 +292,50 @@
             </div>`;
         }).join('');
 
+        /* ---- quién entrega + confirmados del día ---- */
+        const asig = (window.Entregadores && typeof Entregadores.asignacionDe === 'function')
+            ? Entregadores.asignacionDe(f) : null;
+        const CANAL_TXT = { baratuss: '🏠 Reparto Baratuss', agencia: '🚚 Agencia C807', domicilio: '🛵 Domicilio C807' };
+        const quien = {
+            nombre: (asig && (asig.entregador || asig.entregador_nombre)) || 'Cindy',
+            tel: (asig && asig.entregador_tel) || '7662-6575',
+            canal: CANAL_TXT[(asig && asig.canal) || 'baratuss'] || CANAL_TXT.baratuss,
+            porDefecto: !asig
+        };
+
+        const idsHoy = {};
+        stopsDelDia(f).forEach(s => { idsHoy[s.id] = true; });
+        const pedidosDelDia = (Store.orders || []).filter(o =>
+            o.stop_id && idsHoy[o.stop_id] && o.state !== 'cancelado' && o.state !== 'entregado');
+        const confirmados = pedidosDelDia.filter(o => o.confirmado === 'si');
+        const sinConfirmar = pedidosDelDia.filter(o => o.confirmado !== 'si' && o.confirmado !== 'cancelo');
+
+        const fmt = (n) => (typeof money === 'function' ? money(n) : '$' + (Number(n) || 0).toFixed(2));
+
+        const bloqueEntrega = `
+            <div class="cal__seccion">Quién entrega</div>
+            <div class="cal__evento cal__evento--entrega" style="border-left:4px solid var(--accent)">
+                <div class="cal__eventoIcon">🚚</div>
+                <div class="cal__eventoBody">
+                    <b>${esc(quien.nombre)} · ${esc(quien.tel)}</b>
+                    <div class="ng-mini">${quien.canal}${quien.porDefecto ? ' · por defecto' : ''}</div>
+                </div>
+            </div>
+
+            <div class="cal__seccion">Confirmados del día <span class="ng-mini">${confirmados.length} de ${pedidosDelDia.length}</span></div>
+            ${pedidosDelDia.length ? `
+                ${confirmados.length ? confirmados.map(o => `
+                    <div class="cal__evento" style="border-left:4px solid var(--green)">
+                        <div class="cal__eventoIcon">✅</div>
+                        <div class="cal__eventoBody">
+                            <b>${esc(o.customer_name || 'Cliente')}</b>
+                            <div class="ng-mini">${esc(o.reference)}${o.slot ? ' · ' + esc(o.slot) : ''} · ${fmt(o.total)}</div>
+                        </div>
+                    </div>`).join('') : '<div class="cal__vacio">Todavía nadie confirmó este día.</div>'}
+                ${sinConfirmar.length ? `<div class="cal__vacio" style="color:var(--amber)">⏳ ${sinConfirmar.length} sin confirmar · no sale a entregar hasta que confirmen</div>` : ''}
+            ` : '<div class="cal__vacio">Sin pedidos agendados este día.</div>'}
+        `;
+
         cont.innerHTML = `
             <div class="cal__diaHead">
                 <div>
@@ -300,6 +344,8 @@
                 </div>
                 <button class="btn btn--ghost btn--xs" id="calAddDia">+ Evento</button>
             </div>
+
+            ${bloqueEntrega}
 
             <div class="cal__seccion">Turnos de reparto</div>
             ${stops.length ? turnos : `<div class="cal__vacio">${filtroActivo() ? 'Ningún turno coincide con el filtro.' : 'Este día no tiene turnos programados.'}</div>`}
