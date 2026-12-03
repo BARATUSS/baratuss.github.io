@@ -76,7 +76,7 @@
                 <table class="tbl">
                     <thead><tr>
                         <th>Cuenta</th><th>Contacto</th><th>Código de amiga</th>
-                        <th class="num">Pedidos</th><th>Alta</th><th></th>
+                        <th class="num">Pedidos</th><th>Alta</th><th>Estado</th><th></th>
                     </tr></thead>
                     <tbody>
                         ${lista.length ? lista.map(c => `
@@ -87,10 +87,16 @@
                                 <td><span style="font-weight:700;letter-spacing:.06em">${esc(c.codigo || '—')}</span></td>
                                 <td class="num">${c.pedidos || '—'}</td>
                                 <td>${fecha(c.alta)}</td>
-                                <td style="text-align:right">
-                                    ${c.admin
-                                        ? '<span class="ng-mini">protegida</span>'
-                                        : `<button class="btn btn--ghost btn--xs" data-cta-del="${esc(c.id)}"
+                                <td>${c.bloqueado
+                                    ? '<span class="lock-chip">🚫 bloqueada</span>'
+                                    : (c.confirmado ? '<span class="ng-badge ng-badge--ok">Activa</span>' : '<span class="ng-badge">Sin confirmar</span>')}</td>
+                                <td style="text-align:right;white-space:nowrap">
+                                    ${c.admin ? '<span class="ng-mini">protegida</span>' : `
+                                        ${c.bloqueado
+                                            ? `<button class="btn btn--ghost btn--xs" data-cta-unblock="${esc(c.id)}" data-cta-mail="${esc(c.email)}">🔓 Desbloquear</button>`
+                                            : `<button class="btn btn--ghost btn--xs" data-cta-block="${esc(c.id)}" data-cta-mail="${esc(c.email)}"
+                                                 title="No puede volver a registrarse ni entrar" style="color:#8a5a1f">🚫 Bloquear</button>`}
+                                        <button class="btn btn--ghost btn--xs" data-cta-del="${esc(c.id)}"
                                              data-cta-mail="${esc(c.email)}" style="color:#b9453a">🗑 Eliminar</button>`}
                                 </td>
                             </tr>`).join('')
@@ -151,11 +157,42 @@
         }
     }
 
+    async function bloquear(id, email) {
+        const motivo = prompt(
+            '¿Por qué bloqueás la cuenta de ' + email + '?\n\n' +
+            '(queda guardado para auditoría: por ejemplo «fraude», «uso indebido»)\n\n' +
+            'Al bloquear: no puede entrar, no puede volver a registrarse con ese correo ni con ese WhatsApp.'
+        );
+        if (motivo === null) return;
+        try {
+            await llamar('bloquear', { id, email, motivo: motivo || '' });
+            const c = cuentas.find(x => x.id === id);
+            if (c) { c.bloqueado = true; c.motivo_bloqueo = motivo; }
+            pintar();
+            if (typeof toast === 'function') toast('🚫 ' + email + ' bloqueada');
+        } catch (e) { alert('No se pudo bloquear: ' + e.message); }
+    }
+
+    async function desbloquear(id, email) {
+        if (!confirm('¿Quitar el bloqueo de ' + email + '?\n\nVa a poder entrar otra vez y registrarse de nuevo.')) return;
+        try {
+            await llamar('desbloquear', { id, email });
+            const c = cuentas.find(x => x.id === id);
+            if (c) { c.bloqueado = false; c.motivo_bloqueo = ''; }
+            pintar();
+            if (typeof toast === 'function') toast('🔓 ' + email + ' desbloqueada');
+        } catch (e) { alert('No se pudo desbloquear: ' + e.message); }
+    }
+
     document.addEventListener('click', (ev) => {
-        const b = ev.target.closest && ev.target.closest('[data-cta-del]');
+        const b = ev.target.closest && ev.target.closest('[data-cta-del],[data-cta-block],[data-cta-unblock]');
         if (!b) return;
         ev.preventDefault();
-        eliminar(b.getAttribute('data-cta-del'), b.getAttribute('data-cta-mail'));
+        const id = b.getAttribute('data-cta-del') || b.getAttribute('data-cta-block') || b.getAttribute('data-cta-unblock');
+        const mail = b.getAttribute('data-cta-mail');
+        if (b.hasAttribute('data-cta-del')) eliminar(id, mail);
+        else if (b.hasAttribute('data-cta-block')) bloquear(id, mail);
+        else desbloquear(id, mail);
     });
 
     window.renderCuentas = function () {

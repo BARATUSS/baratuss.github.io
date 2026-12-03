@@ -1791,6 +1791,22 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
 
     const name = menor ? menor.menorNombre : document.getElementById('register-name').value;
     const phone = regTelefono();
+
+    /* Un correo una sola vez · un WhatsApp una sola vez (salvo responsable de una menor)
+       · y si la cuenta está bloqueada, no se puede volver a registrar. */
+    try {
+        const g = await fetchLimite(SUPABASE_URL + '/functions/v1/registro-guard', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_ANON_KEY, 'Authorization': 'Bearer ' + SUPABASE_ANON_KEY },
+            body: JSON.stringify({ email: regCorreo(), telefono: phone, esResponsable: false })
+        }, 8000).then(r => r.json()).catch(() => null);
+        if (g && g.ok === false) {
+            btn.disabled = false; btn.textContent = 'Crear cuenta';
+            regFalla(g.mensaje || 'No pudimos validar el registro. Probá de nuevo.');
+            return;
+        }
+    } catch (_e) { /* si no responde, seguimos: el servidor igual rechaza el correo repetido */ }
+
     const result = await registerUser(
         name,
         regCorreo(),

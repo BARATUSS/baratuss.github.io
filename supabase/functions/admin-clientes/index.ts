@@ -67,6 +67,10 @@ Deno.serve(async (req) => {
       }
     });
 
+    const { data: bloqueos } = await admin.from('bloqueos_clientes').select('email,telefono,motivo');
+    const bloqueadas: Record<string, any> = {};
+    (bloqueos || []).forEach((b: any) => { if (b.email) bloqueadas[String(b.email).toLowerCase()] = b; });
+
     const cuentas = (authData?.users || []).map((u: any) => {
       const p = porId[u.id] || {};
       const email = u.email || p.email || '';
@@ -81,6 +85,8 @@ Deno.serve(async (req) => {
         alta: u.created_at || p.created_at,
         confirmado: !!u.email_confirmed_at || !!u.confirmed_at,
         sinPerfil: !porId[u.id],
+        bloqueado: !!bloqueadas[String(email).toLowerCase()],
+        motivo_bloqueo: (bloqueadas[String(email).toLowerCase()] || {}).motivo || '',
         pedidos: (porUsuario[u.id] || 0) + (porCorreo[String(email).toLowerCase()] || 0)
       };
     }).sort((a: any, b: any) => String(b.alta || '').localeCompare(String(a.alta || '')));
@@ -122,6 +128,75 @@ Deno.serve(async (req) => {
     await admin.from('profiles').delete().eq('id', usuario.id);
 
     return json({ ok: true, eliminado: correoObjetivo, id: usuario.id });
+  }
+
+  // ---------- BLOQUEAR ----------
+  if (accion === 'bloquear') {
+    const id = String(cuerpo.id || '');
+    const email = String(cuerpo.email || '').toLowerCase();
+    const motivo = String(cuerpo.motivo || '').slice(0, 300);
+    let tel = String(cuerpo.telefono || '').replace(/\D/g, '');
+
+    if (!id && !email) return json({ ok: false, error: 'falta_id' }, 400);
+
+    let usuario: any = null;
+    if (id) {
+      const { data } = await admin.auth.admin.getUserById(id);
+      usuario = data?.user || null;
+    }
+    if (!usuario && email) {
+      const { data: lista } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+      usuario = (lista?.users || []).find((u: any) => String(u.email || '').toLowerCase() === email) || null;
+    }
+    if (!usuario) return json({ ok: false, error: 'no_existe' }, 404);
+
+    const correo = String(usuario.email || email).toLowerCase();
+    if (ADMINS_FIJOS.includes(correo)) {
+      return json({ ok: false, error: 'es_administradora', mensaje: 'No se puede bloquear una cuenta de administración.' }, 403);
+    }
+    if (!tel) {
+      const { data: perfilTel } = await admin.from('profiles').select('phone').eq('id', usuario.id).maybeSingle();
+      tel = String(perfilTel?.phone || '').replace(/\D/g, '');
+    }
+
+    const fila = {
+      telefono: tel || null,
+      motivo: motivo || 'Bloqueada por administración',
+      bloqueado_por: perfil?.email || usr.user.email || ''
+    };
+    const { data: yaBloqueada } = await admin.from('bloqueos_clientes')
+      .select('id').ilike('email', correo).maybeSingle();
+    const { error: eIns } = yaBloqueada
+      ? await admin.from('bloqueos_clientes').update(fila).eq('id', yaBloqueada.id)
+      : await admin.from('bloqueos_clientes').insert({ email: correo, ...fila });
+    if (eIns) return json({ ok: false, error: eIns.message }, 400);
+
+    /* el bloqueo de verdad: no puede volver a entrar ni con la contraseña */
+    await admin.auth.admin.updateUserById(usuario.id, { ban_duration: '876000h' });
+
+    return json({ ok: true, bloqueado: correo, telefono: tel || null });
+  }
+
+  // ---------- DESBLOQUEAR ----------
+  if (accion === 'desbloquear') {
+    const email = String(cuerpo.email || '').toLowerCase();
+    const id = String(cuerpo.id || '');
+    if (!email && !id) return json({ ok: false, error: 'falta_id' }, 400);
+
+    let usuario: any = null;
+    if (id) {
+      const { data } = await admin.auth.admin.getUserById(id);
+      usuario = data?.user || null;
+    }
+    if (!usuario && email) {
+      const { data: lista } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+      usuario = (lista?.users || []).find((u: any) => String(u.email || '').toLowerCase() === email) || null;
+    }
+
+    await admin.from('bloqueos_clientes').delete().ilike('email', String(usuario?.email || email).toLowerCase());
+    if (usuario) await admin.auth.admin.updateUserById(usuario.id, { ban_duration: 'none' });
+
+    return json({ ok: true });
   }
 
   return json({ ok: false, error: 'accion_desconocida' }, 400);
