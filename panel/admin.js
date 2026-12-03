@@ -192,6 +192,19 @@ function renderResumen() {
             <div class="kpi__label">Valor a precio de venta</div>
             <div class="kpi__value">${money(k.retail)}</div>
             <div class="kpi__sub">margen potencial <strong>${money(k.retail - k.capital)}</strong></div>
+        </div>
+        <div class="kpi" style="cursor:pointer" data-goto-conf="si" title="Ver los pedidos confirmados">
+            <div class="kpi__label">✅ Confirmados</div>
+            <div class="kpi__value">${(() => {
+                const act = arr(Store.orderList({})).filter(o => ['entregado', 'cancelado'].indexOf(o.state) === -1);
+                return act.filter(o => o.confirmado === 'si').length + ' <span style="font-size:16px;opacity:.55">de ' + act.length + '</span>';
+            })()}</div>
+            <div class="kpi__sub">${(() => {
+                const act = arr(Store.orderList({})).filter(o => ['entregado', 'cancelado'].indexOf(o.state) === -1);
+                const faltan = act.filter(o => o.confirmado === 'sin' || o.confirmado === 'avisado').length;
+                const no = act.filter(o => o.confirmado === 'no').length;
+                return faltan + ' sin confirmar · ' + no + ' no podrán';
+            })()}</div>
         </div>`;
 }
 
@@ -1042,7 +1055,7 @@ function renderSession() {
    PEDIDOS — TABLERO, TABLA Y AVANCE DE ESTADO
    ============================================================ */
 let ORD_SORT = { key: 'created', dir: -1 };
-let ORD_FILTER = { state: '', delivery: '', q: '', cat: '' };
+let ORD_FILTER = { state: '', delivery: '', q: '', cat: '', confirm: '' };
 let ORD_GROUP = true;
 let ORD_ABIERTOS = {};   /* estados desplegados del acordeón */
 let ORD_OPEN = null;
@@ -1060,6 +1073,35 @@ function renderPedidos() {
     renderGroupBadge();
     renderOrdStateFilter();
     renderOrdCats();
+    renderOrdConf();
+}
+
+/* ============================================================
+   CONFIRMADOS — el filtro que se ve arriba de la lista
+   ============================================================ */
+const CONFIRM_META = {
+    si:       { icon: '✅', txt: 'Confirmados',    color: 'var(--green)' },
+    avisado:  { icon: '⏳', txt: 'Sin confirmar',  color: 'var(--amber)' },
+    no:       { icon: '❌', txt: 'No podrán',      color: 'var(--red)' },
+    reagendo: { icon: '🔁', txt: 'Reagendaron',    color: 'var(--blue)' }
+};
+
+function renderOrdConf() {
+    const cont = $('ordConf');
+    if (!cont) return;
+    const todos = arr(Store.orderList({})).filter(o => ['entregado', 'cancelado'].indexOf(o.state) === -1);
+    const cuenta = k => todos.filter(o => o.confirmado === k).length;
+
+    cont.innerHTML = Object.keys(CONFIRM_META).map(k => {
+        const m = CONFIRM_META[k];
+        const n = cuenta(k);
+        const on = ORD_FILTER.confirm === k;
+        return `<button class="chip-opt ${on ? 'chip-opt--on' : ''}" data-conf="${k}"
+                    style="${on ? 'border-color:' + m.color + ';color:' + m.color : ''}">
+                    ${m.icon} ${m.txt} <b>${n}</b>
+                </button>`;
+    }).join('') + (ORD_FILTER.confirm
+        ? `<button class="chip-opt" data-conf="">✕ Quitar filtro</button>` : '');
 }
 
 /* Filtro por categoría: deja pasar el pedido si CONTIENE esa categoría */
@@ -1163,9 +1205,10 @@ function renderFlowSummary() {
 }
 
 function renderOrdersTable() {
-    const rows = Store.orderList({
+    let rows = Store.orderList({
         state: ORD_FILTER.state, delivery: ORD_FILTER.delivery, q: ORD_FILTER.q, cat: ORD_FILTER.cat
     });
+    if (ORD_FILTER.confirm) rows = arr(rows).filter(o => o.confirmado === ORD_FILTER.confirm);
 
     /* Orden por encabezado */
     const k = ORD_SORT.key;
@@ -1733,6 +1776,22 @@ async function eliminarPedido(id) {
 }
 
 document.addEventListener('click', (ev) => {
+    const ch = ev.target.closest && ev.target.closest('[data-conf]');
+    if (ch && $('ordConf') && $('ordConf').contains(ch)) {
+        const v = ch.getAttribute('data-conf');
+        ORD_FILTER.confirm = (ORD_FILTER.confirm === v) ? '' : v;
+        renderPedidos();
+        return;
+    }
+    const g = ev.target.closest && ev.target.closest('[data-goto-conf]');
+    if (g && !$('ordConf')?.contains(g)) {
+        ORD_FILTER.confirm = g.getAttribute('data-goto-conf');
+        showView('pedidos');
+        return;
+    }
+}, true);
+
+document.addEventListener('click', (ev) => {
     const b = ev.target.closest && ev.target.closest('[data-delord]');
     if (!b) return;
     ev.stopPropagation();
@@ -2158,7 +2217,7 @@ function bind() {
         renderOrdersTable();
     });
     $('ordClear').addEventListener('click', () => {
-        ORD_FILTER = { state: '', delivery: '', q: '', cat: '' };
+        ORD_FILTER = { state: '', delivery: '', q: '', cat: '', confirm: '' };
         $('ordSearch').value = '';
         $('ordDelivery').value = '';
         $('ordState').value = '';

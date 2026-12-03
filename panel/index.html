@@ -93,7 +93,6 @@
                 <button class="side__item" data-view="clientes"><i>👥</i><span>Clientes</span></button>
                 <button class="side__item" data-view="proveedores"><i>🏭</i><span>Proveedores</span></button>
                 <button class="side__item" data-view="personal"><i>🧑‍🚚</i><span>Personal</span></button>
-                <button class="side__item" data-view="confirmados"><i>✅</i><span>Confirmados</span></button>
             </div>
         </div>
 
@@ -280,6 +279,9 @@
 
         <!-- Tarjetas de estado (filtro rápido) -->
         <div class="stage-cards" id="stageCards"></div>
+
+        <!-- Confirmados: el filtro de asistencia -->
+        <div class="ord-conf" id="ordConf"></div>
 
         <!-- Resumen del flujo -->
         <div class="flow-summary" id="flowSummary"></div>
@@ -1536,9 +1538,9 @@
         window.__sinSupabaseJs = !window.supabase;
     </script>
     <script src="store.js?v=20261201pago"></script>
-    <script src="real.js?v=20261201qr"></script>
+    <script src="real.js?v=20261202conf"></script>
 <script src="contingencias.js?v=20261201repo2"></script>
-<script src="admin.js?v=20261201borrar"></script>
+<script src="admin.js?v=20261202conf"></script>
 <script src="resultados.js?v=20261201repo2"></script>
 <script src="promos.js?v=20261201repo2"></script>
 <script src="analisis.js?v=20261201repo2"></script>
@@ -1551,7 +1553,7 @@
 <script src="lugares.js?v=20261201repo2"></script>
 <script src="espera.js?v=20261201repo2"></script>
 <script src="reposicion.js?v=20261201repo2"></script>
-<script src="contingencia-real.js?v=20261201qr"></script>
+<script src="contingencia-real.js?v=20261202conf"></script>
 <script src="encuestas.js?v=20261201repo2"></script>
 <script src="negocio.js?v=20261201repo2"></script>
 <script src="contingencias-ui.js?v=20261201realmsg"></script>

@@ -2427,3 +2427,8 @@ body.modo-real .side__modo-btn.is-on { background: #16a34a; border-color: #16a34
 .enc-rango{border:none;background:none;font:inherit;font-size:.72rem;font-weight:700;color:#888;padding:5px 10px;border-radius:999px;cursor:pointer}
 .enc-rango.on{background:#fff;color:#b9453a;box-shadow:0 1px 3px rgba(0,0,0,.10)}
 .enc-rango:hover{color:#b9453a}
+
+/* ---------- CONFIRMADOS (filtro de asistencia) ---------- */
+.ord-conf { display: flex; flex-wrap: wrap; gap: 7px; margin: 10px 0 4px; }
+.ord-conf:empty { display: none; }
+.ord-conf .chip-opt b { margin-left: 3px; }

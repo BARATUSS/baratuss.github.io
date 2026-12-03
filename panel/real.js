@@ -595,6 +595,23 @@ const REAL = {
                     detalle: String(x.nivel_propuesto || '') + (x.nivel_aprobado ? ' · aprobado ' + x.nivel_aprobado : '') + ' · ' + String(x.estado || ''),
                 });
             });
+            /* ---- ¿YA CONFIRMÓ? ----
+               Se lee de la bitácora del paquete, de la última línea hacia atrás:
+               lo último que dijo la clienta manda. */
+            const notasTxt = String((filaDesp && filaDesp.notas) || '');
+            const lineas = notasTxt.split('\n').map(x => String(x || '').trim()).filter(Boolean).reverse();
+            let confirmado = 'sin', confirmadoEn = null;
+            for (const ln of lineas) {
+                const m = ln.match(/(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/);
+                const fechaLn = m ? m[1] + 'T' + m[2] + ':00' : null;
+                if (/CANCELADO/i.test(ln)) { confirmado = 'cancelo'; confirmadoEn = fechaLn; break; }
+                if (/REAG-OK/i.test(ln)) { confirmado = 'reagendo'; confirmadoEn = fechaLn; break; }
+                if (/RESP-CONF|CONF-SI|\bCONF\b/i.test(ln) && !/CONF-2H|REAG/i.test(ln)) { confirmado = 'si'; confirmadoEn = fechaLn; break; }
+                if (/NO-PODRA|NO_PODRA|conf_no/i.test(ln)) { confirmado = 'no'; confirmadoEn = fechaLn; break; }
+                if (/REPROG/i.test(ln)) { confirmado = 'no'; confirmadoEn = fechaLn; break; }
+                if (/RECORD|CONF-2H/i.test(ln)) { confirmado = 'avisado'; confirmadoEn = fechaLn; break; }
+            }
+
             const historial = hist.map(x => Object.assign({}, x, { fecha: x.fecha && String(x.fecha).length <= 10 ? x.fecha + 'T12:00:00' : x.fecha }))
                 .sort((a2, b2) => new Date(a2.fecha || 0) - new Date(b2.fecha || 0));
 
@@ -650,6 +667,8 @@ const REAL = {
                 cancel_motivo: estado === 'cancelado' ? (o.status === 'vencido' ? 'vencido' : 'otro') : null,
                 cancel_quien: estado === 'cancelado' ? 'cliente' : null,
                 history: historial,
+                confirmado,
+                confirmado_en: confirmadoEn,
                 _status_real: o.status
             };
         });
