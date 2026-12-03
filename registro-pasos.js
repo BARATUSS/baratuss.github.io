@@ -279,9 +279,31 @@
             valida: () => null
         });
 
-        /* etiquetas del paso de edad más amables */
+        /* PRIMERA PREGUNTA: sí/no tiene que coincidir con el texto */
         const lbl = edadBox && edadBox.querySelector('label');
-        if (lbl) lbl.textContent = '¿Cuántos años tenés?';
+        if (lbl) lbl.textContent = '¿Eres mayor de edad?';
+
+        if (edadBox) {
+            const fila = edadBox.querySelector('div');
+            if (fila) fila.classList.add('rp-edad');
+            edadBox.querySelectorAll('input[name="reg-mayor-edad"]').forEach(r => {
+                const cont = r.closest('label');
+                if (!cont) return;
+                cont.classList.add('rp-edad__opt');
+                /* quitamos el texto "Sí"/"No" suelto y ponemos uno claro */
+                Array.from(cont.childNodes).forEach(n => { if (n.nodeType === 3) n.remove(); });
+                const span = document.createElement('span');
+                span.textContent = (r.value === 'si') ? 'Sí, soy mayor de 18' : 'No, soy menor de 18';
+                cont.appendChild(span);
+                r.addEventListener('change', () => {
+                    edadBox.querySelectorAll('.rp-edad__opt').forEach(o => o.classList.remove('rp-edad__opt--on'));
+                    if (r.checked) cont.classList.add('rp-edad__opt--on');
+                });
+                if (r.checked) cont.classList.add('rp-edad__opt--on');
+            });
+            const ayuda = edadBox.querySelector('small');
+            if (ayuda) ayuda.textContent = 'Si sos menor de edad, pedimos la autorización de tu mamá, papá o responsable.';
+        }
 
         /* avanzar solos al elegir la edad */
         document.querySelectorAll('input[name="reg-mayor-edad"]').forEach(r => {

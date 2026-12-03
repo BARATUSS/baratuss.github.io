@@ -1461,3 +1461,13 @@ ul { list-style: none; }
 .rp-final__ico { font-size: 2.4rem; line-height: 1; }
 .rp-final__t { font-size: 1.15rem; font-weight: 800; color: #3a2e2c; margin-top: 8px; }
 .rp-final__s { font-size: .85rem; color: #8a6b66; margin-top: 6px; line-height: 1.5; }
+
+/* primera pregunta del registro: dos tarjetas grandes */
+.rp-edad { display: flex; flex-direction: column; gap: 9px; margin-top: 6px !important; }
+.rp-edad__opt { display: flex !important; align-items: center; gap: 10px; cursor: pointer;
+    padding: 14px 16px; border: 1.5px solid #ffd9d2; border-radius: 14px; background: #fff;
+    font-size: .92rem !important; font-weight: 700; color: #5a4a47; transition: all .18s ease; }
+.rp-edad__opt:hover { border-color: #ffb3a5; }
+.rp-edad__opt--on { border-color: #ff9686 !important; background: #fff4f1 !important; color: #b9453a !important;
+    box-shadow: 0 3px 12px rgba(255,150,134,.22); }
+.rp-edad__opt input { accent-color: #ff9686; width: 18px; height: 18px; margin: 0; }
