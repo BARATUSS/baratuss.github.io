@@ -237,7 +237,8 @@
         <div class="cmp-card">
             <div class="cmp-cardHead">
                 <h3>Registrar una compra</h3>
-                <p>Una factura del proveedor con todas sus líneas. Se registra una sola vez.</p>
+                <p>Una línea por cada artículo de la factura. Si trae 3 vestidos y 50 bolsas, son <b>2 líneas</b>:
+                   una con «Va a: Mercancía» y otra con «Va a: Insumo».</p>
             </div>
             <div class="cmp-grid">
                 <label class="cmp-lab">Proveedor
