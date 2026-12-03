@@ -231,44 +231,110 @@
 <script src="store.js"></script>
 <script src="real.js"></script>
 <script>
-window.__pintarEtiqueta = function () {
+window.__pintarEtiqueta = async function () {
     const params = new URLSearchParams(location.search);
-    const id = params.get('o');
+    const id = params.get('o') || params.get('ref');
     const auto = params.get('auto') === '1';
     const wrap = document.getElementById('labelWrap');
     const hint = document.getElementById('hint');
 
-    Store.init();
-    Store.initSession();
-    Store.initOrders();
-
-    const o = id ? Store.order(id) : null;
-
-    if (!o) {
-        wrap.innerHTML = '<div class="empty">No se indicó un pedido válido.<br>Abrí esta página como <code>etiqueta.html?o=ord-1040</code></div>';
+    if (!id) {
+        wrap.innerHTML = '<div class="empty">Falta el pedido.<br>Abrí esta página como <code>etiqueta.html?ref=BAR-...</code></div>';
         hint.style.display = 'none';
         return;
     }
 
+    wrap.innerHTML = '<div class="empty">Cargando la etiqueta…</div>';
+
+    /* ---- 1) primero buscamos en el navegador (si venís del panel) ---- */
+    let o = null;
+    try {
+        Store.init(); Store.initSession(); Store.initOrders();
+        o = Store.order(id) || Store.order('sb-' + id) || null;
+        if (!o) {
+            const ref = String(id).toUpperCase();
+            o = (Store.orders || []).find(x => String(x.reference).toUpperCase() === ref) || null;
+        }
+    } catch (e) { }
+
+    /* ---- 2) si no está, lo traemos de la base (reimpresión días después) ---- */
+    if (!o) {
+        const ses = (function () {
+            try { return JSON.parse(localStorage.getItem(REAL.CLAVE_SESION) || 'null'); } catch (e) { return null; }
+        })();
+        const tok = ses && (ses.access_token || ses.token);
+        if (!tok) {
+            wrap.innerHTML = '<div class="empty">Para reimprimir una etiqueta tenés que entrar al panel primero.<br><a href="./?v=etiqueta">Iniciar sesión</a></div>';
+            return;
+        }
+        const H = { apikey: REAL.SB_ANON, Authorization: 'Bearer ' + tok };
+        const esUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(id).replace(/^sb-/, ''));
+        const q = esUuid
+            ? 'orders?id=eq.' + id.replace(/^sb-/, '')
+            : 'orders?reference=eq.' + encodeURIComponent(id);
+        try {
+            const r = await fetch(REAL.SB_URL + '/rest/v1/' + q + '&select=*', { headers: H });
+            const filas = await r.json();
+            const ord = Array.isArray(filas) ? filas[0] : null;
+            if (!ord) {
+                wrap.innerHTML = '<div class="empty">No encontramos ese pedido.<br>Revisá la referencia.</div>';
+                return;
+            }
+            const rd = await fetch(REAL.SB_URL + '/rest/v1/despachos?order_reference=eq.' + encodeURIComponent(ord.reference) + '&select=*', { headers: H });
+            const desp = (await rd.json().catch(() => [])) || [];
+            const d = Array.isArray(desp) ? desp[0] : null;
+
+            const destino = String((d && d.destino) || '');
+            const mHora = destino.match(/·\s*(\d{1,2}:\d{2})\s*$/);
+            const lugar = destino.replace(/·\s*\d{1,2}:\d{2}\s*$/, '').trim();
+
+            o = {
+                id: 'sb-' + ord.id,
+                reference: ord.reference,
+                token: ord.qr_token || null,
+                customer_name: ord.customer_name,
+                customer_phone: ord.customer_phone,
+                total: Number(ord.total || 0),
+                payment_method: ord.payment_method || 'efectivo',
+                payment_status: ord.payment_status || '',
+                channel: ord.delivery_type === 'agencia' ? 'agencia'
+                    : (ord.delivery_type === 'domicilio' ? 'domicilio' : 'punto'),
+                delivery_type: ord.delivery_type,
+                delivery_point: ord.delivery_point,
+                customer_city: ord.customer_city,
+                items: Array.isArray(ord.items) ? ord.items : [],
+                slot: mHora ? mHora[1] : '',
+                place: lugar,
+                agency_guide: (d && d.guia) || ''
+            };
+        } catch (e) {
+            wrap.innerHTML = '<div class="empty">No pudimos leer el pedido: ' + (e.message || e) + '</div>';
+            return;
+        }
+    }
+
     if (!o.token) {
-        wrap.innerHTML = '<div class="empty">El pedido <b>' + o.reference + '</b> todavía no está embalado.<br>Generalo desde el admin con «Embalar y generar etiqueta».</div>';
+        wrap.innerHTML = '<div class="empty">El pedido <b>' + o.reference + '</b> no tiene código de paquete todavía.</div>';
         return;
     }
 
-    const due = Store.amountDue(o);
-    const stop = o.stop_id ? Store.stop(o.stop_id) : null;
+    /* ---- 3) normalizamos para la etiqueta ---- */
+    const esTarjeta = /tarjeta|wompi|card/.test(String(o.payment_method || '').toLowerCase()) || !!o.transaction_id;
+    const pagado = /aprobado|pagado|completado|efectivo/.test(String(o.payment_status || '').toLowerCase()) === false
+        ? /aprobado|pagado|completado/.test(String(o.payment_status || '').toLowerCase()) : true;
+    const cobrar = (String(o.payment_method || '').toLowerCase() === 'efectivo' && String(o.payment_status || '') !== 'pagado')
+        ? Number(o.total || 0) : 0;
 
     const channelLabel = o.channel === 'agencia' ? 'Agencia C807'
         : o.channel === 'domicilio' ? 'Domicilio C807'
         : 'Punto Baratuss';
 
-    /* El QR lleva SOLO el código público: 12 caracteres, versión 1 (21×21).
-       Es el más robusto para leer con cámara de teléfono en la calle. */
-    const qrSvg = QR.svg(o.token, 340, 2);
+    const destino = o.place
+        || (o.channel === 'punto' ? (o.delivery_point || 'Sin parada asignada')
+        : (o.channel === 'agencia' ? (o.delivery_point || 'Agencia C807') : (o.customer_city || 'Domicilio')));
 
-    const destino = o.channel === 'punto'
-        ? (stop ? stop.place : 'Sin parada asignada')
-        : (o.channel === 'agencia' ? (o.agency || 'Agencia C807') : o.customer_city);
+    const qrSvg = QR.svg(o.token, 340, 2);
+    const piezas = (o.items || []).reduce((a, i) => a + Number(i.qty || 1), 0);
 
     wrap.innerHTML = `
         <div class="label">
@@ -283,83 +349,34 @@ window.__pintarEtiqueta = function () {
             <div class="token">${o.token}</div>
 
             <div class="who">
-                <div class="name">${o.customer_name}</div>
+                <div class="name">${o.customer_name || ''}</div>
                 <div class="meta">
                     <span>${destino}</span>
                     <span>${o.slot ? '⏰ ' + o.slot : ''}</span>
                 </div>
                 <div class="meta">
-                    <span>📱 ${o.customer_phone}</span>
-                    <span>${o.items.reduce((a, i) => a + i.qty, 0)} art.</span>
+                    <span>📱 ${o.customer_phone || ''}</span>
+                    <span>${piezas} art.</span>
                 </div>
             </div>
 
             ${o.agency_guide && o.channel === 'agencia' ? `<div class="meta"><span>Guía C807: ${o.agency_guide}</span></div>` : ''}
 
-            ${due > 0
-                ? `<div class="pay"><small>Cobrar</small><b>$${due.toFixed(2)}</b></div>`
+            ${cobrar > 0
+                ? `<div class="pay"><small>Cobrar</small><b>$${cobrar.toFixed(2)}</b></div>`
                 : `<div class="pay paid"><b>PAGADO</b></div>`}
         </div>
     `;
 
-    window.reprint = function () {
-        const r = Store.reprintLabel(o.id);
-        if (!r.ok) { alert(r.error); return; }
-        hint.textContent = 'Reimpresión #' + r.prints + ' del mismo código ' + o.token;
-        window.print();
-    };
+    window.__ordenActual = o;
+    hint.textContent = 'Reimpresión · mismo código ' + o.token + ' · el código nunca cambia.';
 
-    /* ------------------------------------------------------------
-       IMPRESIÓN POR TINY PRINT
-       Un navegador no puede enviarle un trabajo a esa app: el
-       diálogo de impresión solo ve las impresoras del sistema.
-       Lo que sí se puede es entregarle la etiqueta como imagen
-       exacta, ya dibujada en el servidor (etiqueta_png.py).
-       ------------------------------------------------------------ */
-    const baseApi = 'api/etiqueta.png?id=' + encodeURIComponent(o.id);
+    if (auto) setTimeout(() => window.print(), 600);
+};
 
-    function urlPng() {
-        const tam = (document.getElementById('tamRollo') || {}).value || '100';
-        return baseApi + '&tam=' + tam + '&dpi=203';
-    }
+window.reprint = function () { window.print(); };
 
-    window.bajarPng = function () {
-        const a = document.createElement('a');
-        a.href = urlPng();
-        a.download = 'etiqueta-' + o.reference + '.png';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        hint.textContent = 'Imagen descargada. Abrila en Tiny Print para imprimirla.';
-    };
-
-    window.compartir = async function () {
-        const tam = (document.getElementById('tamRollo') || {}).value || '100';
-        try {
-            const r = await fetch(urlPng(), { cache: 'no-store' });
-            if (!r.ok) throw new Error('no se pudo generar la imagen');
-            const blob = await r.blob();
-            const file = new File([blob], 'etiqueta-' + o.reference + '.png', { type: 'image/png' });
-
-            if (navigator.canShare && navigator.canShare({ files: [file] })) {
-                await navigator.share({
-                    files: [file],
-                    title: 'Etiqueta ' + o.reference,
-                    text: 'Etiqueta del paquete para Tiny Print'
-                });
-                hint.textContent = 'Compartida. Elegí Tiny Print (o Guardar en Fotos) y luego importala.';
-            } else {
-                window.bajarPng();
-                hint.textContent = 'Este navegador no comparte archivos: se descargó la imagen.';
-            }
-        } catch (e) {
-            if (e && e.name === 'AbortError') return;   // el usuario canceló
-            window.bajarPng();
-            hint.textContent = 'No se pudo compartir, pero la imagen se descargó.';
-        }
-    };
-
-    window.cambiarTam = function () {
+window.cambiarTam = function () {
         /* Solo cambia la vista previa del aviso; la imagen se pide al descargar */
         const tam = document.getElementById('tamRollo').value;
         hint.textContent = tam === '58'

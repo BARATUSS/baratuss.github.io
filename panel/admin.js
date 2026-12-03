@@ -1775,6 +1775,16 @@ async function eliminarPedido(id) {
     }
 }
 
+/* Reimprimir etiqueta: sirve en cualquier estado del pedido */
+document.addEventListener('click', (ev) => {
+    const b = ev.target.closest && ev.target.closest('[data-eti]');
+    if (!b) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const w = window.open('etiqueta.html?o=' + encodeURIComponent(b.getAttribute('data-eti')), '_blank');
+    if (!w) toast('Permití las ventanas emergentes para abrir la etiqueta', true);
+}, true);
+
 document.addEventListener('click', (ev) => {
     const ch = ev.target.closest && ev.target.closest('[data-conf]');
     if (ch && $('ordConf') && $('ordConf').contains(ch)) {
@@ -1844,6 +1854,7 @@ function renderOrderActions(o) {
 
     if (!puede) {
         piezas.push('<span class="hint-line" style="margin:0;margin-right:auto;">🔒 Solo el administrador puede cambiar el estado</span>');
+        piezas.push(`<button class="btn btn--ghost btn--sm" data-eti="${o.id}" title="Reimprimir la etiqueta del paquete (se perdió, se mojó)">🖨 Etiqueta</button>`);
         piezas.push(`<button class="btn btn--ghost btn--sm" data-delord="${o.id}" title="Borrar un pedido de prueba" style="color:#b9453a">🗑 Eliminar</button>`);
         piezas.push('<button class="btn btn--ghost" id="ordBtnClose">Cerrar</button>');
     } else {
