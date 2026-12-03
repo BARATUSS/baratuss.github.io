@@ -120,17 +120,37 @@
 
         const k = kpis();
         cont.innerHTML = `
-            <div class="kpis" style="margin-bottom:14px">
-                <div class="kpi"><div class="kpi__label">Compras de este mes</div><div class="kpi__value">${money(k.mesTotal)}</div><div class="kpi__sub">${k.nMes} factura${k.nMes === 1 ? '' : 's'}</div></div>
-                <div class="kpi"><div class="kpi__label">Por pagar</div><div class="kpi__value" style="color:${k.porPagar > 0 ? '#b9453a' : 'inherit'}">${money(k.porPagar)}</div><div class="kpi__sub">saldo de proveedores</div></div>
-                <div class="kpi"><div class="kpi__label">Facturas registradas</div><div class="kpi__value">${k.n}</div><div class="kpi__sub">incluye saldo inicial</div></div>
-                <div class="kpi"><div class="kpi__label">Proveedores</div><div class="kpi__value">${S.proveedores.length}</div><div class="kpi__sub">con datos fiscales</div></div>
+            <div class="cmp-kpis">
+                <div class="cmp-kpi">
+                    <span class="cmp-kpi__ico">🧾</span>
+                    <div><div class="cmp-kpi__lab">Compras de este mes</div>
+                         <div class="cmp-kpi__val">${money(k.mesTotal)}</div>
+                         <div class="cmp-kpi__sub">${k.nMes} factura${k.nMes === 1 ? '' : 's'}</div></div>
+                </div>
+                <div class="cmp-kpi ${k.porPagar > 0 ? 'is-alert' : ''}">
+                    <span class="cmp-kpi__ico">💸</span>
+                    <div><div class="cmp-kpi__lab">Por pagar</div>
+                         <div class="cmp-kpi__val">${money(k.porPagar)}</div>
+                         <div class="cmp-kpi__sub">${k.porPagar > 0 ? 'saldo con proveedores' : 'todo al día'}</div></div>
+                </div>
+                <div class="cmp-kpi">
+                    <span class="cmp-kpi__ico">📚</span>
+                    <div><div class="cmp-kpi__lab">Facturas</div>
+                         <div class="cmp-kpi__val">${k.n}</div>
+                         <div class="cmp-kpi__sub">incluye saldo inicial</div></div>
+                </div>
+                <div class="cmp-kpi">
+                    <span class="cmp-kpi__ico">🏭</span>
+                    <div><div class="cmp-kpi__lab">Proveedores</div>
+                         <div class="cmp-kpi__val">${S.proveedores.length}</div>
+                         <div class="cmp-kpi__sub">${S.proveedores.filter(x => !x.nit).length} sin NIT</div></div>
+                </div>
             </div>
 
-            <div class="ng-tabs">
-                <button class="ng-tab ${S.tab === 'facturas' ? 'is-on' : ''}" data-cmp-tab="facturas">🧾 Facturas recibidas</button>
-                <button class="ng-tab ${S.tab === 'registrar' ? 'is-on' : ''}" data-cmp-tab="registrar">＋ Registrar compra</button>
-                <button class="ng-tab ${S.tab === 'proveedores' ? 'is-on' : ''}" data-cmp-tab="proveedores">🏭 Proveedores</button>
+            <div class="cmp-tabs">
+                <button class="cmp-tab ${S.tab === 'facturas' ? 'is-on' : ''}" data-cmp-tab="facturas">🧾 Facturas recibidas</button>
+                <button class="cmp-tab ${S.tab === 'registrar' ? 'is-on' : ''}" data-cmp-tab="registrar">＋ Registrar compra</button>
+                <button class="cmp-tab ${S.tab === 'proveedores' ? 'is-on' : ''}" data-cmp-tab="proveedores">🏭 Proveedores</button>
             </div>
 
             <div id="cmpCuerpo">${cuerpo()}</div>
@@ -146,8 +166,8 @@
     function vistaFacturas() {
         if (!S.facturas.length) return '<div class="ng-vacio">Todavía no hay facturas registradas.</div>';
         return `
-            <div class="card" style="padding:0;overflow:hidden">
-            <table class="tbl">
+            <div class="cmp-card">
+            <table class="cmp-tabla">
                 <thead><tr>
                     <th>Fecha</th><th>Proveedor</th><th>Documento</th>
                     <th class="num">Total</th><th>Pago</th><th></th>
@@ -171,8 +191,8 @@
     function vistaProveedores() {
         if (!S.proveedores.length) return '<div class="ng-vacio">No hay proveedores cargados.</div>';
         return `
-            <div class="card" style="padding:0;overflow:hidden">
-            <table class="tbl">
+            <div class="cmp-card">
+            <table class="cmp-tabla">
                 <thead><tr><th>Proveedor</th><th>NIT / NRC</th><th>Contacto</th><th class="num">Compras</th><th></th></tr></thead>
                 <tbody>
                 ${S.proveedores.map(p => {
@@ -214,8 +234,12 @@
         const total = b.lineas.reduce((a, l) => a + (Number(l.cant) || 0) * (Number(l.costo) || 0), 0);
 
         return `
-        <div class="card" style="padding:16px">
-            <div class="ng-grid3">
+        <div class="cmp-card">
+            <div class="cmp-cardHead">
+                <h3>Registrar una compra</h3>
+                <p>Una factura del proveedor con todas sus líneas. Se registra una sola vez.</p>
+            </div>
+            <div class="cmp-grid">
                 <label class="cmp-lab">Proveedor
                     <select id="cmpProv" class="cmp-in">${opcionesProv}</select></label>
                 <label class="cmp-lab">Tipo de documento
@@ -233,16 +257,16 @@
                     <input id="cmpRecep" type="date" class="cmp-in" value="${esc(b.fecha_recepcion)}"></label>
             </div>
 
-            <div style="margin:18px 0 8px;display:flex;justify-content:space-between;align-items:center">
-                <b style="font-size:.86rem">Líneas de la factura</b>
+            <div class="cmp-secHead">
+                <b>Líneas de la factura</b>
                 <button class="btn btn--ghost btn--sm" id="cmpAddLinea">＋ Agregar línea</button>
             </div>
 
-            <div style="overflow-x:auto">
-            <table class="tbl" style="min-width:720px">
+            <div class="cmp-lineasWrap">
+            <table class="cmp-tabla cmp-tabla--lineas">
                 <thead><tr>
-                    <th style="width:34%">Descripción</th><th>Va a</th><th>Producto / insumo</th>
-                    <th class="num">Cant.</th><th class="num">Costo</th><th class="num">Total</th><th></th>
+                    <th style="width:30%">Descripción</th><th style="width:15%">Va a</th><th>Producto / insumo</th>
+                    <th class="num" style="width:80px">Cant.</th><th class="num" style="width:100px">Costo</th><th class="num" style="width:90px">Total</th><th style="width:40px"></th>
                 </tr></thead>
                 <tbody>
                 ${b.lineas.map((l, i) => `
@@ -269,27 +293,29 @@
                 </tbody>
             </table></div>
 
-            <div class="ng-grid3" style="margin-top:16px">
+            <div class="cmp-cierre">
+            <div class="cmp-grid" style="margin-top:0">
                 <label class="cmp-lab">Estado de pago
                     <select id="cmpPago" class="cmp-in">
                         ${[['pendiente', 'Pendiente'], ['parcial', 'Pago parcial'], ['pagada', 'Pagada']].map(([v, t]) => `<option value="${v}" ${b.estado_pago === v ? 'selected' : ''}>${t}</option>`).join('')}
                     </select></label>
                 <label class="cmp-lab">Observaciones
                     <input id="cmpObs" class="cmp-in" value="${esc(b.observaciones)}" placeholder="opcional"></label>
-                <div style="text-align:right;align-self:end">
-                    <div class="ng-mini">Total de la compra</div>
-                    <div style="font-size:1.35rem;font-weight:800">${money(total)}</div>
-                </div>
+            </div>
+            <div class="cmp-resumen">
+                <div class="cmp-resumen__row"><span>Subtotal</span><b id="cmpSub">${money(total)}</b></div>
+                <div class="cmp-resumen__row"><span>IVA 13%</span><b id="cmpIva">${money(Math.round(total * 0.13 * 100) / 100)}</b></div>
+                <div class="cmp-resumen__row cmp-resumen__row--tot"><span>Total</span><b id="cmpTot">${money(total + Math.round(total * 0.13 * 100) / 100)}</b></div>
+            </div>
             </div>
 
-            <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">
-                <button class="btn btn--ghost" id="cmpCancelar">Cancelar</button>
-                <button class="btn btn--primary" id="cmpGuardar">💾 Guardar compra</button>
+            <div class="cmp-acciones">
+                <span class="cmp-nota">Las líneas de <b>mercancía</b> suman al stock · las de <b>insumo</b> al insumo · las de <b>gasto</b> solo quedan en la factura.</span>
+                <div style="display:flex;gap:8px">
+                    <button class="btn btn--ghost" id="cmpCancelar">Cancelar</button>
+                    <button class="btn btn--primary" id="cmpGuardar">💾 Guardar compra</button>
+                </div>
             </div>
-            <p class="ng-mini" style="margin-top:10px">
-                Al guardar: las líneas de <b>mercancía</b> suman al stock y quedan en el historial como entrada;
-                las de <b>insumo</b> suman al insumo; las de <b>gasto</b> solo quedan en la factura.
-            </p>
         </div>`;
     }
 
@@ -504,8 +530,11 @@
                     const celda = fila.querySelectorAll('td')[5];
                     if (celda) celda.textContent = money((Number(l.cant) || 0) * (Number(l.costo) || 0));
                     const tot = S.borrador.lineas.reduce((a, x) => a + (Number(x.cant) || 0) * (Number(x.costo) || 0), 0);
-                    const caja = document.querySelector('#cmpCuerpo .ng-grid3 div[style*="1.35rem"]');
-                    if (caja) caja.textContent = money(tot);
+                    const ivaN = Math.round(tot * 0.13 * 100) / 100;
+                    const s1 = document.getElementById('cmpSub'), s2 = document.getElementById('cmpIva'), s3 = document.getElementById('cmpTot');
+                    if (s1) s1.textContent = money(tot);
+                    if (s2) s2.textContent = money(ivaN);
+                    if (s3) s3.textContent = money(tot + ivaN);
                 }
             }
         });

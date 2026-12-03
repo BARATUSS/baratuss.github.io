@@ -76,38 +76,41 @@
                 const tel = (a && a.entregador_tel) || POR_DEFECTO.tel;
                 const esHoy = f === hoyTxt;
                 const sinAsignar = !a || !a.entregador;
-                return `<tr data-fecha="${f}">
-                    <td>
-                        <b>${DIAS[d.getDay()].slice(0, 3)} ${d.getDate()} ${MESES[d.getMonth()]}</b>
-                        ${esHoy ? ' <span class="chip chip--ok">hoy</span>' : ''}
-                        ${sinAsignar ? ' <span class="chip" title="Usa el default">por defecto</span>' : ''}
+                return `<tr data-fecha="${f}" class="${esHoy ? 'is-hoy' : ''}">
+                    <td class="agd__dia">
+                        ${DIAS[d.getDay()].slice(0, 3)} ${d.getDate()}
+                        <span>${MESES[d.getMonth()]}</span>
+                        ${esHoy ? '<span class="agd__chip agd__chip--hoy">hoy</span>' : ''}
+                        ${sinAsignar ? '<span class="agd__chip agd__chip--def">por defecto</span>' : ''}
                     </td>
                     <td>
-                        <select class="ed-canal" style="width:100%;padding:6px;border-radius:8px;border:1px solid var(--border,#ddd)">
+                        <select class="ed-canal agd__sel">
                             ${CANALES.map(c => `<option value="${c.k}" ${canal === c.k ? 'selected' : ''}>${c.t}</option>`).join('')}
                         </select>
                     </td>
                     <td>
-                        <select class="ed-persona" style="width:100%;padding:6px;border-radius:8px;border:1px solid var(--border,#ddd)">
+                        <select class="ed-persona agd__sel">
                             ${opcionesPersona(pid) || '<option value="">— agregá personal —</option>'}
                         </select>
                     </td>
-                    <td style="white-space:nowrap;font-size:12px;color:var(--muted,#777)">${esc(tel)}</td>
-                    <td style="text-align:right"><button class="btn btn--primary btn--sm ed-guardar">Guardar</button></td>
+                    <td class="agd__tel">${esc(tel)}</td>
+                    <td style="text-align:right"><button class="agd__btn ed-guardar" type="button">Guardar</button></td>
                 </tr>`;
             }).join('');
 
             cont.innerHTML = `
-            <div class="card" style="margin:0 0 16px">
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px">
-                    <h3 style="margin:0">🧑‍🚚 Quién entrega cada día</h3>
-                    <div style="display:flex;gap:8px;flex-wrap:wrap">
-                        <button class="btn btn--ghost btn--sm" id="edNuevaPersona">+ Agregar a la agenda</button>
-                        <span class="muted" style="font-size:12px;align-self:center">Por defecto: <b>Cindy</b> · 7662-6575</span>
+            <div class="cmp-card agd">
+                <div class="agd__head">
+                    <div>
+                        <h3>🧑‍🚚 Quién entrega cada día</h3>
+                        <p>Elegí el canal y la persona. Ese nombre y teléfono son los que se le dicen a la clienta al confirmar.</p>
+                    </div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                        <button class="agd__btn" id="edNuevaPersona">＋ Agregar a la agenda</button>
+                        <span class="cmp-mini">Por defecto: <b>Cindy</b> · 7662-6575</span>
                     </div>
                 </div>
-                <p class="muted" style="margin:0 0 10px;font-size:13px">Elegí el canal y la persona. Ese nombre y teléfono son los que se le dicen a la clienta al confirmar.</p>
-                <table class="table" style="width:100%">
+                <table class="agd__tabla">
                     <thead><tr><th>Día</th><th>Canal</th><th>Responsable</th><th>Teléfono</th><th></th></tr></thead>
                     <tbody>${filas}</tbody>
                 </table>
@@ -142,11 +145,13 @@
                 const i = this.asignaciones.findIndex(x => String(x.fecha).slice(0, 10) === fecha);
                 if (i >= 0) this.asignaciones[i] = cuerpo; else this.asignaciones.push(cuerpo);
                 if (typeof toast === 'function') toast('✓ ' + fecha + ' → ' + p.nombre);
-                btn.textContent = '✓';
+                btn.textContent = '✓ Guardado';
+                btn.classList.add('is-ok');
                 setTimeout(() => { this.pintar(); }, 700);
             } catch (e) {
                 if (typeof toast === 'function') toast('No se pudo guardar: ' + e.message, true);
                 btn.disabled = false; btn.textContent = 'Guardar';
+                btn.classList.remove('is-ok');
             }
         },
 
