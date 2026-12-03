@@ -73,6 +73,7 @@
             <div class="side__grpbody">
                 <button class="side__item" data-view="catresumen"><i>📊</i><span>Resumen</span></button>
                 <button class="side__item" data-view="inventario"><i>📦</i><span>Inventario</span></button>
+                <button class="side__item" data-view="compras"><i>🧾</i><span>Compras y facturas</span></button>
                 <button class="side__item" data-view="alertas"><i>⚠️</i><span>Alertas de stock</span></button>
                 <button class="side__item" data-view="movimientos"><i>🔄</i><span>Entradas y salidas</span></button>
                 <button class="side__item" data-view="insumos"><i>🛍️</i><span>Insumos</span></button>
@@ -521,6 +522,16 @@
 
     <section class="view" id="view-ventas">
         <div id="ventasRoot"></div>
+    </section>
+
+    <section class="view" id="view-compras">
+        <div class="page-head">
+            <div>
+                <h1>Compras y facturas</h1>
+                <p>Lo que compraste a cada proveedor, con su factura y lo que queda por pagar.</p>
+            </div>
+        </div>
+        <div id="comprasRoot"></div>
     </section>
 
     <section class="view" id="view-insumos">
@@ -1550,6 +1561,7 @@
 <script src="operacion.js?v=20261201turno"></script>
     <script src="catalogo.js?v=20261201repo2"></script>
     <script src="insumos.js?v=20261201repo2"></script>
+    <script src="compras.js?v=20261203a"></script>
     <script src="ventas.js?v=20261201repo2"></script>
 <script src="cancelaciones.js?v=20261201repo2"></script>
 <script src="calendario.js?v=20261203dia"></script>

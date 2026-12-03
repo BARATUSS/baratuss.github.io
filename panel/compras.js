@@ -1,0 +1,537 @@
+/* ============================================================
+   COMPRAS · facturas de proveedor, líneas y entradas de mercancía
+   ------------------------------------------------------------
+   Una compra = una factura del proveedor, registrada UNA vez.
+   Cada línea puede ser mercancía, insumo o gasto.
+   La cabecera vive en fac_recibidas; las líneas en compra_lineas.
+   ============================================================ */
+(function () {
+    'use strict';
+
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const money = (n) => '$' + (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const fecha = (iso) => {
+        if (!iso) return '—';
+        const d = new Date(String(iso).length <= 10 ? iso + 'T12:00:00' : iso);
+        return isNaN(d) ? '—' : d.toLocaleDateString('es-SV', { day: '2-digit', month: 'short', year: 'numeric' });
+    };
+
+    const S = {
+        tab: 'facturas',          // facturas | registrar | proveedores
+        facturas: [],
+        lineas: [],               // líneas de la factura abierta
+        abierta: null,
+        proveedores: [],
+        productos: [],
+        insumos: [],
+        cargando: false,
+        error: '',
+        borrador: null            // compra en captura
+    };
+
+    /* ---------- acceso a la base (REST con la sesión del panel) ---------- */
+    function sesion() {
+        try {
+            const s = JSON.parse(localStorage.getItem('panel_sesion_baratuss') || 'null');
+            return (s && (s.access_token || s.token)) || null;
+        } catch (e) { return null; }
+    }
+    async function rest(ruta, opciones) {
+        const tok = sesion();
+        if (!tok) throw new Error('Iniciá sesión como administradora');
+        const o = Object.assign({}, opciones || {});
+        o.headers = Object.assign({
+            apikey: REAL.SB_ANON,
+            Authorization: 'Bearer ' + tok,
+            'Content-Type': 'application/json'
+        }, o.headers || {});
+        const r = await fetch(REAL.SB_URL + '/rest/v1/' + ruta, o);
+        const txt = await r.text();
+        let d = null;
+        try { d = txt ? JSON.parse(txt) : null; } catch (e) { d = txt; }
+        if (!r.ok) throw new Error((d && (d.message || d.hint)) || ('Error ' + r.status));
+        return d;
+    }
+    const get = (ruta) => rest(ruta, { method: 'GET' });
+    const post = (tabla, cuerpo) => rest(tabla, { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(cuerpo) });
+    const patch = (ruta, cuerpo) => rest(ruta, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(cuerpo) });
+
+    /* ---------- carga ---------- */
+    async function cargar() {
+        S.cargando = true; S.error = '';
+        pintar();
+        try {
+            const [fac, prov, inv, ins] = await Promise.all([
+                get('fac_recibidas?select=*&order=fecha_emision.desc,id.desc&limit=200'),
+                get('proveedores?select=*&order=nombre.asc'),
+                get('inventory?select=id,sku,name,stock,cost_price,sizes,colors&order=name.asc'),
+                get('insumos?select=id,sku,nombre,stock,unidad,costo_unitario&order=nombre.asc')
+            ]);
+            S.facturas = fac || [];
+            S.proveedores = prov || [];
+            S.productos = inv || [];
+            S.insumos = ins || [];
+        } catch (e) {
+            S.error = e.message;
+        }
+        S.cargando = false;
+        pintar();
+    }
+
+    /* ---------- cálculos ---------- */
+    function kpis() {
+        const hoy = new Date();
+        const mes = hoy.getMonth(), anio = hoy.getFullYear();
+        let mesTotal = 0, porPagar = 0, nMes = 0;
+        S.facturas.forEach(f => {
+            if (f.origen === 'saldo_inicial') return;
+            const d = new Date(String(f.fecha_emision || '') + 'T12:00:00');
+            const t = Number(f.total) || 0;
+            if (!isNaN(d) && d.getMonth() === mes && d.getFullYear() === anio) { mesTotal += t; nMes++; }
+            if (f.estado_pago !== 'pagada') porPagar += (t - (Number(f.pagado) || 0));
+        });
+        return { mesTotal, porPagar, nMes, n: S.facturas.length };
+    }
+
+    const nombreProv = (f) => {
+        if (f.proveedores && f.proveedores.nombre) return f.proveedores.nombre;
+        const p = S.proveedores.find(x => String(x.id) === String(f.proveedor_id));
+        return p ? p.nombre : (f.proveedor || 'Sin proveedor');
+    };
+
+    const CHIP = {
+        pagada: '<span class="ng-badge ng-badge--ok">Pagada</span>',
+        parcial: '<span class="ng-badge" style="background:#fff3d6;color:#8a5a1f">Parcial</span>',
+        pendiente: '<span class="ng-badge" style="background:#ffe6e0;color:#b9453a">Pendiente</span>'
+    };
+
+    /* ---------- pintado ---------- */
+    function pintar() {
+        const cont = $('comprasRoot');
+        if (!cont) return;
+
+        if (S.cargando) { cont.innerHTML = '<div class="ng-vacio">Cargando compras…</div>'; return; }
+        if (S.error) {
+            cont.innerHTML = `<div class="ng-vacio" style="color:#b9453a">No se pudo cargar: ${esc(S.error)}
+                <div style="margin-top:10px"><button class="btn btn--ghost btn--sm" onclick="Compras.cargar()">↻ Reintentar</button></div></div>`;
+            return;
+        }
+
+        const k = kpis();
+        cont.innerHTML = `
+            <div class="kpis" style="margin-bottom:14px">
+                <div class="kpi"><div class="kpi__label">Compras de este mes</div><div class="kpi__value">${money(k.mesTotal)}</div><div class="kpi__sub">${k.nMes} factura${k.nMes === 1 ? '' : 's'}</div></div>
+                <div class="kpi"><div class="kpi__label">Por pagar</div><div class="kpi__value" style="color:${k.porPagar > 0 ? '#b9453a' : 'inherit'}">${money(k.porPagar)}</div><div class="kpi__sub">saldo de proveedores</div></div>
+                <div class="kpi"><div class="kpi__label">Facturas registradas</div><div class="kpi__value">${k.n}</div><div class="kpi__sub">incluye saldo inicial</div></div>
+                <div class="kpi"><div class="kpi__label">Proveedores</div><div class="kpi__value">${S.proveedores.length}</div><div class="kpi__sub">con datos fiscales</div></div>
+            </div>
+
+            <div class="ng-tabs">
+                <button class="ng-tab ${S.tab === 'facturas' ? 'is-on' : ''}" data-cmp-tab="facturas">🧾 Facturas recibidas</button>
+                <button class="ng-tab ${S.tab === 'registrar' ? 'is-on' : ''}" data-cmp-tab="registrar">＋ Registrar compra</button>
+                <button class="ng-tab ${S.tab === 'proveedores' ? 'is-on' : ''}" data-cmp-tab="proveedores">🏭 Proveedores</button>
+            </div>
+
+            <div id="cmpCuerpo">${cuerpo()}</div>
+        `;
+    }
+
+    function cuerpo() {
+        if (S.tab === 'registrar') return vistaRegistrar();
+        if (S.tab === 'proveedores') return vistaProveedores();
+        return vistaFacturas();
+    }
+
+    function vistaFacturas() {
+        if (!S.facturas.length) return '<div class="ng-vacio">Todavía no hay facturas registradas.</div>';
+        return `
+            <div class="card" style="padding:0;overflow:hidden">
+            <table class="tbl">
+                <thead><tr>
+                    <th>Fecha</th><th>Proveedor</th><th>Documento</th>
+                    <th class="num">Total</th><th>Pago</th><th></th>
+                </tr></thead>
+                <tbody>
+                ${S.facturas.map(f => `
+                    <tr>
+                        <td>${fecha(f.fecha_emision)}</td>
+                        <td><b>${esc(nombreProv(f))}</b>
+                            ${f.origen === 'saldo_inicial' ? '<div class="ng-mini">inventario de arranque</div>' : (f.nit_proveedor ? `<div class="ng-mini">NIT ${esc(f.nit_proveedor)}</div>` : '')}</td>
+                        <td>${esc(f.tipo || '—')} ${esc(f.numero || '')}
+                            <div class="ng-mini">${esc(f.numero_control || 'sin número de control')}</div></td>
+                        <td class="num"><b>${money(f.total)}</b></td>
+                        <td>${CHIP[f.estado_pago] || CHIP.pendiente}</td>
+                        <td style="text-align:right"><button class="btn btn--ghost btn--xs" data-cmp-ver="${f.id}">Ver</button></td>
+                    </tr>`).join('')}
+                </tbody>
+            </table></div>`;
+    }
+
+    function vistaProveedores() {
+        if (!S.proveedores.length) return '<div class="ng-vacio">No hay proveedores cargados.</div>';
+        return `
+            <div class="card" style="padding:0;overflow:hidden">
+            <table class="tbl">
+                <thead><tr><th>Proveedor</th><th>NIT / NRC</th><th>Contacto</th><th class="num">Compras</th><th></th></tr></thead>
+                <tbody>
+                ${S.proveedores.map(p => {
+                    const compras = S.facturas.filter(f => String(f.proveedor_id) === String(p.id));
+                    const total = compras.reduce((a, f) => a + (Number(f.total) || 0), 0);
+                    return `<tr>
+                        <td><b>${esc(p.nombre)}</b>${p.activo === false ? ' <span class="ng-mini">(inactivo)</span>' : ''}
+                            ${p.giro ? `<div class="ng-mini">${esc(p.giro)}</div>` : ''}</td>
+                        <td>${p.nit ? esc(p.nit) : '<span class="ng-mini" style="color:#b9453a">falta NIT</span>'}
+                            ${p.nrc ? `<div class="ng-mini">NRC ${esc(p.nrc)}</div>` : ''}</td>
+                        <td>${esc(p.contacto || '—')}<div class="ng-mini">${esc(p.telefono || p.email || '')}</div></td>
+                        <td class="num">${compras.length}<div class="ng-mini">${money(total)}</div></td>
+                        <td style="text-align:right"><button class="btn btn--ghost btn--xs" data-cmp-prov="${p.id}">✎ Datos fiscales</button></td>
+                    </tr>`;
+                }).join('')}
+                </tbody>
+            </table></div>
+            <p class="ng-mini" style="margin-top:10px">El NIT y el NRC son los que permiten que la compra sea deducible. Si un proveedor no los tiene, se guarda igual pero queda marcado.</p>`;
+    }
+
+    /* ---------- registrar compra ---------- */
+    function borradorNuevo() {
+        return {
+            proveedor_id: '', tipo: 'CCF', numero: '', numero_control: '',
+            fecha_emision: new Date().toISOString().slice(0, 10),
+            fecha_recepcion: new Date().toISOString().slice(0, 10),
+            iva: 0, descuento: 0, estado_pago: 'pendiente', observaciones: '',
+            lineas: [{ desc: '', clasificacion: 'mercancia', ref: '', cant: 1, costo: 0, sumar: true }]
+        };
+    }
+
+    function vistaRegistrar() {
+        if (!S.borrador) S.borrador = borradorNuevo();
+        const b = S.borrador;
+
+        const opcionesProv = ['<option value="">— elegir proveedor —</option>']
+            .concat(S.proveedores.map(p => `<option value="${p.id}" ${String(b.proveedor_id) === String(p.id) ? 'selected' : ''}>${esc(p.nombre)}</option>`)).join('');
+
+        const total = b.lineas.reduce((a, l) => a + (Number(l.cant) || 0) * (Number(l.costo) || 0), 0);
+
+        return `
+        <div class="card" style="padding:16px">
+            <div class="ng-grid3">
+                <label class="cmp-lab">Proveedor
+                    <select id="cmpProv" class="cmp-in">${opcionesProv}</select></label>
+                <label class="cmp-lab">Tipo de documento
+                    <select id="cmpTipo" class="cmp-in">
+                        ${['CCF', 'FACTURA', 'RECIBO', 'SIN-DOC'].map(t => `<option ${b.tipo === t ? 'selected' : ''}>${t}</option>`).join('')}
+                    </select></label>
+                <label class="cmp-lab">N° de control
+                    <input id="cmpCtrl" class="cmp-in" value="${esc(b.numero_control)}" placeholder="A1B2-0001"></label>
+
+                <label class="cmp-lab">N° de factura
+                    <input id="cmpNum" class="cmp-in" value="${esc(b.numero)}"></label>
+                <label class="cmp-lab">Fecha de la factura
+                    <input id="cmpFecha" type="date" class="cmp-in" value="${esc(b.fecha_emision)}"></label>
+                <label class="cmp-lab">Llegó a bodega
+                    <input id="cmpRecep" type="date" class="cmp-in" value="${esc(b.fecha_recepcion)}"></label>
+            </div>
+
+            <div style="margin:18px 0 8px;display:flex;justify-content:space-between;align-items:center">
+                <b style="font-size:.86rem">Líneas de la factura</b>
+                <button class="btn btn--ghost btn--sm" id="cmpAddLinea">＋ Agregar línea</button>
+            </div>
+
+            <div style="overflow-x:auto">
+            <table class="tbl" style="min-width:720px">
+                <thead><tr>
+                    <th style="width:34%">Descripción</th><th>Va a</th><th>Producto / insumo</th>
+                    <th class="num">Cant.</th><th class="num">Costo</th><th class="num">Total</th><th></th>
+                </tr></thead>
+                <tbody>
+                ${b.lineas.map((l, i) => `
+                    <tr>
+                        <td><input class="cmp-in" data-cmp-l="desc" data-i="${i}" value="${esc(l.desc)}" placeholder="Vestido Margaritas M/L"></td>
+                        <td><select class="cmp-in" data-cmp-l="clasificacion" data-i="${i}">
+                                <option value="mercancia" ${l.clasificacion === 'mercancia' ? 'selected' : ''}>Mercancía</option>
+                                <option value="insumo" ${l.clasificacion === 'insumo' ? 'selected' : ''}>Insumo</option>
+                                <option value="gasto" ${l.clasificacion === 'gasto' ? 'selected' : ''}>Gasto</option>
+                            </select></td>
+                        <td><select class="cmp-in" data-cmp-l="ref" data-i="${i}">
+                                <option value="">— sin vincular —</option>
+                                ${l.clasificacion === 'insumo'
+                                    ? S.insumos.map(s => `<option value="i${s.id}" ${l.ref === 'i' + s.id ? 'selected' : ''}>${esc(s.nombre)}</option>`).join('')
+                                    : l.clasificacion === 'gasto'
+                                        ? ''
+                                        : S.productos.map(p => `<option value="p${p.id}" ${l.ref === 'p' + p.id ? 'selected' : ''}>${esc(p.name)} · ${esc(p.sku || '')}</option>`).join('')}
+                            </select></td>
+                        <td class="num"><input class="cmp-in cmp-in--n" type="number" min="0" step="1" data-cmp-l="cant" data-i="${i}" value="${l.cant}"></td>
+                        <td class="num"><input class="cmp-in cmp-in--n" type="number" min="0" step="0.01" data-cmp-l="costo" data-i="${i}" value="${l.costo}"></td>
+                        <td class="num">${money((Number(l.cant) || 0) * (Number(l.costo) || 0))}</td>
+                        <td><button class="btn btn--ghost btn--xs" data-cmp-del="${i}" title="Quitar">✕</button></td>
+                    </tr>`).join('')}
+                </tbody>
+            </table></div>
+
+            <div class="ng-grid3" style="margin-top:16px">
+                <label class="cmp-lab">Estado de pago
+                    <select id="cmpPago" class="cmp-in">
+                        ${[['pendiente', 'Pendiente'], ['parcial', 'Pago parcial'], ['pagada', 'Pagada']].map(([v, t]) => `<option value="${v}" ${b.estado_pago === v ? 'selected' : ''}>${t}</option>`).join('')}
+                    </select></label>
+                <label class="cmp-lab">Observaciones
+                    <input id="cmpObs" class="cmp-in" value="${esc(b.observaciones)}" placeholder="opcional"></label>
+                <div style="text-align:right;align-self:end">
+                    <div class="ng-mini">Total de la compra</div>
+                    <div style="font-size:1.35rem;font-weight:800">${money(total)}</div>
+                </div>
+            </div>
+
+            <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">
+                <button class="btn btn--ghost" id="cmpCancelar">Cancelar</button>
+                <button class="btn btn--primary" id="cmpGuardar">💾 Guardar compra</button>
+            </div>
+            <p class="ng-mini" style="margin-top:10px">
+                Al guardar: las líneas de <b>mercancía</b> suman al stock y quedan en el historial como entrada;
+                las de <b>insumo</b> suman al insumo; las de <b>gasto</b> solo quedan en la factura.
+            </p>
+        </div>`;
+    }
+
+    /* ---------- ver factura ---------- */
+    async function verFactura(id) {
+        const f = S.facturas.find(x => String(x.id) === String(id));
+        if (!f) return;
+        S.abierta = f; S.lineas = [];
+        pintarDetalle();
+        try {
+            S.lineas = await get('compra_lineas?fac_recibida_id=eq.' + id + '&order=linea_no.asc') || [];
+        } catch (e) { S.lineas = []; }
+        pintarDetalle();
+    }
+
+    function pintarDetalle() {
+        const f = S.abierta;
+        let cont = $('cmpDetalle');
+        if (!cont) {
+            cont = document.createElement('div');
+            cont.id = 'cmpDetalle';
+            cont.className = 'ng-modal';
+            document.body.appendChild(cont);
+        }
+        if (!f) { cont.remove(); return; }
+
+        const totalLineas = S.lineas.reduce((a, l) => a + (Number(l.total_linea) || 0), 0);
+        cont.innerHTML = `
+            <div class="ng-modal__box" style="max-width:760px">
+                <div class="ng-modal__head">
+                    <b>${esc(f.tipo || '')} ${esc(f.numero || '')} · ${esc(nombreProv(f))}</b>
+                    <button class="btn btn--ghost btn--xs" id="cmpCerrarDet">✕</button>
+                </div>
+                <div class="ng-modal__body">
+                    <div class="ng-grid3" style="gap:10px;font-size:.8rem">
+                        <div><span class="ng-mini">Emisión</span><br>${fecha(f.fecha_emision)}</div>
+                        <div><span class="ng-mini">Recepción</span><br>${fecha(f.fecha_recepcion || f.fecha_emision)}</div>
+                        <div><span class="ng-mini">Estado</span><br>${CHIP[f.estado_pago] || CHIP.pendiente}</div>
+                        <div><span class="ng-mini">N° control</span><br>${esc(f.numero_control || '—')}</div>
+                        <div><span class="ng-mini">NIT proveedor</span><br>${esc(f.nit_proveedor || '—')}</div>
+                        <div><span class="ng-mini">Origen</span><br>${f.origen === 'saldo_inicial' ? 'Inventario de arranque' : 'Compra'}</div>
+                    </div>
+                    <table class="tbl" style="margin-top:14px">
+                        <thead><tr><th>#</th><th>Descripción</th><th>Va a</th><th class="num">Cant.</th><th class="num">Costo</th><th class="num">Total</th></tr></thead>
+                        <tbody>
+                        ${(S.lineas || []).map(l => `<tr>
+                            <td>${l.linea_no}</td>
+                            <td>${esc(l.descripcion_original)}
+                                ${(l.tallas && l.tallas.length) ? `<div class="ng-mini">tallas ${esc(l.tallas.join(' · '))}</div>` : ''}</td>
+                            <td><span class="ng-mini">${esc(l.clasificacion)}</span></td>
+                            <td class="num">${l.cantidad_facturada}</td>
+                            <td class="num">${money(l.precio_unitario)}</td>
+                            <td class="num">${money(l.total_linea)}</td>
+                        </tr>`).join('') || '<tr><td colspan="6" class="ng-mini">Cargando líneas…</td></tr>'}
+                        </tbody>
+                    </table>
+                    <div style="text-align:right;margin-top:12px;font-size:.9rem">
+                        Líneas: <b>${money(totalLineas)}</b> · IVA: <b>${money(f.iva)}</b> · Total factura: <b>${money(f.total)}</b>
+                        ${Number(f.pagado) ? `<div class="ng-mini">Pagado ${money(f.pagado)} · saldo ${money((Number(f.total) || 0) - (Number(f.pagado) || 0))}</div>` : ''}
+                    </div>
+                </div>
+                <div class="ng-modal__foot">
+                    ${f.pdf_url ? `<a class="btn btn--ghost btn--sm" href="${esc(f.pdf_url)}" target="_blank" rel="noopener">📄 Ver factura PDF</a>` : ''}
+                    ${f.estado_pago !== 'pagada' ? `<button class="btn btn--primary btn--sm" data-cmp-pagar="${f.id}">✓ Marcar pagada</button>` : ''}
+                    <button class="btn btn--ghost btn--sm" id="cmpCerrarDet2">Cerrar</button>
+                </div>
+            </div>`;
+    }
+
+    /* ---------- guardar ---------- */
+    async function guardar() {
+        const b = S.borrador;
+        const btn = $('cmpGuardar');
+        const lineasOk = b.lineas.filter(l => (Number(l.cant) || 0) > 0 && (l.desc || l.ref));
+        if (!b.proveedor_id) return alert('Elegí el proveedor.');
+        if (!lineasOk.length) return alert('Agregá al menos una línea con cantidad.');
+
+        btn.disabled = true; btn.textContent = 'Guardando…';
+        try {
+            const prov = S.proveedores.find(p => String(p.id) === String(b.proveedor_id));
+            const subtotal = lineasOk.reduce((a, l) => a + (Number(l.cant) || 0) * (Number(l.costo) || 0), 0);
+            const iva = Math.round(subtotal * 0.13 * 100) / 100;
+
+            const [fac] = await post('fac_recibidas', {
+                tipo: b.tipo, numero: b.numero || null, numero_control: b.numero_control || null,
+                fecha_emision: b.fecha_emision, fecha_recepcion: b.fecha_recepcion,
+                proveedor_id: Number(b.proveedor_id), proveedor: prov ? prov.nombre : null,
+                nit_proveedor: prov ? (prov.nit || null) : null,
+                items: lineasOk.map(l => ({ descripcion: l.desc, cantidad: Number(l.cant), costo: Number(l.costo) })),
+                subtotal, iva, total: Math.round((subtotal + iva) * 100) / 100,
+                estado_pago: b.estado_pago, pagado: b.estado_pago === 'pagada' ? Math.round((subtotal + iva) * 100) / 100 : 0,
+                descuento: 0, origen: 'proveedor', observaciones: b.observaciones || null,
+                registrado_por: 'admin'
+            });
+
+            let n = 0;
+            for (const l of lineasOk) {
+                n++;
+                const esIns = l.clasificacion === 'insumo';
+                const esMer = l.clasificacion === 'mercancia';
+                const idInv = esMer && l.ref.startsWith('p') ? Number(l.ref.slice(1)) : null;
+                const idIns = esIns && l.ref.startsWith('i') ? Number(l.ref.slice(1)) : null;
+                const total = Math.round((Number(l.cant) || 0) * (Number(l.costo) || 0) * 100) / 100;
+
+                await post('compra_lineas', {
+                    fac_recibida_id: fac.id, linea_no: n,
+                    descripcion_original: l.desc || (idInv ? (S.productos.find(p => p.id === idInv) || {}).name : ''),
+                    clasificacion: l.clasificacion,
+                    inventory_id: idInv, insumo_id: idIns,
+                    cantidad_facturada: Number(l.cant) || 0,
+                    unidad: esIns ? ((S.insumos.find(s => s.id === idIns) || {}).unidad || 'unidad') : 'unidad',
+                    precio_unitario: Number(l.costo) || 0, total_linea: total,
+                    tallas: idInv ? ((S.productos.find(p => p.id === idInv) || {}).sizes || null) : null
+                });
+
+                /* entrada al inventario */
+                if (esMer && idInv && l.sumar !== false) {
+                    const p = S.productos.find(x => x.id === idInv);
+                    const nuevo = (Number(p.stock) || 0) + (Number(l.cant) || 0);
+                    await patch('inventory?id=eq.' + idInv, { stock: nuevo });
+                    p.stock = nuevo;
+                    await post('inventory_movements', {
+                        inventory_id: idInv, tipo: 'entrada', cantidad: Number(l.cant) || 0,
+                        proveedor_id: Number(b.proveedor_id), costo_unitario: Number(l.costo) || 0,
+                        motivo: 'Compra ' + (b.numero_control || b.numero || fac.id), creado_por: 'admin'
+                    });
+                }
+                if (esIns && idIns && l.sumar !== false) {
+                    const s = S.insumos.find(x => x.id === idIns);
+                    const nuevo = (Number(s.stock) || 0) + (Number(l.cant) || 0);
+                    await patch('insumos?id=eq.' + idIns, { stock: nuevo });
+                    s.stock = nuevo;
+                    await post('insumos_movimientos', {
+                        insumo_id: idIns, tipo: 'entrada', cantidad: Number(l.cant) || 0,
+                        motivo: 'Compra ' + (b.numero_control || b.numero || fac.id), creado_por: 'admin'
+                    });
+                }
+            }
+
+            S.borrador = null;
+            S.tab = 'facturas';
+            await cargar();
+            if (typeof toast === 'function') toast('🧾 Compra guardada');
+        } catch (e) {
+            alert('No se pudo guardar: ' + e.message);
+            btn.disabled = false; btn.textContent = '💾 Guardar compra';
+        }
+    }
+
+    /* ---------- eventos ---------- */
+    function enlazar() {
+        document.addEventListener('click', async (ev) => {
+            const t = ev.target.closest && ev.target.closest('[data-cmp-tab],[data-cmp-ver],[data-cmp-pagar],[data-cmp-prov]');
+            if (t && t.hasAttribute('data-cmp-tab')) {
+                S.tab = t.getAttribute('data-cmp-tab');
+                if (S.tab === 'registrar' && !S.borrador) S.borrador = borradorNuevo();
+                pintar(); return;
+            }
+            if (t && t.hasAttribute('data-cmp-ver')) { verFactura(t.getAttribute('data-cmp-ver')); return; }
+            if (t && t.hasAttribute('data-cmp-pagar')) {
+                const id = t.getAttribute('data-cmp-pagar');
+                if (!confirm('¿Marcar esta factura como pagada?')) return;
+                try {
+                    await patch('fac_recibidas?id=eq.' + id, { estado_pago: 'pagada', pagado: (S.abierta && S.abierta.total) || 0 });
+                    await cargar();
+                    if (S.abierta) { S.abierta.estado_pago = 'pagada'; pintarDetalle(); }
+                } catch (e) { alert('No se pudo: ' + e.message); }
+                return;
+            }
+            if (t && t.hasAttribute('data-cmp-prov')) { editarProv(t.getAttribute('data-cmp-prov')); return; }
+
+            const id = ev.target.id;
+            if (id === 'cmpCerrarDet' || id === 'cmpCerrarDet2') { S.abierta = null; pintarDetalle(); return; }
+            if (id === 'cmpAddLinea') {
+                S.borrador.lineas.push({ desc: '', clasificacion: 'mercancia', ref: '', cant: 1, costo: 0, sumar: true });
+                pintar(); return;
+            }
+            if (id === 'cmpCancelar') { S.borrador = null; S.tab = 'facturas'; pintar(); return; }
+            if (id === 'cmpGuardar') { guardar(); return; }
+
+            const del = ev.target.closest && ev.target.closest('[data-cmp-del]');
+            if (del) {
+                const i = Number(del.getAttribute('data-cmp-del'));
+                S.borrador.lineas.splice(i, 1);
+                if (!S.borrador.lineas.length) S.borrador.lineas.push({ desc: '', clasificacion: 'mercancia', ref: '', cant: 1, costo: 0, sumar: true });
+                pintar(); return;
+            }
+        });
+
+        document.addEventListener('input', (ev) => {
+            const el = ev.target;
+            if (el.id === 'cmpProv') { S.borrador.proveedor_id = el.value; return; }
+            if (el.id === 'cmpTipo') { S.borrador.tipo = el.value; return; }
+            if (el.id === 'cmpNum') { S.borrador.numero = el.value; return; }
+            if (el.id === 'cmpCtrl') { S.borrador.numero_control = el.value; return; }
+            if (el.id === 'cmpFecha') { S.borrador.fecha_emision = el.value; return; }
+            if (el.id === 'cmpRecep') { S.borrador.fecha_recepcion = el.value; return; }
+            if (el.id === 'cmpPago') { S.borrador.estado_pago = el.value; return; }
+            if (el.id === 'cmpObs') { S.borrador.observaciones = el.value; return; }
+
+            if (el.hasAttribute && el.hasAttribute('data-cmp-l') && S.borrador) {
+                const i = Number(el.getAttribute('data-i'));
+                const campo = el.getAttribute('data-cmp-l');
+                const l = S.borrador.lineas[i];
+                if (!l) return;
+                l[campo] = (campo === 'cant' || campo === 'costo') ? Number(el.value) || 0 : el.value;
+                if (campo === 'clasificacion') l.ref = '';
+                /* repintar solo los totales y la columna de producto sin perder el foco */
+                if (campo === 'clasificacion') { pintar(); }
+                else {
+                    const fila = el.closest('tr');
+                    const celda = fila.querySelectorAll('td')[5];
+                    if (celda) celda.textContent = money((Number(l.cant) || 0) * (Number(l.costo) || 0));
+                    const tot = S.borrador.lineas.reduce((a, x) => a + (Number(x.cant) || 0) * (Number(x.costo) || 0), 0);
+                    const caja = document.querySelector('#cmpCuerpo .ng-grid3 div[style*="1.35rem"]');
+                    if (caja) caja.textContent = money(tot);
+                }
+            }
+        });
+    }
+
+    async function editarProv(id) {
+        const p = S.proveedores.find(x => String(x.id) === String(id));
+        if (!p) return;
+        const nit = prompt('NIT del proveedor ' + p.nombre, p.nit || '');
+        if (nit === null) return;
+        const nrc = prompt('NRC (número de registro de contribuyente)', p.nrc || '');
+        if (nrc === null) return;
+        const giro = prompt('Giro', p.giro || '');
+        try {
+            await patch('proveedores?id=eq.' + id, { nit: nit || null, nrc: nrc || null, giro: giro || null });
+            await cargar(); S.tab = 'proveedores'; pintar();
+        } catch (e) { alert('No se pudo guardar: ' + e.message); }
+    }
+
+    function montar() {
+        if (!document.getElementById('comprasRoot')) return;
+        pintar();
+        if (!S.facturas.length && !S.cargando) cargar();
+    }
+
+    window.Compras = { montar, cargar, S };
+    document.addEventListener('DOMContentLoaded', () => { if ($('comprasRoot')) montar(); });
+    enlazar();
+})();
