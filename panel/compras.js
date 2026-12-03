@@ -189,8 +189,51 @@
     }
 
     function vistaProveedores() {
-        if (!S.proveedores.length) return '<div class="ng-vacio">No hay proveedores cargados.</div>';
-        return `
+        const form = `
+            <div class="cmp-card" id="cmpProvCaja" hidden style="margin-bottom:14px">
+                <div class="cmp-cardHead">
+                    <h3>Nuevo proveedor</h3>
+                    <p>Con estos datos la compra después se puede declarar como crédito fiscal.</p>
+                </div>
+                <div class="cmp-grid">
+                    <label class="cmp-lab">Nombre o razón social *
+                        <input id="prvNombre" class="cmp-in" placeholder="Distribuidora La Moda"></label>
+                    <label class="cmp-lab">NIT
+                        <input id="prvNit" class="cmp-in" placeholder="0614-123456-101-2"></label>
+                    <label class="cmp-lab">NRC
+                        <input id="prvNrc" class="cmp-in" placeholder="123456-7"></label>
+                    <label class="cmp-lab">Giro
+                        <input id="prvGiro" class="cmp-in" placeholder="Venta de ropa al por mayor"></label>
+                    <label class="cmp-lab">Teléfono
+                        <input id="prvTel" class="cmp-in" placeholder="2222-3333"></label>
+                    <label class="cmp-lab">Correo
+                        <input id="prvMail" class="cmp-in" placeholder="ventas@proveedor.com"></label>
+                    <label class="cmp-lab">Dirección
+                        <input id="prvDir" class="cmp-in" placeholder="San Salvador"></label>
+                    <label class="cmp-lab">Días de crédito
+                        <input id="prvPlazo" class="cmp-in cmp-in--n" type="number" min="0" step="1" value="0"></label>
+                </div>
+                <div class="cmp-acciones">
+                    <span class="cmp-nota">El NIT y el NRC se pueden dejar vacíos, pero sin ellos la compra no es deducible.</span>
+                    <div style="display:flex;gap:8px">
+                        <button class="btn btn--ghost" id="prvCancelar">Cancelar</button>
+                        <button class="btn btn--primary" id="prvGuardar">Guardar proveedor</button>
+                    </div>
+                </div>
+            </div>`;
+
+        const boton = `<div class="page-head" style="margin-bottom:12px">
+                <div><h2 style="margin:0;font-size:1rem">🏭 Proveedores</h2>
+                <p style="margin:3px 0 0;font-size:.78rem;color:#a08d87">Son los que aparecen en el desplegable al registrar una compra.</p></div>
+                <div><button class="btn btn--primary btn--sm" id="prvNuevo">＋ Nuevo proveedor</button></div>
+            </div>`;
+
+        if (!S.proveedores.length) {
+            return boton + form + `<div class="cmp-card cmp-vacio">Todavía no hay proveedores.<br>
+                <button class="btn btn--primary" id="prvNuevo2" style="margin-top:12px">＋ Agregar el primero</button></div>`;
+        }
+
+        return boton + form + `
             <div class="cmp-card">
             <table class="cmp-tabla">
                 <thead><tr><th>Proveedor</th><th>NIT / NRC</th><th>Contacto</th><th class="num">Compras</th><th></th></tr></thead>
@@ -512,6 +555,13 @@
             if (t && t.hasAttribute('data-cmp-prov')) { editarProv(t.getAttribute('data-cmp-prov')); return; }
 
             const id = ev.target.id;
+            if (id === 'prvNuevo' || id === 'prvNuevo2') {
+                const c = $('cmpProvCaja');
+                if (c) { c.hidden = false; const n = $('prvNombre'); if (n) n.focus(); }
+                return;
+            }
+            if (id === 'prvCancelar') { const c = $('cmpProvCaja'); if (c) c.hidden = true; return; }
+            if (id === 'prvGuardar') { guardarProveedor(); return; }
             if (id === 'cmpCerrarDet' || id === 'cmpCerrarDet2') { S.abierta = null; pintarDetalle(); return; }
             if (id === 'cmpAddLinea') {
                 S.borrador.lineas.push({ desc: '', clasificacion: 'mercancia', ref: '', cant: 1, costo: 0, sumar: true });
@@ -562,6 +612,37 @@
                 }
             }
         });
+    }
+
+    async function guardarProveedor() {
+        const v = (id) => { const el = $(id); return el ? el.value.trim() : ''; };
+        const nombre = v('prvNombre');
+        if (nombre.length < 3) return alert('Escribí el nombre del proveedor.');
+        const btn = $('prvGuardar');
+        if (btn) { btn.disabled = true; btn.textContent = 'Guardando…'; }
+        try {
+            await post('proveedores', {
+                nombre,
+                nit: v('prvNit') || null,
+                nrc: v('prvNrc') || null,
+                giro: v('prvGiro') || null,
+                telefono: v('prvTel') || null,
+                email: v('prvMail') || null,
+                direccion: v('prvDir') || null,
+                plazo_dias: Number(v('prvPlazo')) || 0,
+                tipo_doc: 'CCF', activo: true
+            });
+            const prov = await get('proveedores?select=*&order=nombre.asc');
+            S.proveedores = prov || [];
+            const c = $('cmpProvCaja');
+            if (c) c.hidden = true;
+            pintar();
+            if (typeof toast === 'function') toast('🏭 ' + nombre + ' agregado');
+        } catch (e) {
+            alert('No se pudo guardar: ' + e.message);
+        } finally {
+            if (btn) { btn.disabled = false; btn.textContent = 'Guardar proveedor'; }
+        }
     }
 
     async function editarProv(id) {
