@@ -156,6 +156,7 @@ function renderCurrent() {
     if (VIEW === 'reposiciones' && typeof window.Reposicion !== 'undefined') Reposicion.cargar();
     if (VIEW === 'movimientos') renderMovimientos();
     if (VIEW === 'clientes' && typeof renderClientes === 'function') renderClientes();
+    if (VIEW === 'clientes' && typeof renderCuentas === 'function') renderCuentas();
     if (VIEW === 'proveedores' && typeof renderProveedores === 'function') renderProveedores();
     if (VIEW === 'admin' && typeof renderAdmin === 'function') renderAdmin();
     if (VIEW === 'usuarios' && typeof renderUsuarios === 'function') renderUsuarios();
