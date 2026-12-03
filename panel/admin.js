@@ -2425,7 +2425,7 @@ document.addEventListener('DOMContentLoaded', () => {
             b.addEventListener('click', () => {
                 if (b.dataset.modo === actual) return;
                 if (typeof REAL === 'undefined') return;
-                if (b.dataset.modo === 'real' && !confirm('¿Cargar los datos reales de Baratuss?\n\nSe leen de Supabase en modo lectura: nada se modifica.')) return;
+                if (b.dataset.modo === 'real' && !confirm('¿Cargar los datos reales de Baratuss?\n\nSe leen de Supabase; lo que cambies después se guarda en la base.')) return;
                 REAL.ponerModo(b.dataset.modo);
             });
         });
@@ -2437,7 +2437,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const aviso = document.getElementById('modoRealAviso');
         if (aviso) aviso.hidden = false;
         const th = document.getElementById('topHint');
-        if (th) th.textContent = 'Supabase · lectura';
+        if (th) th.textContent = 'Supabase · en vivo';
         REAL.cargar().then((info) => {
             renderOrdersBadge();
             renderGroupBadge();
