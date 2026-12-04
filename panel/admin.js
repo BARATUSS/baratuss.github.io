@@ -1071,7 +1071,12 @@ const DELIVERY_LABEL = {
 const deliveryLabel = (k) => DELIVERY_LABEL[String(k || '').toLowerCase()] || (k ? String(k) : '—');
 const ENTREGA_TIPO_LABEL = { agencia: '🚚 Agencia', fisica: '🏍️ Entrega física' };
 const PAY_LABEL = { wompi: '💳 Tarjeta (Wompi)', tarjeta: '💳 Tarjeta', efectivo: '💵 Efectivo', transferencia: '💸 Transferencia' };
-const PAY_STATUS_LABEL = { aprobado: 'aprobado', pendiente: 'pendiente', pagado: 'pagado', rechazado: 'rechazado' };
+const PAY_STATUS_LABEL = {
+    aprobado: 'aprobado', pendiente: 'pendiente', pagado: 'pagado', rechazado: 'rechazado',
+    efectivo: 'se cobra al entregar', contra_entrega: 'se cobra al entregar',
+    reembolsado: 'reembolsado', devuelto: 'reembolsado', parcial: 'pago parcial'
+};
+const payStatusLabel = (k) => PAY_STATUS_LABEL[String(k || '').toLowerCase()] || (k ? String(k) : '—');
 
 function renderPedidos() {
     renderStageCards();
@@ -1721,7 +1726,7 @@ function renderOrderDetail(id) {
         ${(o.stop_date || o.fecha_programada) ? `<div class="ord-kv"><span>Día agendado</span><b>${esc(String(o.stop_date || o.fecha_programada).slice(0, 10))}</b></div>` : ''}
         ${o.entrega_tipo ? `<div class="ord-kv"><span>Forma de salida</span><b>${ENTREGA_TIPO_LABEL[o.entrega_tipo]}</b></div>` : ''}
         ${o.agency ? `<div class="ord-kv"><span>Agencia</span><b>${esc(o.agency)}</b></div>` : ''}
-        <div class="ord-kv"><span>Pago</span><b>${PAY_LABEL[o.payment_method]} · ${PAY_STATUS_LABEL[o.payment_status]}</b></div>
+        <div class="ord-kv"><span>Pago</span><b>${PAY_LABEL[o.payment_method] || (o.payment_method ? esc(o.payment_method) : '—')} · ${payStatusLabel(o.payment_status)}</b></div>
         ${o.token ? `<div class="ord-kv"><span>Código del paquete</span><b style="font-family:Consolas,monospace;letter-spacing:1px">${o.token}</b></div>` : ''}
         ${o.stop_id && Store.stop(o.stop_id) ? `<div class="ord-kv"><span>Parada</span><b>${esc(Store.stop(o.stop_id).place)} · ${o.slot || ''}</b></div>` : ''}
         ${o.agency_guide ? `<div class="ord-kv"><span>Guía C807</span><b>${esc(o.agency_guide)}</b></div>` : ''}
@@ -1729,7 +1734,7 @@ function renderOrderDetail(id) {
         ${o.no_show ? `<div class="ord-kv"><span>No show</span><b style="color:#b45309">×${o.no_show} · ${esc(o.no_show_reason || '')}</b></div>` : ''}`;
 
     /* Historial */
-    const hist = (o.history || []).slice().reverse();
+    const hist = (o.cambios || []).slice().reverse();
     const etiquetaEstado = (k) => (ORDER_STATE_META[k] ? ORDER_STATE_META[k].label : (k || '—'));
     $('ordHistory').innerHTML = hist.length
         ? hist.map(h => {

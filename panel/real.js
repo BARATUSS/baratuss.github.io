@@ -737,7 +737,8 @@ const REAL = {
                 updated_at: o.updated_at || o.created_at,
                 cancel_motivo: estado === 'cancelado' ? (o.status === 'vencido' ? 'vencido' : 'otro') : null,
                 cancel_quien: estado === 'cancelado' ? 'cliente' : null,
-                history: cambiosDeEstado(o.reference),
+                history: historial,
+                cambios: cambiosDeEstado(o.reference),
                 confirmado,
                 confirmado_en: confirmadoEn,
                 _status_real: o.status
