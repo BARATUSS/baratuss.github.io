@@ -284,6 +284,7 @@
             fecha_emision: new Date().toISOString().slice(0, 10),
             fecha_recepcion: new Date().toISOString().slice(0, 10),
             iva: 0, descuento: 0, estado_pago: 'pendiente', observaciones: '', sumarColores: false,
+            foto_url: null, pdf_url: null,
             lineas: [{ desc: '', clasificacion: 'mercancia', ref: '', cant: 1, costo: 0, sumar: true }]
         };
     }
@@ -360,6 +361,27 @@
                     </tr>`).join('')}
                 </tbody>
             </table></div>
+
+            <div class="cmp-card" style="margin-top:14px">
+                <div class="cmp-cardHead" style="padding:0 0 10px;border:none">
+                    <h3 style="font-size:.86rem">📎 La factura en papel</h3>
+                    <p>Subí la foto o el PDF tal como te la dieron. Queda guardada como respaldo de lo que se pagó.</p>
+                </div>
+                <div class="cmp-grid">
+                    <label class="cmp-lab">Foto de la factura
+                        <input id="cmpFoto" class="cmp-in" type="file" accept="image/*" style="padding:7px 8px;height:auto">
+                        <span class="cmp-nota" id="cmpFotoEstado">${b.foto_url ? '✅ foto cargada' : 'JPG o PNG del papel'}</span>
+                    </label>
+                    <label class="cmp-lab">Documento (PDF o XML)
+                        <input id="cmpDoc" class="cmp-in" type="file" accept="application/pdf,text/xml,application/xml,.xml" style="padding:7px 8px;height:auto">
+                        <span class="cmp-nota" id="cmpDocEstado">${b.pdf_url ? '✅ documento cargado' : 'PDF o XML del proveedor'}</span>
+                    </label>
+                </div>
+                ${(b.foto_url || b.pdf_url) ? `<div class="cmp-nota" style="margin-top:6px">
+                    ${b.foto_url ? `<a href="${esc(b.foto_url)}" target="_blank" rel="noopener">📷 ver la foto</a>` : ''}
+                    ${b.foto_url && b.pdf_url ? ' · ' : ''}
+                    ${b.pdf_url ? `<a href="${esc(b.pdf_url)}" target="_blank" rel="noopener">📄 ver el documento</a>` : ''}</div>` : ''}
+            </div>
 
             <div class="cmp-cierre">
             <div class="cmp-grid" style="margin-top:0">
@@ -451,7 +473,8 @@
                     </div>
                 </div>
                 <div class="ng-modal__foot">
-                    ${f.pdf_url ? `<a class="btn btn--ghost btn--sm" href="${esc(f.pdf_url)}" target="_blank" rel="noopener">📄 Ver factura PDF</a>` : ''}
+                    ${f.foto_url ? `<a class="btn btn--ghost btn--sm" href="${esc(f.foto_url)}" target="_blank" rel="noopener">📷 Ver foto</a>` : ''}
+                    ${f.pdf_url ? `<a class="btn btn--ghost btn--sm" href="${esc(f.pdf_url)}" target="_blank" rel="noopener">📄 Ver documento</a>` : ''}
                     ${f.estado_pago !== 'pagada' ? `<button class="btn btn--primary btn--sm" data-cmp-pagar="${f.id}">✓ Marcar pagada</button>` : ''}
                     <button class="btn btn--ghost btn--sm" id="cmpCerrarDet2">Cerrar</button>
                 </div>
@@ -488,6 +511,7 @@
                 subtotal, iva, total: Math.round((subtotal + iva) * 100) / 100,
                 estado_pago: b.estado_pago, pagado: b.estado_pago === 'pagada' ? Math.round((subtotal + iva) * 100) / 100 : 0,
                 descuento: 0, origen: 'proveedor', observaciones: b.observaciones || null,
+                foto_url: b.foto_url || null, pdf_url: b.pdf_url || null,
                 registrado_por: 'admin'
             });
 
@@ -635,6 +659,8 @@
             if (el.id === 'cmpRecep') { S.borrador.fecha_recepcion = el.value; return; }
             if (el.id === 'cmpPago') { S.borrador.estado_pago = el.value; return; }
             if (el.id === 'cmpObs') { S.borrador.observaciones = el.value; return; }
+            if (el.id === 'cmpFoto') { adjuntar('foto'); return; }
+            if (el.id === 'cmpDoc') { adjuntar('doc'); return; }
             if (el.id === 'cmpSumarColores') { S.borrador.sumarColores = el.checked; return; }
 
             if (el.hasAttribute && el.hasAttribute('data-cmp-l') && S.borrador) {
@@ -677,6 +703,50 @@
         const url = 'etiqueta-producto.html?d=' + encodeURIComponent(JSON.stringify({ items: [item] }));
         const w = window.open(url, '_blank');
         if (!w) alert('El navegador bloqueó la ventana. Permití las ventanas emergentes para imprimir etiquetas.');
+    }
+
+    /* ---------- adjuntar la factura (foto o documento) ---------- */
+    async function subirArchivo(archivo) {
+        const tok = sesion();
+        if (!tok) throw new Error('Iniciá sesión como administradora');
+        const limpio = String(archivo.name || 'archivo')
+            .toLowerCase().replace(/[^a-z0-9.]+/g, '-').slice(-40);
+        const ruta = 'fac-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7) + '-' + limpio;
+        const r = await fetch(REAL.SB_URL + '/storage/v1/object/facturas/' + ruta, {
+            method: 'POST',
+            headers: {
+                apikey: REAL.SB_ANON,
+                Authorization: 'Bearer ' + tok,
+                'Content-Type': archivo.type || 'application/octet-stream',
+                'x-upsert': 'true'
+            },
+            body: archivo
+        });
+        if (!r.ok) {
+            const t = await r.text();
+            throw new Error(t && t.length < 200 ? t : ('no se pudo subir (' + r.status + ')'));
+        }
+        return REAL.SB_URL + '/storage/v1/object/public/facturas/' + ruta;
+    }
+
+    async function adjuntar(que) {
+        const el = que === 'foto' ? $('cmpFoto') : $('cmpDoc');
+        const estado = que === 'foto' ? $('cmpFotoEstado') : $('cmpDocEstado');
+        const archivo = el && el.files && el.files[0];
+        if (!archivo) return;
+        if (archivo.size > 12 * 1024 * 1024) {
+            if (estado) estado.textContent = '⚠️ el archivo pasa de 12 MB';
+            return;
+        }
+        if (estado) estado.textContent = '⏳ subiendo…';
+        try {
+            const url = await subirArchivo(archivo);
+            if (que === 'foto') S.borrador.foto_url = url; else S.borrador.pdf_url = url;
+            if (estado) estado.textContent = '✅ ' + (que === 'foto' ? 'foto cargada' : 'documento cargado');
+            if (typeof toast === 'function') toast('📎 adjunto guardado');
+        } catch (e) {
+            if (estado) estado.textContent = '⚠️ ' + e.message;
+        }
     }
 
     async function guardarProveedor() {

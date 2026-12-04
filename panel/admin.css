@@ -458,8 +458,12 @@ tr.row-detail td { background: #fcfcfd; padding: 0 !important; border-bottom: 1p
 .modal__foot {
     padding: 14px 22px 20px;
     display: flex; gap: 10px; justify-content: flex-end;
+    flex-wrap: wrap; row-gap: 10px;          /* ningún botón se sale del cuadro */
     border-top: 1px solid var(--gray-100);
 }
+.modal__foot .btn { flex: 0 0 auto; white-space: nowrap; }
+#ordFoot { justify-content: flex-end; }
+#ordFoot .btn { flex: 0 0 auto; }
 .seg { display: flex; gap: 6px; background: var(--gray-100); padding: 4px; border-radius: 9px; }
 .seg button {
     flex: 1; padding: 8px 10px; border-radius: 6px; border: none;
@@ -530,7 +534,7 @@ tr.row-detail td { background: #fcfcfd; padding: 0 !important; border-bottom: 1p
 }
 
 /* ---------- MODALES ANCHOS / CONFIRMACIÓN ---------- */
-.modal--wide { max-width: 780px; }
+.modal--wide { max-width: 900px; }
 .modal--confirm { max-width: 470px; }
 .modal__sub { font-size: .74rem; color: var(--gray-400); margin-top: 2px; font-weight: 650; }
 
