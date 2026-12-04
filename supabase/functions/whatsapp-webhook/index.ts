@@ -1031,7 +1031,9 @@ serve(async (req) => {
             let notas = ((desp as any).notas as string) || '';
             const nombre = String((desp as any).customer_name || 'cliente').split(' ')[0];
             const destino = (desp as any).destino || 'tu punto de entrega';
-            const sello = new Date().toISOString().slice(0, 16).replace('T', ' ');
+            /* Mismo reloj que el motor de seguimiento (hora de El Salvador),
+               para que la bitácora quede en orden y no se mezclen horas. */
+            const sello = new Date(Date.now() - 6 * 3600 * 1000).toISOString().slice(0, 16).replace('T', ' ');
             const primeraRespuesta = !notas.includes('RESP-OK');
 
             // 3a) ELECCIÓN DE VENTANA → revalida cupo y decide: automático (caso seguro) o aprobación humana

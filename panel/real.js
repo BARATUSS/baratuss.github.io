@@ -626,15 +626,26 @@ const REAL = {
             const notasTxt = String((filaDesp && filaDesp.notas) || '');
             const lineas = notasTxt.split('\n').map(x => String(x || '').trim()).filter(Boolean).reverse();
             let confirmado = 'sin', confirmadoEn = null;
-            for (const ln of lineas) {
+            const fechaDeLinea = (ln) => {
                 const m = ln.match(/(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/);
-                const fechaLn = m ? m[1] + 'T' + m[2] + ':00' : null;
-                if (/CANCELADO/i.test(ln)) { confirmado = 'cancelo'; confirmadoEn = fechaLn; break; }
-                if (/REAG-OK/i.test(ln)) { confirmado = 'reagendo'; confirmadoEn = fechaLn; break; }
-                if (/RESP-CONF|CONF-SI|\bCONF\b/i.test(ln) && !/CONF-2H|REAG/i.test(ln)) { confirmado = 'si'; confirmadoEn = fechaLn; break; }
-                if (/NO-PODRA|NO_PODRA|conf_no/i.test(ln)) { confirmado = 'no'; confirmadoEn = fechaLn; break; }
-                if (/REPROG/i.test(ln)) { confirmado = 'no'; confirmadoEn = fechaLn; break; }
-                if (/RECORD|CONF-2H/i.test(ln)) { confirmado = 'avisado'; confirmadoEn = fechaLn; break; }
+                return m ? m[1] + 'T' + m[2] + ':00' : null;
+            };
+            /* PASADA 1 — lo que contestó la clienta (la respuesta más reciente manda).
+               Los recordatorios NO cuentan como respuesta: antes un RECORD-PM escrito
+               después del "✅ Confirmo" borraba la confirmación y la clienta desaparecía
+               de Confirmados. */
+            for (const ln of lineas) {
+                if (/CANCELADO/i.test(ln)) { confirmado = 'cancelo'; confirmadoEn = fechaDeLinea(ln); break; }
+                if (/REAG-OK/i.test(ln)) { confirmado = 'reagendo'; confirmadoEn = fechaDeLinea(ln); break; }
+                if (/NO-PODRA|NO_PODRA|conf_no/i.test(ln)) { confirmado = 'no'; confirmadoEn = fechaDeLinea(ln); break; }
+                if (/REPROG/i.test(ln)) { confirmado = 'no'; confirmadoEn = fechaDeLinea(ln); break; }
+                if (/RESP-CONF|CONF-SI|\bCONF\b/i.test(ln) && !/CONF-2H|REAG/i.test(ln)) { confirmado = 'si'; confirmadoEn = fechaDeLinea(ln); break; }
+            }
+            /* PASADA 2 — solo si nunca contestó: ¿se le avisó? */
+            if (confirmado === 'sin') {
+                for (const ln of lineas) {
+                    if (/RECORD|CONF-2H/i.test(ln)) { confirmado = 'avisado'; confirmadoEn = fechaDeLinea(ln); break; }
+                }
             }
 
             const historial = hist.map(x => Object.assign({}, x, { fecha: x.fecha && String(x.fecha).length <= 10 ? x.fecha + 'T12:00:00' : x.fecha }))

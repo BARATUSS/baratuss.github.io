@@ -425,6 +425,14 @@ serve(async (_req) => {
     const hi = horaInicio(destino);
     const sello = hoy.toISOString().slice(0, 16).replace('T', ' ');
 
+    /* ¿La clienta ya contestó? Si dijo que sí, que no, que no puede o canceló
+       DESPUÉS del último reagendamiento, no se le mandan más recordatorios ni
+       la confirmación de 2 horas. Antes se le seguían mandando y esos avisos
+       tapaban su respuesta en la bitácora (por eso no salía en Confirmados). */
+    const corte = Math.max(notas.lastIndexOf('REAG-OK'), notas.lastIndexOf('REAG-DIA'));
+    const cola = corte >= 0 ? notas.slice(corte + 7) : notas;
+    const yaContesto = /✅\s*CONF|CONF-SI|RESP-CONF|NO-PODRA|NO_PODRA|REPROG|CANCELADO|CONF-NO/i.test(cola);
+
     // (1) AGRADECIMIENTO (uno solo por PEDIDO, aunque tenga varios productos)
     if (!notas.includes('AGRAD') && !pedidosAgrad.has(ref)) {
       const monto = orden.monto;
@@ -458,7 +466,7 @@ serve(async (_req) => {
 
     // (2) RECORDATORIO el día antes (mañana y tarde)
     const difDias = Math.round((fecha.getTime() - new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), hoy.getUTCDate())).getTime()) / MS_DIA);
-    if (difDias === 1) {
+    if (difDias === 1 && !yaContesto) {
       if (hora >= 8 && hora < 12 && !notas.includes('RECORD-AM') && !pedidosRecAM.has(ref)) {
         if (await reclamarPedido(ref, notas, '📤 RECORD-AM ' + sello, 'RECORD-AM')) {
           const env = await enviarPaso(tel, 'recordatorio', [nombre, fechaLarga, destino], 'RECORD-AM',
@@ -489,7 +497,7 @@ serve(async (_req) => {
     }
 
     // (3) CONFIRMACIÓN 2 horas antes (mismo día) — una sola por PEDIDO
-    if (fechaStr === hoyStr && !notas.includes('CONF-2H') && !pedidosConf2h.has(ref)) {
+    if (fechaStr === hoyStr && !notas.includes('CONF-2H') && !pedidosConf2h.has(ref) && !yaContesto) {
       const minutos = (hi - hora) * 60;
       if (minutos >= 0 && minutos <= 120) {
         if (await reclamarPedido(ref, notas, '📤 CONF-2H ' + sello, 'CONF-2H')) {
@@ -511,7 +519,9 @@ serve(async (_req) => {
     const clave = fechaStr + '|' + hi + '|' + destino;
     const r = resumen.get(clave) || { total: 0, conf: 0, destino };
     r.total++;
-    if (notas.includes('✅ CONF')) r.conf++;
+    const ultimoSi = Math.max(notas.lastIndexOf('✅ CONF'), notas.lastIndexOf('CONF-SI'), notas.lastIndexOf('RESP-CONF'));
+    const ultimoNo = Math.max(notas.lastIndexOf('NO-PODRA'), notas.lastIndexOf('NO_PODRA'), notas.lastIndexOf('CANCELADO'), notas.lastIndexOf('REPROG'));
+    if (ultimoSi >= 0 && ultimoSi > ultimoNo) r.conf++;
     resumen.set(clave, r);
     const grupo = resumenGrupo.get(clave) || [];
     grupo.push({ ref: ref, notas: notas });
