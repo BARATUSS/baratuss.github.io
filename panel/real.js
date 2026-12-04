@@ -219,7 +219,7 @@ const REAL = {
 
     /* ---------------- cargar todo y poblar el panel ---------------- */
     async cargar() {
-        const [inv, ord, inc, cup, ree, des, mov, prov, prof, cfg, ven, ins] = await Promise.all([
+        const [inv, ord, inc, cup, ree, des, mov, prov, prof, cfg, ven, ins, histEst] = await Promise.all([
             this.tabla('inventory?select=*&order=id.desc&limit=2000').catch(e => {
                 this.ultimoError = e.message;
                 this.falloInventario = true;
@@ -235,7 +235,8 @@ const REAL = {
             this.tabla('profiles?select=id,name,email,phone,is_admin,city&limit=500').catch(() => []),
             this.tabla('config_operativa?select=clave,valor&limit=200').catch(() => []),
             this.tabla('ventas?select=*&order=fecha_compra.desc&limit=2000').catch(() => []),
-            this.tabla('insumos?select=*&order=id.asc').catch(() => [])
+            this.tabla('insumos?select=*&order=id.asc').catch(() => []),
+            this.tabla('pedido_estado_historial?select=order_reference,status,payment_status,changed_at&order=changed_at.asc&limit=5000').catch(() => [])
         ]);
 
         if (!(await this.sesionActiva())) {
@@ -243,7 +244,7 @@ const REAL = {
             if (this.fuente() === 'directo') setTimeout(() => this.abrirLogin(), 900);
         }
 
-        const datos = this.mapear({ inv, ord, inc, cup, ree, des, mov, prov, prof, cfg, ven });
+        const datos = this.mapear({ inv, ord, inc, cup, ree, des, mov, prov, prof, cfg, ven, histEst });
         /* Quien entra al panel publicado es la administradora: se le da el rol completo. */
         try { if (this.fuente() === 'directo' && typeof Store !== 'undefined' && Store.setRole) Store.setRole('admin'); } catch (e) { }
         Store.hydrate(datos);
@@ -481,9 +482,43 @@ const REAL = {
         });
     },
 
-    mapear({ inv, ord, inc, cup, ree, des, mov, prov, prof, cfg, ven }) {
+    mapear({ inv, ord, inc, cup, ree, des, mov, prov, prof, cfg, ven, histEst }) {
 
         const CAT_ICON = { ropa: '👗', calzado: '👟', accesorios: '💍', skincare: '🧴', maquillaje: '💄' };
+
+        /* ---- HISTORIAL DE CAMBIOS (de verdad) ----
+           La base guarda una foto cada vez que cambia el estado o el pago
+           (tabla pedido_estado_historial: estado, estado de pago, fecha).
+           De dos fotos seguidas sale el cambio: de dónde a dónde y cuándo.
+           Antes esta pantalla recibía el historial del paquete (que no tiene
+           "de dónde / a dónde") y por eso salía "undefined → undefined". */
+        const fotosPorRef = {};
+        (histEst || []).forEach(r => {
+            const k = String(r.order_reference || '');
+            if (!k) return;
+            (fotosPorRef[k] = fotosPorRef[k] || []).push(r);
+        });
+        const cambiosDeEstado = (ref) => {
+            const fotos = fotosPorRef[String(ref || '')] || [];
+            const salida = [];
+            let previo = null;
+            fotos.forEach(f => {
+                const est = String(f.status || '');
+                const pago = String(f.payment_status || '');
+                if (!previo) {
+                    salida.push({ from: '', to: est, date: f.changed_at, note: 'pedido creado · pago ' + pago });
+                } else if (est !== previo.status) {
+                    salida.push({
+                        from: String(previo.status || ''), to: est, date: f.changed_at,
+                        note: pago !== String(previo.payment_status || '') ? 'pago: ' + previo.payment_status + ' → ' + pago : ''
+                    });
+                } else if (pago !== String(previo.payment_status || '')) {
+                    salida.push({ from: est, to: est, date: f.changed_at, note: 'pago: ' + previo.payment_status + ' → ' + pago });
+                }
+                previo = f;
+            });
+            return salida;
+        };
         const porInventarioId = {};
 
         /* ---- 1. PRODUCTOS (inventory + fotos) ---- */
@@ -702,7 +737,7 @@ const REAL = {
                 updated_at: o.updated_at || o.created_at,
                 cancel_motivo: estado === 'cancelado' ? (o.status === 'vencido' ? 'vencido' : 'otro') : null,
                 cancel_quien: estado === 'cancelado' ? 'cliente' : null,
-                history: historial,
+                history: cambiosDeEstado(o.reference),
                 confirmado,
                 confirmado_en: confirmadoEn,
                 _status_real: o.status

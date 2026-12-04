@@ -1062,7 +1062,13 @@ let ORD_GROUP = true;
 let ORD_ABIERTOS = {};   /* estados desplegados del acordeón */
 let ORD_OPEN = null;
 
-const DELIVERY_LABEL = { domicilio: '🏠 Domicilio', retiro: '🏪 Punto de entrega', agencia: '🚚 Agencia' };
+const DELIVERY_LABEL = {
+    domicilio: '🏠 Domicilio', retiro: '🏪 Punto de entrega', agencia: '🚚 Agencia',
+    'retiro-punto': '🏪 Punto de entrega', punto: '🏪 Punto de entrega',
+    'domicilio-c807': '🚚 Domicilio C807', c807: '🚚 Agencia C807',
+    'agencia-c807': '🚚 Agencia C807', fisica: '🏍️ Entrega física', 'entrega-fisica': '🏍️ Entrega física'
+};
+const deliveryLabel = (k) => DELIVERY_LABEL[String(k || '').toLowerCase()] || (k ? String(k) : '—');
 const ENTREGA_TIPO_LABEL = { agencia: '🚚 Agencia', fisica: '🏍️ Entrega física' };
 const PAY_LABEL = { wompi: '💳 Tarjeta (Wompi)', tarjeta: '💳 Tarjeta', efectivo: '💵 Efectivo', transferencia: '💸 Transferencia' };
 const PAY_STATUS_LABEL = { aprobado: 'aprobado', pendiente: 'pendiente', pagado: 'pagado', rechazado: 'rechazado' };
@@ -1703,15 +1709,16 @@ function renderOrderDetail(id) {
 
     $('ordTotals').innerHTML = `
         <div class="ord-total-row"><span>Subtotal</span><span>${money(o.subtotal)}</span></div>
-        <div class="ord-total-row"><span>${DELIVERY_LABEL[o.delivery_type]} — ${o.delivery_fee ? money(o.delivery_fee) : 'Gratis'}</span><span></span></div>
+        <div class="ord-total-row"><span>${deliveryLabel(o.delivery_type)} — ${o.delivery_fee ? money(o.delivery_fee) : 'Gratis'}</span><span></span></div>
         <div class="ord-total-row ord-total-row--big"><span>Total</span><span>${money(o.total)}</span></div>`;
 
     /* Cliente */
     $('ordCustomer').innerHTML = `
         <div class="ord-kv"><span>Cliente</span><b>${esc(o.customer_name)}</b></div>
         <div class="ord-kv"><span>Teléfono</span><b>${esc(o.customer_phone)}</b></div>
-        <div class="ord-kv"><span>Entrega</span><b>${DELIVERY_LABEL[o.delivery_type]}</b></div>
-        <div class="ord-kv"><span>Destino</span><b>${esc(o.customer_address)}, ${esc(o.customer_city)}</b></div>
+        <div class="ord-kv"><span>Entrega</span><b>${deliveryLabel(o.delivery_type)}</b></div>
+        <div class="ord-kv"><span>Destino</span><b>${[o.customer_address, o.customer_city].filter(Boolean).map(esc).join(', ') || esc(o.delivery_point || '—')}</b></div>
+        ${(o.stop_date || o.fecha_programada) ? `<div class="ord-kv"><span>Día agendado</span><b>${esc(String(o.stop_date || o.fecha_programada).slice(0, 10))}</b></div>` : ''}
         ${o.entrega_tipo ? `<div class="ord-kv"><span>Forma de salida</span><b>${ENTREGA_TIPO_LABEL[o.entrega_tipo]}</b></div>` : ''}
         ${o.agency ? `<div class="ord-kv"><span>Agencia</span><b>${esc(o.agency)}</b></div>` : ''}
         <div class="ord-kv"><span>Pago</span><b>${PAY_LABEL[o.payment_method]} · ${PAY_STATUS_LABEL[o.payment_status]}</b></div>
@@ -1723,14 +1730,21 @@ function renderOrderDetail(id) {
 
     /* Historial */
     const hist = (o.history || []).slice().reverse();
+    const etiquetaEstado = (k) => (ORDER_STATE_META[k] ? ORDER_STATE_META[k].label : (k || '—'));
     $('ordHistory').innerHTML = hist.length
-        ? hist.map(h => `<div class="ord-hist">
+        ? hist.map(h => {
+            const txt = (!h.from || h.from === h.to)
+                ? `<b>${etiquetaEstado(h.to)}</b>`
+                : `${etiquetaEstado(h.from)} → <b>${etiquetaEstado(h.to)}</b>`;
+            const meta = [fmtDateTime(h.date), h.user, h.note].filter(Boolean).map(esc).join(' · ');
+            return `<div class="ord-hist">
             <div class="ord-hist__dot" style="background:${stateColor(h.to)}"></div>
             <div>
-                <div class="ord-hist__txt">${ORDER_STATE_META[h.from] ? ORDER_STATE_META[h.from].label : h.from} → <b>${ORDER_STATE_META[h.to] ? ORDER_STATE_META[h.to].label : h.to}</b></div>
-                <div class="ord-hist__meta">${fmtDateTime(h.date)} · ${esc(h.user || '')}${h.note ? ' · ' + esc(h.note) : ''}</div>
+                <div class="ord-hist__txt">${txt}</div>
+                <div class="ord-hist__meta">${meta}</div>
             </div>
-        </div>`).join('')
+        </div>`;
+        }).join('')
         : '<div class="hint-line">Todavía no hay cambios registrados.</div>';
 
     /* Pie de acciones */
