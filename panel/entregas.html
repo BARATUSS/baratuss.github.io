@@ -68,6 +68,22 @@
 
 <div class="toast" id="toast"></div>
 
+<!-- Entrada: Reparto trabaja sobre la base real y necesita la sesión de administración -->
+<div id="loginEntrega" hidden style="position:fixed;inset:0;background:#fff;z-index:99999;padding:26px 20px;overflow:auto;font-family:Inter,system-ui,sans-serif">
+    <div style="max-width:420px;margin:8vh auto 0">
+        <div style="font-size:.72rem;letter-spacing:.14em;color:#8a8a8a;font-weight:700">BARATUSS · REPARTO</div>
+        <h2 style="margin:6px 0 4px;font-size:1.5rem">Entrá para repartir</h2>
+        <p style="color:#666;margin:0 0 18px">Acá se entregan paquetes de verdad, así que la pantalla pide
+        la cuenta de administración. Se pide una vez por teléfono.</p>
+        <input id="leEmail" type="email" autocomplete="username" placeholder="correo"
+               style="width:100%;padding:14px;border:1px solid #ddd;border-radius:12px;font-size:1rem;margin-bottom:10px">
+        <input id="leClave" type="password" autocomplete="current-password" placeholder="contraseña"
+               style="width:100%;padding:14px;border:1px solid #ddd;border-radius:12px;font-size:1rem;margin-bottom:14px">
+        <button id="leEntrar" style="width:100%;padding:16px;border:0;border-radius:14px;background:#ff9686;color:#111;font-weight:800;font-size:1rem">Entrar</button>
+        <p id="leErr" style="color:#dc2626;font-size:.9rem;min-height:1.2em;margin:10px 0 0"></p>
+    </div>
+</div>
+
 <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
 <script>
     window.PANEL_FUENTE = 'directo';
@@ -77,24 +93,56 @@
 <script src="store.js?v=20261205ent"></script>
 <script src="real.js?v=20261205cal"></script>
 <script src="asistencias.js?v=20261130a"></script>
-<script src="entregas.js?v=20261205fecha"></script>
+<script src="entregas.js?v=20261205login"></script>
 <script>
-    document.addEventListener('DOMContentLoaded', () => {
+    document.addEventListener('DOMContentLoaded', async () => {
         /* Reparto SIEMPRE trabaja sobre la base real: acá se entregan paquetes
-           de verdad. Si el navegador tenía guardado el modo "muestra" (de alguna
-           prueba anterior), se fuerza a real antes de leer. Así no vuelven a
-           aparecer paquetes de ejemplo tipo "PEDIDO-BM-01194". */
+           de verdad. Si el navegador tenía guardado el modo "muestra" se fuerza a
+           real, y si no hay sesión se pide entrar (sin sesión la base responde
+           vacío y la pantalla mostraría paquetes de ejemplo que no existen). */
         try { localStorage.setItem('muestra_datos', 'real'); } catch (e) { }
         window.PANEL_MODO_DEFECTO = 'real';
         if (typeof REAL === 'undefined') return;
-        REAL.cargar().then(() => {
+
+        const caja = document.getElementById('loginEntrega');
+        const err = document.getElementById('leErr');
+
+        async function cargarTodo() {
+            await REAL.cargar();
             const b = document.getElementById('btnRefresh') || document.getElementById('codeGo');
-            if (b) setTimeout(() => b.click(), 200);
-        }).catch(e => {
-            const t = document.getElementById('toast');
-            if (t) { t.textContent = '⚠ No se pudo leer Supabase: ' + e.message; t.className = 'toast toast--show toast--err'; }
-        });
+            if (b) setTimeout(() => b.click(), 150);
+        }
+
+        async function entrar() {
+            const correo = String(document.getElementById('leEmail').value || '').trim();
+            const clave = document.getElementById('leClave').value;
+            const btn = document.getElementById('leEntrar');
+            err.textContent = '';
+            if (!correo || !clave) { err.textContent = 'Completá el correo y la contraseña.'; return; }
+            btn.disabled = true; btn.textContent = 'Entrando…';
+            try {
+                await REAL.login(correo, clave);
+                await cargarTodo();
+                caja.hidden = true;
+            } catch (e) {
+                err.textContent = 'No se pudo entrar: ' + (e && e.message ? e.message : 'revisá los datos');
+            } finally {
+                btn.disabled = false; btn.textContent = 'Entrar';
+            }
+        }
+
+        document.getElementById('leEntrar').onclick = entrar;
+        document.getElementById('leClave').addEventListener('keydown', ev => { if (ev.key === 'Enter') entrar(); });
+
+        let activa = false;
+        try { activa = await REAL.sesionActiva(); } catch (e) { activa = false; }
+        if (!activa) { caja.hidden = false; document.getElementById('leEmail').focus(); return; }
+        try { await cargarTodo(); } catch (e) {
+            caja.hidden = false;
+            err.textContent = 'La base no respondió: ' + (e && e.message ? e.message : 'volvé a intentar');
+        }
     });
 </script>
+
 </body>
 </html>
