@@ -1954,6 +1954,14 @@ const Store = {
         });
         o.updated_at = o.delivered_at;
         this.saveOrders();
+
+        /* En modo real la entrega tiene que quedar en Supabase: si no, al
+           recargar el paquete vuelve a "listo" y parece que no se entregó. */
+        if (window.REAL && typeof REAL.entregarPedido === 'function' && REAL.modo && REAL.modo() === 'real') {
+            REAL.entregarPedido(o.reference, { por: this.session.name, cobrado: due })
+                .catch(e => { if (window.toast) toast('⚠ La entrega no se guardó: ' + e.message, 'err'); });
+        }
+
         return { ok: true, order: o, due };
     },
 

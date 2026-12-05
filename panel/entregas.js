@@ -116,7 +116,9 @@
                     ? `<span class="pkg__due pkg__due--paid">${due > 0 ? money(due) + ' por cobrar' : 'Pagado'}</span>`
                     : `<span class="pkg__due">${cash ? money(due) : ''}</span>
                        ${confirmado
-                           ? `<button class="pkg__go" data-open="${o.id}">${cash ? 'Cobrar' : 'Entregar'}</button>`
+                           ? (cash
+                               ? `<button class="pkg__go" data-open="${o.id}">💵 Cobrar</button>`
+                               : `<button class="pkg__go" data-entregar="${o.id}">✅ Entregado</button>`)
                            : `<button class="pkg__go pkg__go--lock" disabled title="El cliente no ha confirmado">Esperando ✅</button>`}`}
                 ${done ? '' : (window.Asistencias ? Asistencias.botonera(o) : '')}
             </div>`;
@@ -356,6 +358,17 @@
     });
 
     $('list').addEventListener('click', (e) => {
+        /* Entrega directa: sin escanear y sin entrar a la ficha.
+           Es el botón que se usa cuando el escáner no está a mano. */
+        const d = e.target.closest('[data-entregar]');
+        if (d) {
+            const o = Store.order(d.dataset.entregar);
+            if (!o) return;
+            if (o.state === 'entregado') { toast('✔ Ese pedido ya está entregado', 'warn'); return; }
+            if (!confirm('¿Marcar como ENTREGADO el pedido de ' + o.customer_name + '?')) return;
+            doDeliver(o.id, 0);
+            return;
+        }
         const b = e.target.closest('[data-open]');
         if (!b) return;
         const o = Store.order(b.dataset.open);

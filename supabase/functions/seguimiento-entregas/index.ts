@@ -466,11 +466,15 @@ serve(async (_req) => {
 
     // (2) RECORDATORIO el día antes (mañana y tarde)
     const difDias = Math.round((fecha.getTime() - new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), hoy.getUTCDate())).getTime()) / MS_DIA);
-    if (difDias === 1 && !yaContesto) {
+    /* El recordatorio del día antes sale SIEMPRE, haya confirmado o no.
+       Si ya confirmó no se le vuelve a preguntar: se le recuerda la cita. */
+    if (difDias === 1) {
       if (hora >= 8 && hora < 12 && !notas.includes('RECORD-AM') && !pedidosRecAM.has(ref)) {
         if (await reclamarPedido(ref, notas, '📤 RECORD-AM ' + sello, 'RECORD-AM')) {
-          const env = await enviarPaso(tel, 'recordatorio', [nombre, fechaLarga, destino], 'RECORD-AM',
-            textoNatural('recordatorio', nombre, ref, '', fechaLarga, destino));
+          const textoRec = yaContesto
+            ? `¡Hola ${nombre}! 👋 Te recuerdo tu entrega de mañana\n\n📅 ${fechaLarga}\n📍 ${destino}\n\nAhí te esperamos 💛`
+            : textoNatural('recordatorio', nombre, ref, '', fechaLarga, destino);
+          const env = await enviarPaso(tel, 'recordatorio', [nombre, fechaLarga, destino], 'RECORD-AM', textoRec);
           if (env) {
             await registrarSaliente(env.wamid, tel, env.plantilla, ref, env.texto || '');
             pedidosRecAM.add(ref);
@@ -482,8 +486,10 @@ serve(async (_req) => {
         }
       } else if (hora >= 14 && hora < 21 && !notas.includes('RECORD-PM') && !pedidosRecPM.has(ref)) {
         if (await reclamarPedido(ref, notas, '📤 RECORD-PM ' + sello, 'RECORD-PM')) {
-          const env = await enviarPaso(tel, 'recordatorio', [nombre, fechaLarga, destino], 'RECORD-PM',
-            textoNatural('recordatorio', nombre, ref, '', fechaLarga, destino));
+          const textoRecPm = yaContesto
+            ? `¡Hola ${nombre}! 👋 Te recuerdo tu entrega de mañana\n\n📅 ${fechaLarga}\n📍 ${destino}\n\nAhí te esperamos 💛`
+            : textoNatural('recordatorio', nombre, ref, '', fechaLarga, destino);
+          const env = await enviarPaso(tel, 'recordatorio', [nombre, fechaLarga, destino], 'RECORD-PM', textoRecPm);
           if (env) {
             await registrarSaliente(env.wamid, tel, env.plantilla, ref, env.texto || '');
             pedidosRecPM.add(ref);

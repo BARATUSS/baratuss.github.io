@@ -315,6 +315,31 @@ const REAL = {
         return t ? JSON.parse(t) : null;
     },
 
+    /* ENTREGA — se guarda en la base, no solo en la pantalla.
+       Antes el panel de reparto cambiaba el pedido en memoria y al refrescar
+       volvía a "listo": la entrega nunca quedaba registrada. */
+    async entregarPedido(reference, opts) {
+        const o = opts || {};
+        const ref = encodeURIComponent(reference);
+        const sello = new Date().toLocaleString('es-SV', { timeZone: 'America/El_Salvador', hour12: false });
+        const des = (await this.tabla('despachos?select=id,notas&order_reference=eq.' + ref).catch(() => [])) || [];
+        await this.escribir('PATCH', 'orders?reference=eq.' + ref, {
+            status: 'entregado',
+            payment_status: 'pagado',
+            updated_at: new Date().toISOString(),
+        });
+        for (const d of des) {
+            const linea = '✅ ENTREGADO ' + sello + (o.por ? ' · ' + o.por : '') +
+                (Number(o.cobrado) > 0 ? ' · cobrado $' + Number(o.cobrado).toFixed(2) : ' · sin cobro');
+            await this.escribir('PATCH', 'despachos?id=eq.' + d.id, {
+                estado_logistico: 'entregado',
+                updated_at: new Date().toISOString(),
+                notas: ((d.notas || '').trim() + '\n' + linea).trim(),
+            });
+        }
+        return true;
+    },
+
     /* Vuelca un producto del panel a la fila de inventory */
     async guardarProducto(p) {
         if (!p || !p.inventario_id) return null;
@@ -576,7 +601,10 @@ const REAL = {
                 const partes = slot.split(/[–-]/);
                 porDestino[destino] = {
                     id: 'sb-stop-' + stops.length,
-                    date: (d.fecha_programada || (d.created_at || '').slice(0, 10) || ''),
+                    /* La fecha va SOLO como '2026-12-05': si se cuela la hora
+                       ('2026-12-05T00:00:00+00:00') la parada no coincide con el
+                       día y el calendario se queda sin confirmados. */
+                    date: String(d.fecha_programada || d.created_at || '').slice(0, 10),
                     day: m[1] || '',
                     place: m[2] || destino,
                     slot: slot,
