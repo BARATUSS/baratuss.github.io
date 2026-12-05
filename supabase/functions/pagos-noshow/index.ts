@@ -608,10 +608,22 @@ function horasDe(desde: string, hasta: string): string[] {
   return out;
 }
 
+/* ¿La clienta había confirmado su entrega? (queda escrito en el paquete como "✅ CONF") */
+async function yaConfirmo(reference: string): Promise<boolean> {
+  try {
+    const { data } = await supabase.from('despachos').select('notas').eq('order_reference', reference).limit(1);
+    const notas = String((data && data[0] && data[0].notas) || '');
+    return /✅\s*CONF|CONF\s+\d/i.test(notas);
+  } catch (_e) { return false; }
+}
+
 /* ── Mensajes del mapa ── */
-function msjNoShow(nombre: string, punto: string, intento: number, tope: number): string {
+function msjNoShow(nombre: string, punto: string, intento: number, tope: number, confirmo = true): string {
   const ultima = intento >= tope;
-  return '¡Hola ' + nombre + '! 👋 Te esperamos hoy en ' + punto + ' y no te vimos 😔\n\n'
+  const cabeza = confirmo
+    ? '¡Hola ' + nombre + '! 👋 Te esperamos hoy en ' + punto + ' y no te vimos 😔'
+    : '¡Hola ' + nombre + '! 👋 No nos confirmaste para hoy en ' + punto + ', así que no salimos con tu pedido 😔';
+  return cabeza + '\n\n'
     + '¿Qué querés hacer con tu pedido?'
     + (ultima ? '\n\nOjo: esta es la *última oportunidad* — si no lo retirás, se cancela.' : '\n\nPodés reagendarlo *sin costo* una vez.');
 }
@@ -785,7 +797,8 @@ async function marcarNoShow(reference: string, motivoManual = '', esPrueba = fal
 
   await notaDespacho(reference, (esPrueba ? '🧪 ' : '') + '🚫 No show · intento ' + intento + ' · se le envió el mensaje con las opciones');
 
-  const texto = msjNoShow(nombre, punto, intento, tope);
+  const confirmo = await yaConfirmo(reference);
+  const texto = msjNoShow(nombre, punto, intento, tope, confirmo);
   const via = await avisarConBotones(o.customer_phone || '', texto, [
     { id: 'REAG', titulo: 'Reagendar' },
     { id: 'CANCEL', titulo: 'Cancelar mi pedido' },
@@ -858,7 +871,7 @@ async function opcionNoShow(incidencia_id: number, opcion: string, textoLibre = 
     }
     /* No entendimos: se le repite el menú con los dos botones */
     const punto = String(o.delivery_point || 'tu punto de entrega').replace(/^\w+\s—\s/, '');
-    await avisarConBotones(tel, msjNoShow(nombre, punto, intento, 2), [
+    await avisarConBotones(tel, msjNoShow(nombre, punto, intento, 2, await yaConfirmo(o.reference)), [
       { id: 'REAG', titulo: 'Reagendar' },
       { id: 'CANCEL', titulo: 'Cancelar mi pedido' },
     ], { correo: o.customer_email || undefined, asunto: '¿Qué hacemos con tu pedido?', ref: o.reference, etiqueta: 'MNS-REPITE' });

@@ -28,6 +28,25 @@
         return DIAS[d.getDay()] + ' ' + Number(p[2]) + ' ' + MESES[Number(p[1]) - 1];
     }
 
+    /* ¿La parada ya terminó? (si no, avisamos antes de cerrarla) */
+    function finDeParada(s) {
+        const txt = String(s.slot || '') + ' ' + String(s.from || '') + ' ' + String(s.to || '');
+        const horas = txt.match(/(\d{1,2}:\d{2})\s*[-–—]\s*(\d{1,2}:\d{2})/);
+        if (horas) return horas[2];
+        const sola = String(s.to || '').match(/(\d{1,2}:\d{2})/);
+        return sola ? sola[1] : '';
+    }
+
+    function yaTermino(g) {
+        if (g.pasado) return true;
+        if (!g.esHoy) return false;
+        const fin = finDeParada(g.stop);
+        if (!fin) return true;
+        const ahora = new Date();
+        const [h, m] = fin.split(':').map(Number);
+        return (ahora.getHours() * 60 + ahora.getMinutes()) >= (h * 60 + m);
+    }
+
     /* Pedidos que siguen sin entregarse (y siguen vivos) */
     function pendientesDe(paradaId) {
         const orders = (window.Store && Store.orders) || [];
@@ -118,7 +137,10 @@
                     <div style="color:var(--gray-600);font-size:.8rem;margin-top:3px">
                         ${esc(s.slot || (s.from ? s.from + '–' + s.to : ''))} ·
                         <b style="color:${tono}">${n} sin entregar</b> · ${money(plata)}
+                        · <span style="color:#0f766e">✅ ${g.pedidos.filter(o => o.confirmado === 'si').length} confirmaron</span>
+                        · <span style="color:#b45309">⏳ ${g.pedidos.filter(o => o.confirmado !== 'si').length} sin confirmar</span>
                     </div>
+                    ${yaTermino(g) ? '' : `<div style="color:#92400e;font-size:.78rem;margin-top:4px">⏳ Todavía no termina (hasta ${esc(finDeParada(s) || '—')}): podés seguir entregando.</div>`}
                 </div>
                 <button class="btn btn--primary btn--sm" data-ns-abrir="${esc(s.id)}">
                     🚫 Cerrar punto
@@ -145,8 +167,12 @@
                     </div>
                 </div>
                 <div style="padding:16px 20px">
+                    ${yaTermino(grupo) ? '' : `<div style="background:#fff7ed;border:1px solid #fed7aa;color:#92400e;border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:.82rem">
+                        ⏳ Este punto todavía no termina (hasta ${esc(finDeParada(s) || '—')}). Si cerrás ahora, se les avisa antes de tiempo.
+                    </div>`}
                     <div style="font-size:.86rem;color:var(--gray-700);margin-bottom:12px">
-                        Marcá quién <b>sí</b> retiró su pedido. A los que queden marcados se les avisa que no se presentaron.
+                        Marcá quién <b>sí</b> retiró su pedido. A los que queden marcados se les avisa:
+                        si <b>confirmó y no vino</b>, «no te vimos»; si <b>nunca confirmó</b>, «no nos confirmaste, no salimos con tu pedido».
                     </div>
                     ${grupo.pedidos.map(o => `
                         <label style="display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--gray-200);border-radius:10px;margin-bottom:8px;cursor:pointer">
@@ -155,7 +181,8 @@
                                 <b style="font-size:.88rem">${esc(o.customer_name || 'Cliente')}</b>
                                 <span style="color:var(--gray-500);font-size:.78rem"> · ${esc(o.reference)}</span>
                                 <div style="color:var(--gray-600);font-size:.78rem;margin-top:2px">
-                                    ⏰ ${esc(o.slot || '—')} · ${money(o.total)}
+                                    ${o.confirmado === 'si' ? '<b style="color:#0f766e">✅ confirmó</b>' : '<b style="color:#b45309">⏳ no confirmó</b>'}
+                                    · ⏰ ${esc(o.slot || '—')} · ${money(o.total)}
                                     ${Number(o.no_show) > 0 ? `· <b style="color:#b45309">ya faltó ${Number(o.no_show)} ${Number(o.no_show) === 1 ? 'vez' : 'veces'}</b>` : ''}
                                     ${(/tarjeta|wompi/i.test(String(o.payment_method || '')) || String(o.payment_status || '').toLowerCase() === 'aprobado') ? '· 💳 tarjeta' : '· 💵 efectivo'}
                                 </div>

@@ -109,7 +109,7 @@
             <div class="ruta-dia">
                 <div class="ruta-dia__cab">
                     <strong>📅 ${fechaLarga(f)}</strong>
-                    <span class="ruta-dia__n">${pedidos.length ? pedidos.length + ' pedido' + (pedidos.length > 1 ? 's' : '') : 'sin pedidos'}</span>
+                    <span class="ruta-dia__n">${pedidos.length ? pedidos.length + ' pedido' + (pedidos.length > 1 ? 's' : '') : 'sin pedidos · no hace falta ir'}</span>
                     <button class="btn btn--ghost btn--sm" data-liberar="${f}">🔓 Liberar día</button>
                 </div>
                 ${bloques.length ? bloques.map(b => {
