@@ -35,7 +35,7 @@
         const hasta = iso(mas(70));
         const [bloques, lugares, turnos, despachos] = await Promise.all([
             REAL.tabla('bloques_dia?select=fecha,bloque,lugar,desde,hasta,reference&order=fecha.asc').catch(() => []),
-            REAL.tabla('lugares_entrega?select=nombre,dia,hora_desde,hora_hasta,activo,orden&order=orden.asc').catch(() => []),
+            REAL.tabla('lugares_entrega?select=nombre,ciudad,dia,hora_desde,hora_hasta,activo,orden&order=orden.asc').catch(() => []),
             REAL.tabla('turnos_reservas?select=fecha,lugar,hora&order=fecha.asc').catch(() => []),
             REAL.tabla('despachos?select=order_reference,fecha_programada,destino,estado_logistico,entregador&fecha_programada=gte.' + desde + '&fecha_programada=lte.' + hasta).catch(() => []),
         ]);
@@ -72,6 +72,11 @@
 
     function pedidosDe(fecha) {
         return datos.despachos.filter(d => String(d.fecha_programada || '').slice(0, 10) === fecha);
+    }
+
+    function ciudadDe(nombre) {
+        const l = datos.lugares.find(x => String(x.nombre || '').toLowerCase() === String(nombre || '').toLowerCase());
+        return (l && l.ciudad) || '';
     }
 
     function sedesDisponibles() {
@@ -119,11 +124,11 @@
                     <div class="ruta-bloque${b.dueno ? '' : ' ruta-bloque--libre'}">
                         <span class="ruta-bloque__ico">${ICONO[b.bloque] || '•'}</span>
                         <span class="ruta-bloque__bloque">${b.bloque} <small>${b.desde}–${b.hasta}</small></span>
-                        <span class="ruta-bloque__sede">${b.dueno ? '📍 ' + b.dueno : 'libre'}</span>
+                        <span class="ruta-bloque__sede">${b.dueno ? '📍 ' + b.dueno + (ciudadDe(b.dueno) ? ' — ' + ciudadDe(b.dueno) : '') : 'libre'}</span>
                         <span class="ruta-bloque__cupo">${b.dueno ? t.usados + '/' + t.cupos + ' turnos' : '—'}</span>
                         <select class="ruta-bloque__sel" data-fecha="${f}" data-bloque="${b.bloque}" data-desde="${b.desde}" data-hasta="${b.hasta}">
                             <option value="">— asignar sede —</option>
-                            ${sedes.map(s => `<option value="${s}"${b.dueno === s ? ' selected' : ''}>${s}</option>`).join('')}
+                            ${sedes.map(s => `<option value="${s}"${b.dueno === s ? ' selected' : ''}>${s}${ciudadDe(s) ? ' — ' + ciudadDe(s) : ''}</option>`).join('')}
                         </select>
                     </div>`;
                 }).join('') : '<div class="hint">Ese día no hay puntos configurados.</div>'}
