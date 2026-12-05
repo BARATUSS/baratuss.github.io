@@ -115,7 +115,7 @@
                     <strong>📅 ${esc(dia)}</strong>
                     <span class="ruta-dia__n">${pedidos.length ? pedidos.length + ' pedido' + (pedidos.length > 1 ? 's' : '') : 'sin pedidos · no hace falta ir'}</span>
                     ${entregador ? `<span class="chip">🏷️ Entrega ${esc(entregador)}</span>` : ''}
-                    ${pedidos.length ? `<button class="btn btn--ghost btn--sm" data-cerrar="${f}">🔒 Cerrar punto</button>` : ''}
+                    ${pedidos.length ? `<a class="btn btn--ghost btn--sm" href="entregas.html">🚚 Ir a Reparto</a>` : ''}
                 </div>
                 ${bloques.length ? bloques.map(b => {
                     const t = turnosDe(f, b.dueno, b.desde, b.hasta);

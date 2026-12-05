@@ -16,7 +16,7 @@
         <span class="brand">BARATUSS · ENTREGA</span>
         <div class="top__links">
             <a href="index.html">Panel</a>
-            
+            <a href="#" id="btnSesion" title="Entrar con la cuenta de administración">🔑</a>
         </div>
     </div>
     <div class="place" id="place">Cargando…<small id="placeSub"></small></div>
@@ -133,10 +133,33 @@
 
         document.getElementById('leEntrar').onclick = entrar;
         document.getElementById('leClave').addEventListener('keydown', ev => { if (ev.key === 'Enter') entrar(); });
+        document.getElementById('btnSesion').onclick = ev => {
+            ev.preventDefault();
+            err.textContent = '';
+            caja.hidden = false;
+            setTimeout(() => document.getElementById('leEmail').focus(), 80);
+        };
 
-        let activa = false;
-        try { activa = await REAL.sesionActiva(); } catch (e) { activa = false; }
-        if (!activa) { caja.hidden = false; document.getElementById('leEmail').focus(); return; }
+        /* No basta con que haya un token guardado: puede estar vencido o no tener
+           permiso, y entonces la base contesta vacío sin dar error. Se comprueba
+           contra la base de verdad: si no devuelve pedidos, se pide entrar. */
+        async function sesionSirve() {
+            try {
+                if (!(await REAL.sesionActiva())) return false;
+                const r = await REAL.tabla('orders?select=reference&limit=1');
+                return Array.isArray(r) && r.length > 0;
+            } catch (e) {
+                return false;
+            }
+        }
+
+        const activa = await sesionSirve();
+        if (!activa) {
+            try { localStorage.removeItem(REAL.CLAVE_SESION); } catch (e) { }
+            caja.hidden = false;
+            document.getElementById('leEmail').focus();
+            return;
+        }
         try { await cargarTodo(); } catch (e) {
             caja.hidden = false;
             err.textContent = 'La base no respondió: ' + (e && e.message ? e.message : 'volvé a intentar');
