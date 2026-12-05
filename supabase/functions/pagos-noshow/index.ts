@@ -560,8 +560,9 @@ async function avisarLista(tel: string, texto: string, boton: string, filas: { i
 
 /* Próximas entregas: los días ya programados (1 semana) con los puntos que abren ese día */
 async function proximasEntregas(): Promise<{ fecha: string; lugar: string; desde: string; hasta: string }[]> {
-  /* Desde mañana: reagendar para hoy ya no sirve (el punto de hoy ya cerró). */
-  const hoy = sumarDias(fechaSV(), 1);
+  /* REGLA: no se agenda con menos de 24 h. Reagendar para mañana no se ofrece:
+     se muestra desde pasado mañana en adelante (miércoles o sábado). */
+  const hoy = sumarDias(fechaSV(), 2);
   const limite = sumarDias(hoy, 8);
   const { data: dias } = await supabase.from('entregas_dias').select('fecha')
     .gte('fecha', hoy).lte('fecha', limite).order('fecha', { ascending: true });

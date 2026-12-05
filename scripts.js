@@ -1264,6 +1264,9 @@ function proximaFechaDia(diaSemana) {          // 3 = miércoles, 6 = sábado
     const base = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
     let dif = (diaSemana - base.getDay() + 7) % 7;
     if (dif === 0) dif = 7;                    // siempre la PRÓXIMA ocurrencia
+    /* REGLA: no se agenda con menos de 24 h. Si la entrega cae mañana,
+       no se ofrece: se pasa a la semana siguiente (miércoles o sábado). */
+    if (dif < 2) dif += 7;
     base.setDate(base.getDate() + dif);
     return base;
 }

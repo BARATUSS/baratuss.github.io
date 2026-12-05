@@ -93,6 +93,23 @@ function generarTokenQr(): string {
   return t;
 }
 
+/* Fecha real de la entrega a partir del punto ("Mié — Metrocentro…" / "Sáb — …").
+   REGLA: nunca se agenda con menos de 24 h, así que la entrega de mañana no existe:
+   se pasa a la semana siguiente. Misma regla que ve la clienta en el checkout. */
+function fechaEntregaSV(punto: string): string | null {
+  const t = String(punto || '').toLowerCase();
+  const esMie = /mi[eé]|miercoles/.test(t);
+  const esSab = /s[aá]b|sabado/.test(t);
+  if (!esMie && !esSab) return null;                 // C807 / domicilio / coordinar
+  const dia = esMie ? 3 : 6;
+  const sv = new Date(Date.now() - 6 * 3600 * 1000); // hora de El Salvador
+  const hoy = Date.UTC(sv.getUTCFullYear(), sv.getUTCMonth(), sv.getUTCDate());
+  let dif = (dia - new Date(hoy).getUTCDay() + 7) % 7;
+  if (dif === 0) dif = 7;                            // siempre la próxima ocurrencia
+  if (dif < 2) dif += 7;                             // mañana no se puede
+  return new Date(hoy + dif * 86400000).toISOString().slice(0, 10);
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
 
@@ -427,6 +444,16 @@ Deno.serve(async (req) => {
     if (motivo === 'reservada_por_otro') return json({ ok: false, error: 'Alguien está comprando: ' + nombreFallo, motivo: 'reservada_por_otro', producto: idFallo }, 409);
     return json({ ok: false, error: 'No pudimos apartar el producto', motivo: motivo || 'error_stock' }, 409);
   }
+
+  // ---------------------------------------------- 8-bis) FECHA REAL DE LA ENTREGA
+  // El disparador crea el despacho sin fecha; acá se le pone el día que
+  // corresponde al punto (miércoles o sábado), respetando las 24 h.
+  try {
+    const fechaEntrega = fechaEntregaSV(String(punto || ''));
+    if (fechaEntrega) {
+      await supabase.from('despachos').update({ fecha_programada: fechaEntrega }).eq('order_reference', referencia);
+    }
+  } catch (_e) { /* no bloquea la compra */ }
 
   // 🎁 Registrar el 10% de bienvenida (una sola vez por teléfono verificado).
   // Se graba recién AHORA, con el pedido ya creado y el stock apartado: si algo
