@@ -33,7 +33,10 @@ const G_SECRET = Deno.env.get('GOOGLE_CLIENT_SECRET') || '';
 const G_REFRESH = Deno.env.get('GOOGLE_REFRESH_TOKEN') || '';
 const G_FROM = Deno.env.get('FACTURA_REMITENTE') || 'BARATUSS <baratusses@gmail.com>';
 
-const CINDY_WA = '50376626575';          // avisos directos a Cindy
+/* Los avisos internos NO salen por WhatsApp al teléfono de una clienta:
+   van a Telegram y a la campanita del panel. (Antes se duplicaban en el chat
+   de la clienta cuando su número coincidía con el de Cindy.) */
+const ADMIN_WA_APAGADO = true;
 const CONTACTO_CINDY = '7662-6575';      // número que se le pasa al cliente (menú no-show)
 const TEL_NEGOCIO = '6285-2631';
 const HORAS_VENCE = 48;                  // regla de Cindy: 48 horas
@@ -568,9 +571,9 @@ function horasDe(desde: string, hasta: string): string[] {
 /* ── Mensajes del mapa ── */
 function msjNoShow(nombre: string, punto: string, intento: number, tope: number): string {
   const ultima = intento >= tope;
-  return '¡Hola ' + nombre + '! 👋 Hoy te esperamos en ' + punto + ' y no pudimos verte 😔\n\n'
-    + '*No te presentaste a tu entrega.* ¿Qué querés hacer?'
-    + (ultima ? '\n\n⚠️ Esta es la *última oportunidad*: si no lo retirás, el pedido se cancela.' : '\n\nPodés *reagendar sin costo* una vez.');
+  return '¡Hola ' + nombre + '! 👋 Te esperamos hoy en ' + punto + ' y no te vimos 😔\n\n'
+    + '¿Qué querés hacer con tu pedido?'
+    + (ultima ? '\n\nOjo: esta es la *última oportunidad* — si no lo retirás, se cancela.' : '\n\nPodés reagendarlo *sin costo* una vez.');
 }
 
 const MOTIVOS = [
@@ -672,7 +675,7 @@ async function cerrarNoShow(reference: string, inc: any, motivoCliente: string, 
     aviso += '\n\n💵 Era efectivo: no hay devolución. El stock volvió.';
   }
   await avisarTG(aviso);
-  await enviarTexto(CINDY_WA, aviso, 'NS-CANCELADO');
+
 
   return { bruto, retenido, neto, reembolso, esTarjeta };
 }
@@ -739,7 +742,7 @@ async function marcarNoShow(reference: string, motivoManual = '') {
     + '\nSe le mandó el mensaje por ' + via + '.'
     + (intento >= tope ? '\n\n⚠️ Es la *última*: si no responde en 48 h se cancela solo.' : '');
   await avisarTG(aviso);
-  await enviarTexto(CINDY_WA, aviso, 'NS-AVISO');
+
 
   return json({ ok: true, incidencia_id: inc?.id || null, via, intento, tope, cancelado: false, reembolso: null });
 }
@@ -773,7 +776,7 @@ async function opcionNoShow(incidencia_id: number, opcion: string, textoLibre = 
           correo: o.customer_email || undefined, asunto: 'Reagendamos tu pedido', ref: o.reference, etiqueta: 'MRAC-SIN-FECHAS',
         });
         await supabase.from('incidencias_entrega').update({ estado: 'esperando_cindy' }).eq('id', inc.id);
-        await enviarTexto(CINDY_WA, '📅 *Reagendar sin fechas cargadas*: ' + o.customer_name + ' · ' + o.reference + '\nNo hay días en el calendario. Escribile vos 💛', 'NS-SIN-FECHAS');
+
         return json({ ok: true, paso: 'sin_fechas' });
       }
       await supabase.from('incidencias_entrega').update({ estado: 'eligiendo_fecha', datos }).eq('id', inc.id);
@@ -859,7 +862,7 @@ async function opcionNoShow(incidencia_id: number, opcion: string, textoLibre = 
 
     await avisarTG('🔁 *Reagendó*: ' + o.customer_name + ' · ' + o.reference
       + '\n' + fechaLarga(fecha) + ' ' + hora + ' · ' + lugar + '\nVolvió al flujo normal ✅');
-    await enviarTexto(CINDY_WA, '🔁 *Reagendó*: ' + o.customer_name + ' · ' + o.reference + '\n' + fechaLarga(fecha) + ' ' + hora + ' · ' + lugar, 'NS-REAG');
+
 
     return json({ ok: true, paso: 'reagendado', fecha, hora, lugar });
   }
