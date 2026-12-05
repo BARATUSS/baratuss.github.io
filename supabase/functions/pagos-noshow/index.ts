@@ -538,7 +538,8 @@ async function avisarLista(tel: string, texto: string, boton: string, filas: { i
 
 /* Próximas entregas: los días ya programados (1 semana) con los puntos que abren ese día */
 async function proximasEntregas(): Promise<{ fecha: string; lugar: string; desde: string; hasta: string }[]> {
-  const hoy = fechaSV();
+  /* Desde mañana: reagendar para hoy ya no sirve (el punto de hoy ya cerró). */
+  const hoy = sumarDias(fechaSV(), 1);
   const limite = sumarDias(hoy, 8);
   const { data: dias } = await supabase.from('entregas_dias').select('fecha')
     .gte('fecha', hoy).lte('fecha', limite).order('fecha', { ascending: true });
@@ -820,7 +821,16 @@ async function opcionNoShow(incidencia_id: number, opcion: string, textoLibre = 
     const [, fecha, lugar] = op.split('|');
     const opciones = await proximasEntregas();
     const elegido = opciones.find(x => x.fecha === fecha && x.lugar === lugar);
-    if (!elegido) return json({ ok: false, error: 'esa fecha ya no está disponible' }, 400);
+    if (!elegido) {
+      const deNuevo = await proximasEntregas();
+      await avisarLista(tel, 'Esa fecha ya no está disponible 🙏 Estas son las que quedan:',
+        'Ver fechas', deNuevo.map(x => ({
+          id: 'F|' + x.fecha + '|' + x.lugar,
+          title: fechaLarga(x.fecha) + ' · ' + x.lugar,
+          description: x.desde + ' a ' + x.hasta,
+        })), { correo: o.customer_email || undefined, asunto: 'Elegí tu nueva entrega', ref: o.reference, etiqueta: 'MRAC-OTRA-VEZ' });
+      return json({ ok: true, paso: 'eligiendo_fecha_otra_vez' });
+    }
     const horas = horasDe(elegido.desde, elegido.hasta);
     datos.fecha = fecha; datos.lugar = lugar; datos.desde = elegido.desde; datos.hasta = elegido.hasta;
     await supabase.from('incidencias_entrega').update({ estado: 'eligiendo_hora', datos }).eq('id', inc.id);
