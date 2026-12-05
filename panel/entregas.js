@@ -29,6 +29,21 @@
         : '';
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+    /* Los pedidos de ejemplo del panel (PEDIDO-BM-xxxxx) NUNCA se operan:
+       en Reparto se entrega sobre la base real. Si aparecen, es que la base
+       no se pudo leer y hay que avisarlo, no mostrar paquetes que no existen. */
+    const esDemo = (o) => /^PEDIDO-BM-/i.test(String((o && o.reference) || ''));
+    const fechaCorta = (iso) => {
+        if (!iso) return '';
+        const d = new Date(String(iso).slice(0, 10) + 'T12:00:00');
+        if (isNaN(d)) return '';
+        return ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'][d.getDay()] + ' ' + d.getDate() + '/' + (d.getMonth() + 1);
+    };
+    const fechaDe = (o) => {
+        const s = (Store.stops || []).find(x => x.id === (o && o.stop_id));
+        return (s && s.date) || (o && o.date) || '';
+    };
+
     let toastTimer = null;
     function toast(msg, kind) {
         const t = $('toast');
@@ -88,9 +103,11 @@
         const load = Store.stopLoad(stopId);
         if (!load) { $('list').innerHTML = '<div class="empty">Elegí una parada.</div>'; return; }
 
-        const pendientes = load.orders.filter(o => o.state !== 'entregado')
+        const reales = load.orders.filter(o => !esDemo(o));
+        const demoFuera = load.orders.length - reales.length;
+        const pendientes = reales.filter(o => o.state !== 'entregado')
             .sort((a, b) => (a.slot || '').localeCompare(b.slot || '') || a.customer_name.localeCompare(b.customer_name));
-        const hechos = load.orders.filter(o => o.state === 'entregado')
+        const hechos = reales.filter(o => o.state === 'entregado')
             .sort((a, b) => (b.delivered_at || '').localeCompare(a.delivered_at || ''));
 
         $('pendingTitle').textContent = pendientes.length
@@ -107,7 +124,7 @@
                     <div class="pkg__name">${esc(o.customer_name)}</div>
                     <div class="pkg__meta">
                         <span>${esc(o.reference)}</span>
-                        ${o.slot ? `<span>⏰ ${o.slot}</span>` : ''}
+                        ${(fechaDe(o) || o.slot) ? `<span>📅 ${esc(fechaCorta(fechaDe(o)))}${o.slot ? ' · ⏰ ' + esc(o.slot) : ''}</span>` : ''}
                         ${done ? `<span>✔ ${hora(o.delivered_at)}</span>` : ''}
                         ${o.no_show ? `<span style="color:#b45309">no show ×${o.no_show}</span>` : ''}
                     </div>
@@ -125,7 +142,13 @@
         };
 
         let html = pendientes.map(o => fila(o, false)).join('');
-        if (!pendientes.length) {
+        if (!reales.length) {
+            html = `<div class="empty" style="border-color:#dc2626">
+                <b style="color:#dc2626">No se pudo leer la base</b><br>
+                Esta parada solo tenía pedidos de ejemplo (${demoFuera}), que no existen en el comercio.
+                Recargá con <b>Actualizar</b>; si sigue igual, volvé a entrar desde el panel.
+            </div>`;
+        } else if (!pendientes.length) {
             html = '<div class="empty">No queda nada pendiente en esta parada.<br>Podés cerrarla.</div>';
         }
         if (hechos.length) {

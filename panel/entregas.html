@@ -77,10 +77,16 @@
 <script src="store.js?v=20261205ent"></script>
 <script src="real.js?v=20261205cal"></script>
 <script src="asistencias.js?v=20261130a"></script>
-<script src="entregas.js?v=20261205btn"></script>
+<script src="entregas.js?v=20261205fecha"></script>
 <script>
     document.addEventListener('DOMContentLoaded', () => {
-        if (typeof REAL === 'undefined' || REAL.modo() !== 'real') return;
+        /* Reparto SIEMPRE trabaja sobre la base real: acá se entregan paquetes
+           de verdad. Si el navegador tenía guardado el modo "muestra" (de alguna
+           prueba anterior), se fuerza a real antes de leer. Así no vuelven a
+           aparecer paquetes de ejemplo tipo "PEDIDO-BM-01194". */
+        try { localStorage.setItem('muestra_datos', 'real'); } catch (e) { }
+        window.PANEL_MODO_DEFECTO = 'real';
+        if (typeof REAL === 'undefined') return;
         REAL.cargar().then(() => {
             const b = document.getElementById('btnRefresh') || document.getElementById('codeGo');
             if (b) setTimeout(() => b.click(), 200);
