@@ -46,11 +46,12 @@
     <div id="list"></div>
 </div>
 
+<div id="diag" style="font-size:.68rem;color:#9a9a9a;padding:6px 14px;text-align:center"></div>
+
 <div class="foot">
     <button id="btnClose">Cerrar parada</button>
     <button class="primary" id="btnRefresh">↻ Actualizar</button>
 </div>
-<div id="diag" style="font-size:.68rem;color:#9a9a9a;padding:2px 14px 10px;text-align:center"></div>
 
 <!-- Hoja de confirmación / acciones -->
 <div class="sheet-bg" id="sheetBg">
@@ -74,13 +75,16 @@
     <div style="max-width:420px;margin:8vh auto 0">
         <div style="font-size:.72rem;letter-spacing:.14em;color:#8a8a8a;font-weight:700">BARATUSS · REPARTO</div>
         <h2 style="margin:6px 0 4px;font-size:1.5rem">Entrá para repartir</h2>
-        <p style="color:#666;margin:0 0 18px">Acá se entregan paquetes de verdad, así que la pantalla pide
-        la cuenta de administración. Se pide una vez por teléfono.</p>
+        <p style="color:#666;margin:0 0 14px">Escribí el <b>código de reparto</b>. Se pide una sola vez por teléfono.</p>
+        <input id="lePin" inputmode="numeric" autocomplete="off" placeholder="código de reparto" maxlength="12"
+               style="width:100%;padding:16px;border:1px solid #ddd;border-radius:12px;font-size:1.15rem;letter-spacing:.18em;text-align:center;margin-bottom:10px">
+        <button id="lePinEntrar" style="width:100%;padding:16px;border:0;border-radius:14px;background:#ff9686;color:#111;font-weight:800;font-size:1rem">Entrar con el código</button>
+        <p style="color:#999;font-size:.8rem;text-align:center;margin:22px 0 10px">— o con la cuenta de administración —</p>
         <input id="leEmail" type="email" autocomplete="username" placeholder="correo"
                style="width:100%;padding:14px;border:1px solid #ddd;border-radius:12px;font-size:1rem;margin-bottom:10px">
         <input id="leClave" type="password" autocomplete="current-password" placeholder="contraseña"
                style="width:100%;padding:14px;border:1px solid #ddd;border-radius:12px;font-size:1rem;margin-bottom:14px">
-        <button id="leEntrar" style="width:100%;padding:16px;border:0;border-radius:14px;background:#ff9686;color:#111;font-weight:800;font-size:1rem">Entrar</button>
+        <button id="leEntrar" style="width:100%;padding:14px;border:1px solid #ddd;border-radius:14px;background:#fff;color:#111;font-weight:700;font-size:.95rem">Entrar con correo</button>
         <p id="leErr" style="color:#dc2626;font-size:.9rem;min-height:1.2em;margin:10px 0 0"></p>
     </div>
 </div>
@@ -91,10 +95,10 @@
     window.PANEL_MODO_DEFECTO = 'real';
     window.__sb = window.supabase.createClient('https://lizybztwnlrlvsrmgnug.supabase.co', 'sb_publishable_m85uJKNu8Izi5ujT8ukWWQ_XvEMOToA');
 </script>
-<script src="store.js?v=20261205c"></script>
-<script src="real.js?v=20261205c"></script>
-<script src="asistencias.js?v=20261205c"></script>
-<script src="entregas.js?v=20261205c"></script>
+<script src="store.js?v=20261205d"></script>
+<script src="real.js?v=20261205d"></script>
+<script src="asistencias.js?v=20261205d"></script>
+<script src="entregas.js?v=20261205d"></script>
 <script>
     document.addEventListener('DOMContentLoaded', async () => {
         /* Reparto SIEMPRE trabaja sobre la base real: acá se entregan paquetes
@@ -122,8 +126,8 @@
             if (!d) return;
             const s = REAL.sesionGuardada ? REAL.sesionGuardada() : null;
             const os = typeof Store !== 'undefined' && Store.orders ? (typeof Store.orders === 'function' ? Store.orders() : Store.orders) : [];
-            const email = (s && s.email) ? s.email : 'ninguna';
-            d.textContent = 'v2026-12-05c · Sesión: ' + email + ' · pedidos leídos: ' + (os ? os.length : 0) +
+            const email = window.__repartoPin ? ('código de reparto') : ((s && s.email) ? s.email : 'ninguna');
+            d.textContent = 'v2026-12-05d · Sesión: ' + email + ' · pedidos leídos: ' + (os ? os.length : 0) +
                 (REAL.ultimoError ? ' · último error: ' + REAL.ultimoError : '');
         }
 
@@ -136,6 +140,50 @@
             } catch (e) { }
         }
 
+        /* ---- Entrada con código de reparto (sin contraseña) ---- */
+        const FN_REPARTO = 'https://lizybztwnlrlvsrmgnug.supabase.co/functions/v1/reparto-api';
+        const CLAVE_PIN = 'reparto_pin';
+
+        async function cargarConPin(pin) {
+            const r = await fetch(FN_REPARTO, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ pin: pin })
+            });
+            const d = await r.json().catch(() => ({}));
+            if (!r.ok || !d.ok) throw new Error(d.error || ('No se pudo leer (HTTP ' + r.status + ')'));
+            window.__repartoPin = pin;
+            try { Store.setRole('admin'); } catch (e) { }
+            const m = REAL.mapear(d);
+            Store.hydrate(m);
+            try { REAL.aplicarNegocio(m); } catch (e) { }
+            try { localStorage.setItem(CLAVE_PIN, pin); } catch (e) { }
+            const b = document.getElementById('btnRefresh') || document.getElementById('codeGo');
+            if (b) setTimeout(() => b.click(), 150);
+            mostrarDiag();
+        }
+
+        async function entrarPin() {
+            const pin = String(document.getElementById('lePin').value || '').trim();
+            const btn = document.getElementById('lePinEntrar');
+            err.textContent = '';
+            if (!pin) { err.textContent = 'Escribí el código de reparto.'; return; }
+            btn.disabled = true; btn.textContent = 'Entrando…';
+            try {
+                await cargarConPin(pin);
+                caja.hidden = true;
+            } catch (e) {
+                window.__repartoPin = null;
+                err.textContent = 'No se pudo entrar: ' + (e && e.message ? e.message : 'código incorrecto');
+            } finally {
+                btn.disabled = false; btn.textContent = 'Entrar con el código';
+            }
+        }
+
+        document.getElementById('lePinEntrar').onclick = entrarPin;
+        document.getElementById('lePin').addEventListener('keydown', ev => { if (ev.key === 'Enter') entrarPin(); });
+
+        /* ---- Entrada con la cuenta de administración ---- */
         async function entrar() {
             const correo = String(document.getElementById('leEmail').value || '').trim();
             const clave = document.getElementById('leClave').value;
@@ -177,17 +225,27 @@
             }
         }
 
-        const activa = await sesionSirve();
-        if (!activa) {
+        /* Orden: 1) código de reparto guardado, 2) sesión de administración, 3) pedir entrada. */
+        let ok = false;
+        let pinGuardado = null;
+        try { pinGuardado = localStorage.getItem(CLAVE_PIN); } catch (e) { }
+
+        if (pinGuardado) {
+            try { await cargarConPin(pinGuardado); ok = true; }
+            catch (e) { try { localStorage.removeItem(CLAVE_PIN); } catch (_) { } }
+        }
+
+        if (!ok && await sesionSirve()) {
+            try { await cargarTodo(); ok = true; }
+            catch (e) { err.textContent = 'La base no respondió: ' + (e && e.message ? e.message : 'volvé a intentar'); }
+        }
+
+        if (!ok) {
             limpiarSesiones();
             caja.hidden = false;
             mostrarDiag();
-            document.getElementById('leEmail').focus();
+            document.getElementById('lePin').focus();
             return;
-        }
-        try { await cargarTodo(); } catch (e) {
-            caja.hidden = false;
-            err.textContent = 'La base no respondió: ' + (e && e.message ? e.message : 'volvé a intentar');
         }
     });
 </script>

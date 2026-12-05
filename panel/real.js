@@ -320,6 +320,24 @@ const REAL = {
        volvía a "listo": la entrega nunca quedaba registrada. */
     async entregarPedido(reference, opts) {
         const o = opts || {};
+        /* Con el código de reparto no hay sesión de administrador: la entrega la
+           guarda la función del servidor, que sí tiene la llave de servicio. */
+        if (window.__repartoPin) {
+            const r = await fetch(this.SB_URL + '/functions/v1/reparto-api', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', apikey: this.SB_ANON, Authorization: 'Bearer ' + this.SB_ANON },
+                body: JSON.stringify({
+                    pin: window.__repartoPin,
+                    accion: 'entregar',
+                    reference,
+                    por: o.por || '',
+                    cobrado: Number(o.cobrado) || 0
+                })
+            });
+            const d = await r.json().catch(() => ({}));
+            if (!r.ok || !d.ok) throw new Error(d.error || ('HTTP ' + r.status));
+            return true;
+        }
         const ref = encodeURIComponent(reference);
         const sello = new Date().toLocaleString('es-SV', { timeZone: 'America/El_Salvador', hour12: false });
         const des = (await this.tabla('despachos?select=id,notas&order_reference=eq.' + ref).catch(() => [])) || [];
