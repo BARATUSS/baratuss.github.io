@@ -56,7 +56,7 @@ function toast(msg, isErr) {
    NAVEGACIÓN
    ============================================================ */
 const VISTAS = ['resumen', 'calendario', 'inventario', 'pedidos', 'clientes', 'proveedores',
-    'contingencias', 'reposiciones', 'movimientos', 'ventas', 'rendimiento', 'insumos', 'compras', 'alertas', 'catresumen', 'resultados', 'promociones', 'analisis', 'cancelaciones', 'admin', 'usuarios', 'asesores', 'personal', 'confirmados'];
+    'contingencias', 'reposiciones', 'movimientos', 'ventas', 'rendimiento', 'insumos', 'compras', 'alertas', 'catresumen', 'resultados', 'promociones', 'analisis', 'cancelaciones', 'admin', 'usuarios', 'asesores', 'personal', 'confirmados', 'noshow'];
 
 const TITULOS = {
     resumen: 'Hoy', cancelaciones: 'Cancelaciones', catresumen: 'Catálogo', alertas: 'Alertas de stock', ventas: 'Ventas', calendario: 'Calendario', inventario: 'Inventario',
@@ -65,12 +65,12 @@ const TITULOS = {
     rendimiento: 'Rendimiento', ventas: 'Ventas',
     ranking: 'Más vendidos', admin: 'Administración general',
     usuarios: 'Usuarios y permisos', asesores: 'Asesores de venta', personal: 'Personal', confirmados: 'Confirmados',
-    resultados: 'Resultados', promociones: 'Promociones', analisis: 'Análisis'
+    resultados: 'Resultados', promociones: 'Promociones', analisis: 'Análisis', noshow: 'Cerrar punto'
 };
 
 /* Qué vistas viven dentro de cada menú desplegable */
 const GRUPOS = {
-    operacion: ['resumen', 'pedidos', 'confirmados', 'ventas', 'calendario', 'contingencias', 'reposiciones', 'cancelaciones'],
+    operacion: ['resumen', 'pedidos', 'noshow', 'confirmados', 'ventas', 'calendario', 'contingencias', 'reposiciones', 'cancelaciones'],
     catalogo: ['catresumen', 'inventario', 'compras', 'alertas', 'movimientos', 'insumos', 'rendimiento'],
     comercial: ['analisis', 'promociones', 'clientes', 'personal'],
     admin: ['admin', 'usuarios', 'asesores']
@@ -154,6 +154,7 @@ function renderCurrent() {
     if (VIEW === 'calendario' && window.Entregadores) Entregadores.cargar();
     if (VIEW === 'personal' && window.Personal) Personal.cargar();
     if (VIEW === 'confirmados' && window.Confirmados) Confirmados.cargar();
+    if (VIEW === 'noshow' && window.NoShow) NoShow.montar();
     if (VIEW === 'reposiciones' && typeof window.Reposicion !== 'undefined') Reposicion.cargar();
     if (VIEW === 'movimientos') renderMovimientos();
     if (VIEW === 'clientes' && typeof renderClientes === 'function') renderClientes();

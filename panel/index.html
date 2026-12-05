@@ -55,6 +55,7 @@
             <div class="side__grpbody">
                 <button class="side__item" data-view="resumen"><i>📊</i><span>Resumen</span></button>
                 <button class="side__item" data-view="pedidos"><i>🧾</i><span>Pedidos</span><span class="badge-dot" id="navOrdersBadge" style="display:none;">0</span></button>
+                <button class="side__item" data-view="noshow"><i>🚫</i><span>Cerrar punto</span><span class="badge-dot badge-dot--warn" id="navNsBadge" style="display:none;">0</span></button>
                 <button class="side__item" data-view="ventas"><i>💰</i><span>Ventas</span></button>
                 <button class="side__item" data-view="calendario"><i>📅</i><span>Calendario</span></button>
                 <button class="side__item" data-view="contingencias"><i>⚠️</i><span>Contingencias</span><span class="badge-dot badge-dot--warn" id="navCtgBadge" style="display:none;">0</span></button>
@@ -696,6 +697,8 @@
 
     <!-- ================= ADMIN · GENERAL ================= -->
     <section class="view" id="view-confirmados"><div id="confRoot"></div></section>
+
+    <section class="view" id="view-noshow"><div id="noshowRoot"></div></section>
 
     <section class="view" id="view-personal"><div id="persRoot"></div></section>
 
@@ -1552,9 +1555,9 @@
         window.__sinSupabaseJs = !window.supabase;
     </script>
     <script src="store.js?v=20261201pago"></script>
-    <script src="real.js?v=20261203ficha"></script>
+    <script src="real.js?v=20261204ns"></script>
 <script src="contingencias.js?v=20261201repo2"></script>
-<script src="admin.js?v=20261203ficha"></script>
+<script src="admin.js?v=20261204ns"></script>
 <script src="resultados.js?v=20261201repo2"></script>
 <script src="promos.js?v=20261203real"></script>
 <script src="analisis.js?v=20261201repo2"></script>
@@ -1568,13 +1571,14 @@
 <script src="lugares.js?v=20261201repo2"></script>
 <script src="espera.js?v=20261201repo2"></script>
 <script src="reposicion.js?v=20261201repo2"></script>
-<script src="contingencia-real.js?v=20261203ficha"></script>
+<script src="contingencia-real.js?v=20261204ns"></script>
 <script src="encuestas.js?v=20261201repo2"></script>
 <script src="negocio.js?v=20261203honesto"></script>
 <script src="cuentas.js?v=20261203b"></script>
 <script src="contingencias-ui.js?v=20261201realmsg"></script>
 <script src="entregadores.js?v=20261201d"></script>
 <script src="personal.js?v=20261201b"></script>
+<script src="noshow.js?v=20261204a"></script>
 <script src="confirmados.js?v=20261201a"></script>
 </body>
 </html>

@@ -170,6 +170,39 @@ async function enviarPlantilla(tel: string, plantilla: string, params: string[],
   } catch (e) { console.log('error plantilla', String(e)); return { wamid: null, error: 'excepcion' }; }
 }
 
+/* Botones para apretar (máx. 3, título ≤ 20 caracteres). */
+async function enviarBotones(tel: string, texto: string, botones: { id: string; titulo: string }[], etiqueta = ''): Promise<EnvioWA> {
+  if (!WA_TOKEN || !PHONE_ID) return { wamid: null, error: 'sin_token' };
+  try {
+    const r = await fetch('https://graph.facebook.com/v21.0/' + PHONE_ID + '/messages', {
+      method: 'POST', headers: { 'Authorization': 'Bearer ' + WA_TOKEN, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp', to: normalizarTel(tel), type: 'interactive',
+        interactive: {
+          type: 'button',
+          body: { text: texto },
+          action: { buttons: botones.slice(0, 3).map(b => ({ type: 'reply', reply: { id: b.id, title: b.titulo.slice(0, 20) } })) },
+        },
+      }),
+    });
+    const d = await r.json();
+    const wamid = d?.messages?.[0]?.id ? String(d.messages[0].id) : null;
+    const err = wamid ? '' : (esSinWhatsApp(d) || 'error_envio');
+    console.log('BOTONES', etiqueta, '->', tel, wamid ? 'OK' : JSON.stringify(d).slice(0, 160));
+    if (!wamid && err === 'sin_whatsapp') await marcarSinWhatsApp(tel, 'meta:' + String(d?.error?.code || ''));
+    return { wamid, error: err };
+  } catch (e) { console.log('error botones', String(e)); return { wamid: null, error: 'excepcion' }; }
+}
+
+/* Avisa con botones si hay ventana de 24 h; si no, cae al aviso normal (texto/plantilla/correo). */
+async function avisarConBotones(tel: string, texto: string, botones: { id: string; titulo: string }[], opciones: { correo?: string; asunto?: string; html?: string; ref?: string; etiqueta: string }): Promise<string> {
+  if (tel && await ventanaAbierta(tel)) {
+    const e = await enviarBotones(tel, texto, botones, opciones.etiqueta);
+    if (e.wamid) { await registrarSaliente(e.wamid, tel, 'botones', opciones.ref || '', texto); return 'botones'; }
+  }
+  return await avisar(tel, { texto, correo: opciones.correo, asunto: opciones.asunto, html: opciones.html, ref: opciones.ref, etiqueta: opciones.etiqueta });
+}
+
 async function ventanaAbierta(tel: string): Promise<boolean> {
   try {
     const desde = new Date(Date.now() - 24 * 3600000).toISOString();
@@ -465,54 +498,164 @@ async function revisar() {
 // ========================================================================
 // ACCIONES
 // ========================================================================
-async function marcarNoShow(reference: string) {
+/* ──────────────────────────────────────────────────────────────
+   NO SHOW — se marca al CERRAR EL PUNTO (el panel manda la lista).
+   1er intento: se le manda el menú (reagendar / cancelar / hablar).
+   2do intento: se cancela. Si pagó con tarjeta se prepara la
+   devolución reteniendo el % de gastos de administración.
+   ────────────────────────────────────────────────────────────── */
+async function marcarNoShow(reference: string, motivoManual = '') {
   const { data: o } = await supabase.from('orders')
-    .select('reference, customer_name, customer_phone, customer_email, items, total, payment_status, delivery_point, status')
+    .select('reference, customer_name, customer_phone, customer_email, items, total, payment_status, payment_method, delivery_point, status, no_show')
     .eq('reference', reference).maybeSingle();
   if (!o) return json({ ok: false, error: 'pedido no encontrado' }, 404);
   if (['entregado', 'cancelado', 'vencido', 'no-retirado'].includes(String(o.status))) {
     return json({ ok: false, error: 'ese pedido ya está cerrado (' + o.status + ')' }, 400);
   }
 
-  const pagado = ['pagado', 'aprobado'].includes(String(o.payment_status));
+  const ps = String(o.payment_status || '').toLowerCase();
+  const pagado = ['pagado', 'aprobado', 'completado'].includes(ps);
+  const esTarjeta = /tarjeta|wompi|card|visa|master/.test(String(o.payment_method || '').toLowerCase()) || pagado;
   const punto = String(o.delivery_point || 'el punto de entrega').replace(/^\w+\s—\s/, '');
   const nombre = primerNombre(o.customer_name);
   const producto = productoDe(o.items || []);
+  const intento = Number(o.no_show || 0) + 1;
+  const ahora = new Date().toISOString();
 
-  // Marcar los despachos del pedido
+  // Reglas configurables desde la base
+  const cfg = async (k: string, def: string) => {
+    const { data } = await supabase.from('config_operativa').select('valor').eq('clave', k).maybeSingle();
+    return String(data?.valor || def);
+  };
+  const tope = Math.max(1, Number(await cfg('noshow_max_agendamientos', '2')) || 2);
+  const pctRet = Math.max(0, Math.min(100, Number(await cfg('noshow_retencion_pct', '10')) || 0));
+  const seCancela = intento >= tope;
+
+  // 1) El pedido guarda el intento (esto antes se perdía: solo quedaba en el navegador)
+  await supabase.from('orders').update({
+    no_show: intento,
+    no_show_at: ahora,
+    no_show_motivo: motivoManual || (pagado ? 'no retiró (ya pagado)' : 'no retiró'),
+  }).eq('reference', reference);
+
+  // 2) El despacho queda marcado
   await supabase.from('despachos')
-    .update({ estado_logistico: 'no-show', updated_at: new Date().toISOString() })
+    .update({ estado_logistico: seCancela ? 'cancelado' : 'no-show', updated_at: ahora })
     .eq('order_reference', reference).not('estado_logistico', 'in', '("entregado","cancelado")');
 
-  // Ficha del caso
+  // 3) Ficha del caso
   const { data: inc } = await supabase.from('incidencias_entrega').insert({
     order_reference: reference,
     customer_name: o.customer_name, customer_phone: o.customer_phone,
-    tipo: 'no_show', motivo: pagado ? 'no retiró (ya pagado)' : 'no retiró (efectivo)',
-    detalle: 'Marcado desde el panel el ' + sello(),
-    estado: 'esperando_cliente',
+    tipo: 'no_show',
+    motivo: (pagado ? 'no retiró (ya pagado)' : 'no retiró (efectivo)') + ' · intento ' + intento,
+    detalle: 'Marcado al cerrar el punto el ' + sello(),
+    estado: seCancela ? 'cancelado_no_show' : 'esperando_cliente',
     opciones_probadas: JSON.stringify(['menu enviado']),
   }).select('id').single();
 
-  // Mensaje al cliente
-  const texto = pagado ? msjNoShowPagado(nombre, punto) : msjNoShowEfectivo(nombre, punto, producto);
-  const via = await avisar(o.customer_phone || '', {
-    texto,
-    correo: o.customer_email || undefined,
-    asunto: 'Te esperamos y no te vimos — tu pedido BARATUSS',
-    html: htmlSimple('No te vimos hoy 👋', texto),
-    ref: reference, etiqueta: pagado ? 'NS-MENU-PAGADO' : 'NS-MENU',
-  });
+  let via = '';
+  let reembolso: any = null;
 
-  // Aviso a Cindy
-  const aviso = (pagado ? '💰 ' : '🚫 ') + '*No vino*: ' + o.customer_name + ' · ' + o.customer_phone
-    + '\nPedido ' + reference + ' · $' + Number(o.total || 0).toFixed(2) + ' · ' + (pagado ? 'YA PAGADO' : 'efectivo')
-    + '\nSe le mandó el menú (' + via + ').'
-    + (pagado ? '\n\n⚠️ Ya pagó: si no responde en 48 h te aviso para decidir.' : '\n\nSi no responde en 48 h, el stock vuelve solo.');
+  if (!seCancela) {
+    /* ── 1er intento: menú con botones ───────────────────────── */
+    const texto = pagado ? msjNoShowPagado(nombre, punto) : msjNoShowEfectivo(nombre, punto, producto);
+    via = await avisarConBotones(o.customer_phone || '', texto, [
+      { id: '1', titulo: 'Reagendar' },
+      { id: '2', titulo: 'Cancelar' },
+      { id: '3', titulo: 'Hablar con Cindy' },
+    ], {
+      correo: o.customer_email || undefined,
+      asunto: 'Te esperamos y no te vimos — tu pedido BARATUSS',
+      html: htmlSimple('No te vimos hoy 👋', texto),
+      ref: reference, etiqueta: pagado ? 'NS-MENU-PAGADO' : 'NS-MENU',
+    });
+  } else {
+    /* ── 2do intento: se cancela ─────────────────────────────── */
+    await supabase.rpc('cerrar_pedido_sin_venta', { p_ref: reference, p_motivo: 'cancelado' });
+    try {
+      await supabase.from('pedido_estado_historial').insert({
+        order_reference: reference, status: 'cancelado', payment_status: o.payment_status || null, changed_at: ahora,
+      });
+    } catch (_e) { /* el historial ya lo escribe el trigger; esto es un refuerzo */ }
+
+    /* Los avisos anteriores quedan cerrados: ya no hay nada que esperar de ellos */
+    await supabase.from('incidencias_entrega')
+      .update({ estado: 'cancelado_no_show', resuelto_en: ahora })
+      .eq('order_reference', reference).eq('tipo', 'no_show')
+      .in('estado', ['esperando_cliente', 'abierta', 'esperando_cindy']);
+
+    const bruto = Math.round(Number(o.total || 0) * 100) / 100;
+    const retenido = Math.round(bruto * pctRet) / 100;
+    const neto = Math.round((bruto - retenido) * 100) / 100;
+
+    if (esTarjeta && bruto > 0) {
+      const { data: rb } = await supabase.from('reembolsos').insert({
+        order_reference: reference, incidencia_id: inc?.id || null,
+        customer_name: o.customer_name, customer_phone: o.customer_phone,
+        monto: neto, monto_bruto: bruto, retencion_pct: pctRet, retencion_monto: retenido,
+        motivo: 'no se retiró 2 veces · se retiene ' + pctRet + '% por gastos de administración',
+        metodo: 'wompi', estado: 'pendiente_ejecucion',
+        notas: 'Devolver $' + neto.toFixed(2) + ' de $' + bruto.toFixed(2) + ' en el panel de Wompi (la API no permite devoluciones).',
+      }).select('id').single();
+      reembolso = { bruto, retenido, neto, id: rb?.id || null };
+
+      const texto = '¡Hola ' + nombre + '! 👋 Tu pedido *' + reference + '* no se retiró por segunda vez, así que lo cerramos.\n\n'
+        + 'Pagaste: *$' + bruto.toFixed(2) + '*\n'
+        + 'Se retiene el ' + pctRet + '% por gastos de administración: *$' + retenido.toFixed(2) + '*\n'
+        + 'Te devolvemos: *$' + neto.toFixed(2) + '*\n\n'
+        + 'La devolución se hace a la misma tarjeta con la que pagaste. Te aviso por acá cuando esté lista 💛\n'
+        + 'Todo esto está en nuestras políticas de retiro.';
+      via = await avisar(o.customer_phone || '', {
+        texto, correo: o.customer_email || undefined,
+        asunto: 'Cerramos tu pedido ' + reference + ' — devolución en proceso',
+        html: htmlSimple('Cerramos tu pedido', texto), ref: reference, etiqueta: 'NS-CIERRE-2',
+      });
+    } else {
+      const texto = '¡Hola ' + nombre + '! 👋 Tu pedido *' + reference + '* no se retiró por segunda vez, así que lo cerramos.\n\n'
+        + 'El pago era en efectivo, así que no hay cobro ni devolución: no pagaste nada.\n'
+        + 'La pieza volvió a la tienda. Si la querés, podés comprarla de nuevo cuando quieras 💛';
+      via = await avisar(o.customer_phone || '', {
+        texto, correo: o.customer_email || undefined,
+        asunto: 'Cerramos tu pedido ' + reference,
+        html: htmlSimple('Cerramos tu pedido', texto), ref: reference, etiqueta: 'NS-CIERRE-EFECTIVO',
+      });
+    }
+
+    await supabase.from('incidencias_entrega').update({
+      estado: esTarjeta ? 'reembolso_pendiente' : 'no_retirado',
+      resuelto_en: ahora, respuesta_cliente: 'sin_respuesta_2do_intento',
+      reembolso_monto: esTarjeta ? neto : null,
+    }).eq('id', inc?.id || 0);
+  }
+
+  /* ── Aviso a Cindy ─────────────────────────────────────────── */
+  const cab = (seCancela ? '❌ ' : '🚫 ') + '*No vino* (intento ' + intento + '/' + tope + '): ' + o.customer_name
+    + ' · ' + o.customer_phone + '\nPedido ' + reference + ' · $' + Number(o.total || 0).toFixed(2)
+    + ' · ' + (pagado ? 'YA PAGADO' : 'efectivo');
+
+  let aviso = cab + '\nSe le avisó por ' + via + '.';
+  if (seCancela) {
+    aviso = cab + '\n\n✅ *Pedido cancelado* (no se retiró ' + tope + ' veces). El stock volvió a la tienda.';
+    if (reembolso) {
+      aviso += '\n\n💸 *Devolución a preparar en Wompi*\n'
+        + 'Pagó: $' + reembolso.bruto.toFixed(2) + '\n'
+        + 'Retenés (' + pctRet + '%): $' + reembolso.retenido.toFixed(2) + '\n'
+        + 'Le devolvés: *$' + reembolso.neto.toFixed(2) + '*\n'
+        + 'Queda en Cancelaciones → Reembolsos como *pendiente de ejecución*.';
+    } else {
+      aviso += '\n\n💵 Era efectivo: no hay devolución.';
+    }
+  } else {
+    aviso += '\n\nSi no responde en 48 h, el stock vuelve solo.';
+  }
   await avisarTG(aviso);
   await enviarTexto(CINDY_WA, aviso, 'NS-AVISO');
 
-  return json({ ok: true, incidencia_id: inc?.id || null, pagado, via });
+  return json({
+    ok: true, incidencia_id: inc?.id || null, pagado, via,
+    intento, tope, cancelado: seCancela, reembolso,
+  });
 }
 
 async function opcionNoShow(incidencia_id: number, opcion: string) {
@@ -591,6 +734,33 @@ async function opcionNoShow(incidencia_id: number, opcion: string) {
 
 // ¿La llamada es interna (cron / otro servicio)? Se acepta la clave del servicio o
 // cualquier token con privilegios de servicio (se comprueba leyendo una tabla con RLS).
+/* Solo un ADMINISTRADOR logueado puede marcar no-shows (o la clave de servicio). */
+async function esAdmin(req: Request): Promise<boolean> {
+  try {
+    const auth = String(req.headers.get('Authorization') || '').trim();
+    const key = String(req.headers.get('apikey') || '').trim();
+    const tok = (auth.slice(0, 7).toLowerCase() === 'bearer ' ? auth.slice(7) : auth).trim() || key;
+    if (!tok) return false;
+    if (SERVICE_KEY && tok === SERVICE_KEY) return true;
+    /* ¿Es la clave de servicio? Se comprueba de verdad: solo ella puede listar usuarios. */
+    try {
+      const ra = await fetch(SUPABASE_URL + '/auth/v1/admin/users?per_page=1', {
+        headers: { apikey: SERVICE_KEY, Authorization: 'Bearer ' + tok },
+      });
+      if (ra.ok) return true;
+    } catch (_e) { /* sigue con la validación de administrador */ }
+    const ru = await fetch(SUPABASE_URL + '/auth/v1/user', { headers: { apikey: SERVICE_KEY, Authorization: 'Bearer ' + tok } });
+    if (!ru.ok) return false;
+    const u = await ru.json().catch(() => null);
+    if (!u || !u.id) return false;
+    const rp = await fetch(SUPABASE_URL + '/rest/v1/profiles?id=eq.' + u.id + '&select=is_admin&limit=1', {
+      headers: { apikey: SERVICE_KEY, Authorization: 'Bearer ' + SERVICE_KEY },
+    });
+    const filas = await rp.json().catch(() => []);
+    return Array.isArray(filas) && filas.length > 0 && filas[0].is_admin === true;
+  } catch (_e) { return false; }
+}
+
 async function esLlamadaInterna(req: Request): Promise<boolean> {
   const auth = String(req.headers.get('Authorization') || '').trim();
   const key = String(req.headers.get('apikey') || '').trim();
@@ -619,8 +789,26 @@ serve(async (req) => {
     }
 
     if (accion === 'noshow') {
+      if (!(await esAdmin(req))) return json({ ok: false, error: 'solo un administrador puede marcar no show' }, 401);
       if (!body.reference) return json({ ok: false, error: 'falta reference' }, 400);
-      return await marcarNoShow(String(body.reference));
+      return await marcarNoShow(String(body.reference), String(body.motivo || ''));
+    }
+    /* Cerrar el punto de una sola vez: el panel manda la lista de los que no llegaron */
+    if (accion === 'noshow-lote') {
+      if (!(await esAdmin(req))) return json({ ok: false, error: 'solo un administrador puede marcar no show' }, 401);
+      const refs: string[] = Array.isArray(body.referencias) ? body.referencias.map((x: unknown) => String(x)) : [];
+      if (!refs.length) return json({ ok: false, error: 'falta la lista de pedidos' }, 400);
+      const resultados: any[] = [];
+      for (const ref of refs.slice(0, 40)) {
+        try {
+          const resp = await marcarNoShow(ref, String(body.motivo || ''));
+          const d = await resp.clone().json().catch(() => ({}));
+          resultados.push({ reference: ref, ok: !!d.ok, intento: d.intento || null, cancelado: !!d.cancelado, error: d.error || null, reembolso: d.reembolso || null });
+        } catch (e) {
+          resultados.push({ reference: ref, ok: false, error: String(e).slice(0, 120) });
+        }
+      }
+      return json({ ok: true, hechos: resultados.filter(r => r.ok).length, resultados });
     }
     if (accion === 'noshow_opcion') {
       if (!body.incidencia_id) return json({ ok: false, error: 'falta incidencia_id' }, 400);
