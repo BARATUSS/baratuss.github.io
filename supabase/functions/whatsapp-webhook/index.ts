@@ -839,7 +839,7 @@ serve(async (req) => {
               try {
                 const { data: casosNS } = await supabase.from('incidencias_entrega')
                   .select('id, estado').eq('customer_phone', t8).eq('tipo', 'no_show')
-                  .in('estado', ['esperando_cliente', 'eligiendo_fecha', 'eligiendo_hora', 'motivo_cancelacion', 'confirmar_cancelacion'])
+                  .in('estado', ['esperando_cliente', 'esperando_cindy', 'eligiendo_fecha', 'eligiendo_hora', 'motivo_cancelacion', 'confirmar_cancelacion'])
                   .order('id', { ascending: false }).limit(1);
                 if (casosNS && casosNS.length) {
                   await fetch(PAGOS_URL, {

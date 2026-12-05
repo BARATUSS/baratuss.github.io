@@ -429,7 +429,7 @@ async function revisar() {
   // ── (4) NO_SHOW: recordatorio a las 2 h y cierre a las 48 h ───
   try {
     const { data: casos } = await supabase.from('incidencias_entrega')
-      .select('id, order_reference, customer_name, customer_phone, creado_en, estado, notas, datos, intento')
+      .select('id, order_reference, customer_name, customer_phone, creado_en, estado, notas, datos, intento, es_prueba')
       .eq('tipo', 'no_show')
       .in('estado', ['esperando_cliente', 'esperando_cindy', 'eligiendo_fecha', 'eligiendo_hora', 'motivo_cancelacion', 'confirmar_cancelacion'])
       .order('id', { ascending: false })
@@ -438,19 +438,29 @@ async function revisar() {
     for (const c of casos || []) {
       const horas = (Date.now() - new Date(c.creado_en).getTime()) / 3600000;
 
-      // Recordatorio amable a las 2 h (solo con ventana abierta: no queremos spam)
-      if (horas >= 2 && horas < HORAS_VENCE && !(c.notas || '').includes('NS-RECORD')) {
-        if (await ventanaAbierta(c.customer_phone)) {
-          const e = await enviarTexto(c.customer_phone, 'Te dejo el mensaje de nuevo por si no lo viste 😊 ¿Te lo llevo a otro punto o lo cancelamos? 💛', 'NS-RECORD');
-          if (e.wamid) await registrarSaliente(e.wamid, c.customer_phone, 'texto-libre', c.order_reference || '', 'recordatorio no-show');
+      // Recordatorio amable a las 2 h — SOLO si todavía no tocó nada (si está eligiendo, no se interrumpe)
+      if (horas >= 2 && horas < HORAS_VENCE && c.estado === 'esperando_cliente' && !(c.notas || '').includes('NS-RECORD')) {
+        const e = await avisarConBotones(c.customer_phone, 'Te dejo el mensaje de nuevo por si no lo viste 😊\n\n¿Qué querés hacer con tu pedido?', [
+          { id: 'REAG', titulo: 'Reagendar' },
+          { id: 'CANCEL', titulo: 'Cancelar mi pedido' },
+        ], { ref: c.order_reference || undefined, etiqueta: 'NS-RECORD' });
+        if (e !== 'no_enviado') {
+          await supabase.from('incidencias_entrega').update({ notas: ((c.notas || '') + '\n🔔 NS-RECORD ' + sello()).trim() }).eq('id', c.id);
         }
-        await supabase.from('incidencias_entrega').update({ notas: ((c.notas || '') + '\n🔔 NS-RECORD ' + sello()).trim() }).eq('id', c.id);
       }
 
       // A las 48 h sin respuesta: se cancela (y si pagó con tarjeta, se prepara la devolución)
       if (horas >= HORAS_VENCE) {
-        const r: any = await cerrarNoShow(String(c.order_reference), c, 'no respondió en 48 horas', 'automático');
-        if (r) log.push('NS-CIERRE ' + c.order_reference + (r.reembolso ? ' · devolución $' + r.reembolso.neto : ' · efectivo'));
+        if (c.es_prueba) {
+          /* Una prueba no se cancela sola: se anula y el pedido queda como estaba */
+          const ahora = new Date().toISOString();
+          await supabase.from('incidencias_entrega').update({ estado: 'prueba_anulada', anulada_en: ahora, resuelto_en: ahora }).eq('id', c.id);
+          await notaDespacho(String(c.order_reference), '🧪 Prueba anulada sola (48 h) · el pedido vuelve a como estaba');
+          log.push('NS-PRUEBA-ANULADA ' + c.order_reference);
+        } else {
+          const r: any = await cerrarNoShow(String(c.order_reference), c, 'no respondió en 48 horas', 'automático');
+          if (r) log.push('NS-CIERRE ' + c.order_reference + (r.reembolso ? ' · devolución $' + r.reembolso.neto : ' · efectivo'));
+        }
       }
     }
   } catch (e) { log.push('err no-show: ' + String(e).slice(0, 90)); }
@@ -476,10 +486,12 @@ async function revisar() {
 /* Deja una línea en el historial del paquete (la ficha del pedido la muestra) */
 async function notaDespacho(reference: string, linea: string) {
   try {
-    const { data } = await supabase.from('despachos').select('notas').eq('order_reference', reference).limit(1);
+    const { data } = await supabase.from('despachos').select('id, notas').eq('order_reference', reference);
     if (!data || !data.length) return;
-    const notas = ((data[0].notas || '') + '\n' + linea + ' · ' + sello()).trim();
-    await supabase.from('despachos').update({ notas, updated_at: new Date().toISOString() }).eq('order_reference', reference);
+    for (const d of data) {
+      const notas = ((d.notas || '') + '\n' + linea + ' · ' + sello()).trim();
+      await supabase.from('despachos').update({ notas }).eq('id', d.id);
+    }
   } catch (e) { console.log('notaDespacho', String(e)); }
 }
 
@@ -663,17 +675,19 @@ async function cerrarNoShow(reference: string, inc: any, motivoCliente: string, 
   }
 
   /* MCF — mensaje final */
-  let texto = 'Tu pedido *' + reference + '* fue *cancelado*.\n\nGracias por avisarnos, guardamos tu motivo y te esperamos pronto 💛';
+  const lamentamos = 'Lamentamos escuchar eso 💛 Ojalá nos vuelvas a visitar pronto.';
+  let texto = lamentamos + '\n\nTu pedido *' + reference + '* quedó *cancelado*.\n'
+    + 'La pieza vuelve a la tienda y tu motivo quedó guardado.';
   if (esTarjeta && reembolso) {
-    texto = 'Tu pedido *' + reference + '* fue *cancelado*.\n\n'
+    texto = lamentamos + '\n\nTu pedido *' + reference + '* quedó *cancelado*.\n\n'
       + 'Pagaste: *$' + bruto.toFixed(2) + '*\n'
       + 'Se retiene el ' + pctRet + '% por gastos de administración: *$' + retenido.toFixed(2) + '*\n'
       + 'Te devolvemos: *$' + neto.toFixed(2) + '* a la misma tarjeta.\n\n'
-      + 'Te aviso por acá cuando esté lista. Gracias por avisarnos 💛';
+      + 'La pieza vuelve a la tienda. Te aviso por acá en cuanto la devolución esté lista 💛';
   } else if (!esTarjeta) {
-    texto = 'Tu pedido *' + reference + '* fue *cancelado*.\n\n'
-      + 'Como el pago era en efectivo no hay cobro ni devolución: no pagaste nada.\n'
-      + 'La pieza vuelve a la tienda. Gracias por avisarnos 💛';
+    texto = lamentamos + '\n\nTu pedido *' + reference + '* quedó *cancelado*.\n\n'
+      + 'Pagabas en efectivo, así que no hay cobro ni devolución: no pagaste nada.\n'
+      + 'La pieza vuelve a la tienda 💛';
   }
   await avisar(o.customer_phone || '', {
     texto, correo: o.customer_email || undefined,
@@ -839,7 +853,25 @@ async function opcionNoShow(incidencia_id: number, opcion: string, textoLibre = 
 
   /* ── paso 2a: eligió fecha y lugar ── */
   if (estado === 'eligiendo_fecha') {
-    if (!op.startsWith('F|')) return json({ ok: false, error: 'esperaba una fecha' }, 400);
+    if (!op.startsWith('F|')) {
+      const otraVez = await proximasEntregas();
+      if (!otraVez.length) {
+        await avisar(tel, {
+          texto: '¡Claro que sí! 💛 Dame un momento y te escribo con las fechas disponibles.',
+          correo: o.customer_email || undefined, asunto: 'Reagendamos tu pedido', ref: o.reference, etiqueta: 'MRAC-SIN-FECHAS',
+        });
+        await supabase.from('incidencias_entrega').update({ estado: 'esperando_cindy' }).eq('id', inc.id);
+        await avisarTG('📅 *Reagendar sin fechas cargadas*: ' + o.customer_name + ' · ' + o.reference + '\nNo hay días en el calendario. Escribile vos 💛');
+        return json({ ok: true, paso: 'sin_fechas' });
+      }
+      await avisarLista(tel, 'Elegí una de estas fechas, tocando la opción 👇',
+        'Ver fechas', otraVez.map(x => ({
+          id: 'F|' + x.fecha + '|' + x.lugar,
+          title: fechaLarga(x.fecha) + ' · ' + x.lugar,
+          description: x.desde + ' a ' + x.hasta,
+        })), { correo: o.customer_email || undefined, asunto: 'Elegí tu nueva entrega', ref: o.reference, etiqueta: 'MRAC-REPITE' });
+      return json({ ok: true, paso: 'eligiendo_fecha_otra_vez' });
+    }
     const [, fecha, lugar] = op.split('|');
     const opciones = await proximasEntregas();
     const elegido = opciones.find(x => x.fecha === fecha && x.lugar === lugar);
@@ -865,18 +897,51 @@ async function opcionNoShow(incidencia_id: number, opcion: string, textoLibre = 
 
   /* ── paso 2b: eligió la hora → se reagenda de verdad ── */
   if (estado === 'eligiendo_hora') {
-    if (!op.startsWith('H|')) return json({ ok: false, error: 'esperaba una hora' }, 400);
-    const hora = op.split('|')[1];
     const fecha = datos.fecha; const lugar = datos.lugar;
-    if (!fecha || !lugar) return json({ ok: false, error: 'falta la fecha' }, 400);
+    const horasDeEseDia = (fecha && datos.desde && datos.hasta) ? horasDe(String(datos.desde), String(datos.hasta)) : [];
+
+    const volverAHoras = async (texto: string) => {
+      if (!fecha || !lugar || !horasDeEseDia.length) {
+        const fechas = await proximasEntregas();
+        await avisarLista(tel, 'Ups, se me perdió la fecha 🙏 Elegí de nuevo, por favor:',
+          'Ver fechas', fechas.map(x => ({ id: 'F|' + x.fecha + '|' + x.lugar, title: fechaLarga(x.fecha) + ' · ' + x.lugar, description: x.desde + ' a ' + x.hasta })),
+          { correo: o.customer_email || undefined, asunto: 'Elegí tu nueva entrega', ref: o.reference, etiqueta: 'MRAC-REPITE' });
+        await supabase.from('incidencias_entrega').update({ estado: 'eligiendo_fecha', datos }).eq('id', inc.id);
+        return json({ ok: true, paso: 'eligiendo_fecha_otra_vez' });
+      }
+      await avisarLista(tel, texto, 'Ver horas',
+        horasDeEseDia.map(h => ({ id: 'H|' + h, title: h, description: '' })),
+        { correo: o.customer_email || undefined, asunto: '¿A qué hora?', ref: o.reference, etiqueta: 'MRAC-HORA-REPITE' });
+      return json({ ok: true, paso: 'eligiendo_hora_otra_vez' });
+    };
+
+    let hora = op.startsWith('H|') ? op.split('|')[1] : '';
+    if (!hora) {
+      /* Escribió la hora a mano: "10", "10:00", "10 am", "a las 9:30" */
+      const m = /(\d{1,2})\s*[:.h]?\s*(\d{2})?\s*(am|pm|a\.m|p\.m)?/.exec(sinAcentos(textoLibre || opcion || ''));
+      if (m) {
+        let hh = Number(m[1]); const mm = m[2] ? Number(m[2]) : 0;
+        const suf = String(m[3] || '').replace(/\./g, '');
+        if (/pm/.test(suf) && hh < 12) hh += 12;
+        if (/am/.test(suf) && hh === 12) hh = 0;
+        const cand = String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
+        if (horasDeEseDia.includes(cand)) hora = cand;
+      }
+    }
+    if (!hora) return await volverAHoras('Tocá la hora que te queda bien 👇');
+    if (horasDeEseDia.length && !horasDeEseDia.includes(hora)) {
+      return await volverAHoras('Esa hora no está dentro del bloque 🙏 Elegí una de estas:');
+    }
     const destino = diaDe(fecha) + ' — ' + lugar + ' (' + datos.desde + '–' + datos.hasta + ')';
     const ahora = new Date().toISOString();
 
+    /* Se actualizan los campos SIN tocar notas y el historial se escribe aparte,
+       para no borrar lo que ya tenía el paquete. */
     await supabase.from('despachos').update({
       fecha_programada: fecha, destino, estado_logistico: 'pendiente-preparacion',
       prioridad: true, reprogramado_de: 'no-show', updated_at: ahora,
-      notas: ((inc.notas || '') + '\n🔁 REAG-OK ' + sello() + ' · ' + fechaLarga(fecha) + ' ' + hora + ' · ' + lugar).trim(),
     }).eq('order_reference', o.reference).not('estado_logistico', 'in', '("entregado","cancelado")');
+    await notaDespacho(o.reference, '🔁 REAG-OK · ' + fechaLarga(fecha) + ' ' + hora + ' · ' + lugar);
 
     await supabase.from('orders').update({ delivery_point: destino, updated_at: ahora }).eq('reference', o.reference);
 
@@ -910,6 +975,12 @@ async function opcionNoShow(incidencia_id: number, opcion: string, textoLibre = 
         { correo: o.customer_email || undefined, asunto: '¿Por qué cancelás?', ref: o.reference, etiqueta: 'MCCA-OTRA-VEZ' });
       return json({ ok: true, paso: 'motivo_cancelacion' });
     }
+    if (/^(si|sí|no|ok|dale)$/.test(txt)) {
+      await avisarLista(tel, 'Contame primero el motivo, por favor 👇',
+        'Ver motivos', filasMotivos(),
+        { correo: o.customer_email || undefined, asunto: '¿Por qué cancelás?', ref: o.reference, etiqueta: 'MCCA-REPITE' });
+      return json({ ok: true, paso: 'motivo_cancelacion' });
+    }
     let motivo = '';
     if (op.startsWith('M|')) {
       const i = Number(op.split('|')[1]);
@@ -938,15 +1009,38 @@ async function opcionNoShow(incidencia_id: number, opcion: string, textoLibre = 
     if (diceNo) {
       await notaDespacho(o.reference, '↩️ Se arrepintió: no canceló');
       await supabase.from('incidencias_entrega').update({ estado: 'esperando_cliente', datos }).eq('id', inc.id);
-      await avisar(tel, {
-        texto: '¡Perfecto! 💛 Dejamos tu pedido como estaba. ¿Querés reagendar o lo retirás el próximo punto?',
+      await avisarConBotones(tel, '¡Está bien! 💛 No cancelamos nada, tu pedido sigue en pie.\n\n¿Qué querés hacer?', [
+        { id: 'REAG', titulo: 'Reagendar' },
+        { id: 'CANCEL', titulo: 'Cancelar mi pedido' },
+      ], {
         correo: o.customer_email || undefined, asunto: 'Tu pedido sigue en pie', ref: o.reference, etiqueta: 'MNS-OTRA-VEZ',
       });
       return json({ ok: true, paso: 'no_cancela' });
     }
-    if (!diceSi) return json({ ok: false, error: 'esperaba sí o no' }, 400);
+    if (!diceSi) {
+      await avisarConBotones(tel, 'Perdoná, no te entendí 😅 ¿Cancelamos el pedido *' + o.reference + '*?', [
+        { id: 'SI', titulo: 'Sí, cancelar' },
+        { id: 'NO', titulo: 'No, lo dejo' },
+      ], { correo: o.customer_email || undefined, asunto: 'Confirmá la cancelación', ref: o.reference, etiqueta: 'MCCA-CONFIRMA-REPITE' });
+      return json({ ok: true, paso: 'confirmar_cancelacion_otra_vez' });
+    }
     const r = await cerrarNoShow(o.reference, inc, datos.motivo || 'por la clienta', 'clienta');
     return json({ ok: true, paso: 'cancelado', reembolso: r ? r.reembolso : null, pagado: r ? r.esTarjeta : false });
+  }
+
+  /* ── esperando a Cindy: la clienta escribió y el caso está en manos de ella ── */
+  if (estado === 'esperando_cindy') {
+    const ultimo = String(datos.aviso_espera_en || '');
+    const horas = ultimo ? (Date.now() - new Date(ultimo).getTime()) / 3600000 : 999;
+    if (horas >= 12) {
+      await avisar(tel, {
+        texto: '¡Hola ' + nombre + '! 💛 Ya le avisé a Cindy, ella te escribe personalmente en un rato para resolverlo.',
+        correo: o.customer_email || undefined, asunto: 'Ya le avisé a Cindy', ref: o.reference, etiqueta: 'ESPERA-CINDY',
+      });
+      await supabase.from('incidencias_entrega').update({ datos: Object.assign({}, datos, { aviso_espera_en: new Date().toISOString() }) }).eq('id', inc.id);
+      await avisarTG('💬 ' + o.customer_name + ' (' + tel + ') escribió por el pedido ' + o.reference + '\nEstá esperando que le escribas 💛');
+    }
+    return json({ ok: true, paso: 'esperando_cindy' });
   }
 
   return json({ ok: false, error: 'ese caso ya está cerrado (' + estado + ')' }, 400);
