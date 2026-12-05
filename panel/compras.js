@@ -17,6 +17,16 @@
         return isNaN(d) ? '—' : d.toLocaleDateString('es-SV', { day: '2-digit', month: 'short', year: 'numeric' });
     };
 
+    /* Las 5 categorías del catálogo: existen desde ya, aunque todavía no tengan productos.
+       Cuando cargues skincare y maquillaje aparecen solas en el filtro. */
+    const CATS_PROD = [
+        ['ropa', '👗', 'Ropa'], ['calzado', '👟', 'Calzado'], ['accesorios', '💍', 'Accesorios'],
+        ['skincare', '🧴', 'Skincare'], ['maquillaje', '💄', 'Maquillaje']
+    ];
+    const ETIQ_INS = { empaque: '📦 Empaque', etiqueta: '🏷️ Etiqueta', marca: '💖 Marca', otro: '🔧 Otro' };
+
+    const sinAcentos = (t) => String(t == null ? '' : t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
     const S = {
         tab: 'facturas',          // facturas | registrar | proveedores
         facturas: [],
@@ -66,7 +76,7 @@
             const [fac, prov, inv, ins] = await Promise.all([
                 get('fac_recibidas?select=*&order=fecha_emision.desc,id.desc&limit=200'),
                 get('proveedores?select=*&order=nombre.asc'),
-                get('inventory?select=id,sku,name,stock,cost_price,sizes,colors&order=name.asc'),
+                get('inventory?select=id,sku,name,stock,cost_price,sizes,colors,category&order=name.asc'),
                 get('insumos?select=id,sku,nombre,stock,unidad,costo_unitario&order=nombre.asc')
             ]);
             S.facturas = fac || [];
@@ -194,6 +204,58 @@
             </table></div>`;
     }
 
+    /* ---------- opciones del vínculo: buscador + categoría ---------- */
+    function opcionesRef(l) {
+        const cat = (S.borrador && S.borrador.catFiltro) || '';
+        const q = sinAcentos(l.buscar || '');
+        let html = '<option value="">' + (l.clasificacion === 'gasto' ? '—' : '— sin vincular —') + '</option>';
+
+        if (l.clasificacion === 'gasto') return html;
+
+        if (l.clasificacion === 'insumo') {
+            html += `<option value="nuevo" ${l.ref === 'nuevo' ? 'selected' : ''}>＋ Crear insumo nuevo…</option>`;
+            const items = (S.insumos || []).filter(x => !q || sinAcentos(x.nombre + ' ' + (x.categoria || '')).includes(q));
+            const grupos = {};
+            items.forEach(x => { const k = x.categoria || 'otro'; (grupos[k] = grupos[k] || []).push(x); });
+            Object.keys(grupos).forEach(k => {
+                html += `<optgroup label="${esc(ETIQ_INS[k] || k)} (${grupos[k].length})">`;
+                grupos[k].forEach(x => {
+                    html += `<option value="i${x.id}" ${l.ref === 'i' + x.id ? 'selected' : ''}>${esc(x.nombre)} · ${esc(x.unidad || 'unidad')}</option>`;
+                });
+                html += '</optgroup>';
+            });
+            if (!items.length) html += '<option value="" disabled>— no hay insumos que coincidan —</option>';
+            return html;
+        }
+
+        const buscar = (p) => !q || sinAcentos([p.name, p.sku, p.category, p.colors,
+            Array.isArray(p.sizes) ? p.sizes.join(' ') : p.sizes].filter(Boolean).join(' ')).includes(q);
+        const prods = (S.productos || []).filter(p => (!cat || p.category === cat) && buscar(p));
+        let puestos = 0;
+        CATS_PROD.forEach(([k, ic, txt]) => {
+            const del = prods.filter(p => (p.category || '') === k);
+            if (!del.length) return;
+            puestos += del.length;
+            html += `<optgroup label="${ic} ${txt} (${del.length})">`;
+            del.forEach(p => {
+                html += `<option value="p${p.id}" ${l.ref === 'p' + p.id ? 'selected' : ''}>${esc(p.name)} · ${esc(p.sku || '')}${p.colors ? ' · ' + esc(p.colors) : ''}</option>`;
+            });
+            html += '</optgroup>';
+        });
+        const otras = prods.filter(p => !CATS_PROD.some(([k]) => (p.category || '') === k));
+        if (otras.length) {
+            html += `<optgroup label="🛍️ Sin categoría (${otras.length})">`;
+            otras.forEach(p => {
+                html += `<option value="p${p.id}" ${l.ref === 'p' + p.id ? 'selected' : ''}>${esc(p.name)} · ${esc(p.sku || '')}</option>`;
+            });
+            html += '</optgroup>';
+        }
+        if (!puestos && !otras.length) {
+            html += '<option value="" disabled>— nada coincide con la búsqueda —</option>';
+        }
+        return html;
+    }
+
     function vistaProveedores() {
         const form = `
             <div class="cmp-card" id="cmpProvCaja" hidden style="margin-bottom:14px">
@@ -285,7 +347,8 @@
             fecha_recepcion: new Date().toISOString().slice(0, 10),
             iva: 0, descuento: 0, estado_pago: 'pendiente', observaciones: '', sumarColores: false,
             foto_url: null, pdf_url: null,
-            lineas: [{ desc: '', clasificacion: 'mercancia', ref: '', cant: 1, costo: 0, sumar: true }]
+            catFiltro: '',
+            lineas: [{ desc: '', clasificacion: 'mercancia', ref: '', cant: 1, costo: 0, sumar: true, buscar: '' }]
         };
     }
 
@@ -328,6 +391,15 @@
                 <button class="btn btn--ghost btn--sm" id="cmpAddLinea">＋ Agregar línea</button>
             </div>
 
+            <div class="cmp-cats" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+                <span class="cmp-nota" style="margin-right:2px">Buscar en:</span>
+                <button class="btn btn--xs ${!b.catFiltro ? 'btn--primary' : 'btn--ghost'}" data-cmp-cat="">Todas (${S.productos.length})</button>
+                ${CATS_PROD.map(([k, ic, txt]) => {
+                    const n = S.productos.filter(p => (p.category || '') === k).length;
+                    return `<button class="btn btn--xs ${b.catFiltro === k ? 'btn--primary' : 'btn--ghost'}" data-cmp-cat="${k}" ${n ? '' : 'style="opacity:.55"'}>${ic} ${txt} (${n})</button>`;
+                }).join('')}
+            </div>
+
             <div class="cmp-lineasWrap">
             <table class="cmp-tabla cmp-tabla--lineas">
                 <thead><tr>
@@ -343,15 +415,12 @@
                                 <option value="insumo" ${l.clasificacion === 'insumo' ? 'selected' : ''}>Insumo</option>
                                 <option value="gasto" ${l.clasificacion === 'gasto' ? 'selected' : ''}>Gasto</option>
                             </select></td>
-                        <td><select class="cmp-in" data-cmp-l="ref" data-i="${i}">
-                                <option value="">— sin vincular —</option>
-                                ${l.clasificacion === 'insumo'
-                                    ? `<option value="nuevo" ${l.ref === 'nuevo' ? 'selected' : ''}>＋ Crear insumo nuevo…</option>` +
-                                      S.insumos.map(s => `<option value="i${s.id}" ${l.ref === 'i' + s.id ? 'selected' : ''}>${esc(s.nombre)}</option>`).join('')
-                                    : l.clasificacion === 'gasto'
-                                        ? ''
-                                        : S.productos.map(p => `<option value="p${p.id}" ${l.ref === 'p' + p.id ? 'selected' : ''}>${esc(p.name)} · ${esc(p.sku || '')}</option>`).join('')}
-                            </select>
+                        <td>
+                            ${l.clasificacion === 'gasto'
+                                ? '<span class="ng-mini">—</span>'
+                                : `<input class="cmp-in" data-cmp-buscar="${i}" value="${esc(l.buscar || '')}"
+                                        placeholder="buscar: nombre, código, color" style="margin-bottom:6px;font-size:.76rem">
+                                   <select class="cmp-in" data-cmp-l="ref" data-i="${i}" data-sel="${i}">${opcionesRef(l)}</select>`}
                             ${l.clasificacion === 'mercancia' ? `<input class="cmp-in" style="margin-top:6px;font-size:.76rem" data-cmp-l="color" data-i="${i}" value="${esc(l.color || '')}" placeholder="Color / tono (opcional)">` : ''}
                         </td>
                         <td class="num"><input class="cmp-in cmp-in--n" type="number" min="0" step="1" data-cmp-l="cant" data-i="${i}" value="${l.cant}"></td>
@@ -619,6 +688,13 @@
             }
             if (t && t.hasAttribute('data-cmp-prov')) { editarProv(t.getAttribute('data-cmp-prov')); return; }
 
+            const catBtn = ev.target.closest && ev.target.closest('[data-cmp-cat]');
+            if (catBtn && S.borrador) {
+                S.borrador.catFiltro = catBtn.getAttribute('data-cmp-cat') || '';
+                pintar();
+                return;
+            }
+
             const id = ev.target.id;
             if (id === 'prvNuevo' || id === 'prvNuevo2') {
                 const c = $('cmpProvCaja');
@@ -634,7 +710,7 @@
             if (verProv) { S.filtroProv = verProv; S.tab = 'facturas'; pintar(); return; }
             if (id === 'cmpCerrarDet' || id === 'cmpCerrarDet2') { S.abierta = null; pintarDetalle(); return; }
             if (id === 'cmpAddLinea') {
-                S.borrador.lineas.push({ desc: '', clasificacion: 'mercancia', ref: '', cant: 1, costo: 0, sumar: true });
+                S.borrador.lineas.push({ desc: '', clasificacion: 'mercancia', ref: '', cant: 1, costo: 0, sumar: true, buscar: '' });
                 pintar(); return;
             }
             if (id === 'cmpCancelar') { S.borrador = null; S.tab = 'facturas'; pintar(); return; }
@@ -644,7 +720,7 @@
             if (del) {
                 const i = Number(del.getAttribute('data-cmp-del'));
                 S.borrador.lineas.splice(i, 1);
-                if (!S.borrador.lineas.length) S.borrador.lineas.push({ desc: '', clasificacion: 'mercancia', ref: '', cant: 1, costo: 0, sumar: true });
+                if (!S.borrador.lineas.length) S.borrador.lineas.push({ desc: '', clasificacion: 'mercancia', ref: '', cant: 1, costo: 0, sumar: true, buscar: '' });
                 pintar(); return;
             }
         });
@@ -662,6 +738,24 @@
             if (el.id === 'cmpFoto') { adjuntar('foto'); return; }
             if (el.id === 'cmpDoc') { adjuntar('doc'); return; }
             if (el.id === 'cmpSumarColores') { S.borrador.sumarColores = el.checked; return; }
+
+            /* buscador de la línea: filtra sin repintar la tabla (no pierde el foco) */
+            if (el.hasAttribute && el.hasAttribute('data-cmp-buscar') && S.borrador) {
+                const i = Number(el.getAttribute('data-cmp-buscar'));
+                const l = S.borrador.lineas[i];
+                if (!l) return;
+                l.buscar = el.value;
+                const sel = document.querySelector('[data-sel="' + i + '"]');
+                if (!sel) return;
+                sel.innerHTML = opcionesRef(l);
+                const utiles = [...sel.querySelectorAll('option')].filter(o => o.value && o.value !== 'nuevo' && !o.disabled);
+                /* si la búsqueda deja una sola pieza, se vincula sola */
+                if (utiles.length === 1 && !l.ref) {
+                    l.ref = utiles[0].value;
+                    sel.value = l.ref;
+                }
+                return;
+            }
 
             if (el.hasAttribute && el.hasAttribute('data-cmp-l') && S.borrador) {
                 const i = Number(el.getAttribute('data-i'));
