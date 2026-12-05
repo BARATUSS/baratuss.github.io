@@ -426,7 +426,18 @@ async function revisar() {
     await supabase.from('carritos_abandonados').delete().lt('borrar_en', new Date().toISOString());
   } catch (e) { log.push('err carritos: ' + String(e).slice(0, 90)); }
 
-  // ── (4) NO_SHOW: recordatorio a las 2 h y cierre a las 48 h ───
+  // ── (4) NO_SHOW: recordatorio a las 2 h y cierre automático ───
+  /* Ventana configurable (`noshow_cierre_horas`, por defecto 24 h). Antes era
+     fija en 48 h. Si la clienta no contesta nada —ni el aviso de 24 h, ni el
+     de 2 h, ni el mensaje de no-show— el pedido se cancela solo: se libera el
+     turno, la pieza vuelve al stock y, si pagó con tarjeta, queda la devolución
+     preparada con la retención de la política. */
+  let HORAS_NS = 24;
+  try {
+    const { data: cfgNs } = await supabase.from('config_operativa').select('valor').eq('clave', 'noshow_cierre_horas').maybeSingle();
+    const n = Number(cfgNs?.valor);
+    if (Number.isFinite(n) && n > 0) HORAS_NS = n;
+  } catch (_e) { /* queda en 24 */ }
   try {
     const { data: casos } = await supabase.from('incidencias_entrega')
       .select('id, order_reference, customer_name, customer_phone, creado_en, estado, notas, datos, intento, es_prueba')
@@ -439,7 +450,7 @@ async function revisar() {
       const horas = (Date.now() - new Date(c.creado_en).getTime()) / 3600000;
 
       // Recordatorio amable a las 2 h — SOLO si todavía no tocó nada (si está eligiendo, no se interrumpe)
-      if (horas >= 2 && horas < HORAS_VENCE && c.estado === 'esperando_cliente' && !(c.notas || '').includes('NS-RECORD')) {
+      if (horas >= 2 && horas < HORAS_NS && c.estado === 'esperando_cliente' && !(c.notas || '').includes('NS-RECORD')) {
         const e = await avisarConBotones(c.customer_phone, 'Te dejo el mensaje de nuevo por si no lo viste 😊\n\n¿Qué querés hacer con tu pedido?', [
           { id: 'REAG', titulo: 'Reagendar' },
           { id: 'CANCEL', titulo: 'Cancelar mi pedido' },
@@ -450,15 +461,15 @@ async function revisar() {
       }
 
       // A las 48 h sin respuesta: se cancela (y si pagó con tarjeta, se prepara la devolución)
-      if (horas >= HORAS_VENCE) {
+      if (horas >= HORAS_NS) {
         if (c.es_prueba) {
           /* Una prueba no se cancela sola: se anula y el pedido queda como estaba */
           const ahora = new Date().toISOString();
           await supabase.from('incidencias_entrega').update({ estado: 'prueba_anulada', anulada_en: ahora, resuelto_en: ahora }).eq('id', c.id);
-          await notaDespacho(String(c.order_reference), '🧪 Prueba anulada sola (48 h) · el pedido vuelve a como estaba');
+          await notaDespacho(String(c.order_reference), '🧪 Prueba anulada sola (' + HORAS_NS + ' h) · el pedido vuelve a como estaba');
           log.push('NS-PRUEBA-ANULADA ' + c.order_reference);
         } else {
-          const r: any = await cerrarNoShow(String(c.order_reference), c, 'no respondió en 48 horas', 'automático');
+          const r: any = await cerrarNoShow(String(c.order_reference), c, 'no respondió en ' + HORAS_NS + ' horas', 'automático');
           if (r) log.push('NS-CIERRE ' + c.order_reference + (r.reembolso ? ' · devolución $' + r.reembolso.neto : ' · efectivo'));
         }
       }
