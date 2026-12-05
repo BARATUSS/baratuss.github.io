@@ -473,6 +473,16 @@ async function revisar() {
    MCCA : motivo de la cancelación → confirma sí/no → MCF
    ══════════════════════════════════════════════════════════════ */
 
+/* Deja una línea en el historial del paquete (la ficha del pedido la muestra) */
+async function notaDespacho(reference: string, linea: string) {
+  try {
+    const { data } = await supabase.from('despachos').select('notas').eq('order_reference', reference).limit(1);
+    if (!data || !data.length) return;
+    const notas = ((data[0].notas || '') + '\n' + linea + ' · ' + sello()).trim();
+    await supabase.from('despachos').update({ notas, updated_at: new Date().toISOString() }).eq('order_reference', reference);
+  } catch (e) { console.log('notaDespacho', String(e)); }
+}
+
 function sinAcentos(t: string): string {
   return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 }
@@ -577,18 +587,17 @@ function msjNoShow(nombre: string, punto: string, intento: number, tope: number)
     + (ultima ? '\n\nOjo: esta es la *última oportunidad* — si no lo retirás, se cancela.' : '\n\nPodés reagendarlo *sin costo* una vez.');
 }
 
+/* 5 motivos, en texto corto: WhatsApp corta el título a 24 caracteres
+   y la descripción a 72. Si son muchos, la lista se ve incompleta. */
 const MOTIVOS = [
-  'No me alcanza el dinero / no puedo pagar ahora',
-  'Cambié de opinión, ya no lo quiero',
-  'Ya lo compré en otra tienda',
-  'La fecha de entrega no me sirve',
-  'Imprevisto, no puedo llegar al punto',
-  'El envío me sale caro',
-  'No era lo que esperaba (talla/color)',
-  'Se tardaron mucho en responder',
-  'Mejor lo cambio por otro producto',
-  'Otro (escribime el motivo)',
+  { t: 'Ya no lo quiero',       d: 'Cambié de opinión' },
+  { t: 'Talla o color',         d: 'No era lo que esperaba' },
+  { t: 'No me alcanza',         d: 'Por ahora no puedo pagarlo' },
+  { t: 'Lo compré en otro lado', d: 'Ya lo conseguí en otra tienda' },
+  { t: 'No puedo ir',           d: 'No tengo cómo llegar al punto' },
 ];
+
+const filasMotivos = () => MOTIVOS.map((m, i) => ({ id: 'M|' + i, title: m.t, description: m.d }));
 
 /* ── Cancelación (con o sin respuesta) ── */
 async function cerrarNoShow(reference: string, inc: any, motivoCliente: string, quien: string) {
@@ -609,7 +618,16 @@ async function cerrarNoShow(reference: string, inc: any, motivoCliente: string, 
   };
   const pctRet = Math.max(0, Math.min(100, Number(await cfg('noshow_retencion_pct', '10')) || 0));
 
-  await supabase.rpc('cerrar_pedido_sin_venta', { p_ref: reference, p_motivo: 'cancelado' });
+  const esPrueba = !!(inc && inc.es_prueba);
+  await notaDespacho(reference, (esPrueba ? '🧪 PRUEBA · ' : '') + '❌ Cancelado · motivo: ' + (motivoCliente || 'sin motivo') + ' · por ' + quien);
+  if (!esPrueba) {
+    await supabase.rpc('cerrar_pedido_sin_venta', { p_ref: reference, p_motivo: 'cancelado' });
+  } else {
+    /* Prueba: se marca cancelado para ver los mensajes, pero el stock NO se toca
+       (así se puede anular y el pedido vuelve tal cual estaba). */
+    await supabase.from('orders').update({ status: 'cancelado', updated_at: ahora }).eq('reference', reference);
+    await notaDespacho(reference, '🧪 PRUEBA · el stock no se movió');
+  }
   try {
     await supabase.from('pedido_estado_historial').insert({
       order_reference: reference, status: 'cancelado', payment_status: o.payment_status || null, changed_at: ahora,
@@ -635,7 +653,7 @@ async function cerrarNoShow(reference: string, inc: any, motivoCliente: string, 
 
   if (inc) {
     await supabase.from('incidencias_entrega').update({
-      estado: esTarjeta ? 'reembolso_pendiente' : 'no_retirado',
+      estado: esPrueba ? 'prueba_cancelada' : (esTarjeta ? 'reembolso_pendiente' : 'no_retirado'),
       motivo_cliente: motivoCliente || null,
       resuelto_en: ahora,
       respuesta_cliente: quien,
@@ -682,7 +700,7 @@ async function cerrarNoShow(reference: string, inc: any, motivoCliente: string, 
 }
 
 /* ── 1) MARCAR: se manda el MNS con las dos opciones ── */
-async function marcarNoShow(reference: string, motivoManual = '') {
+async function marcarNoShow(reference: string, motivoManual = '', esPrueba = false) {
   const { data: o } = await supabase.from('orders')
     .select('reference, customer_name, customer_phone, customer_email, items, total, payment_status, payment_method, delivery_point, status, no_show')
     .eq('reference', reference).maybeSingle();
@@ -715,10 +733,10 @@ async function marcarNoShow(reference: string, motivoManual = '') {
     customer_name: o.customer_name, customer_phone: o.customer_phone,
     tipo: 'no_show',
     motivo: 'no se presentó · intento ' + intento,
-    detalle: 'Marcado al cerrar el punto el ' + sello(),
+    detalle: (esPrueba ? '🧪 PRUEBA · ' : '') + 'Marcado al cerrar el punto el ' + sello(),
     estado: 'esperando_cliente',
     opciones_probadas: JSON.stringify(['MNS enviado']),
-    intento, datos: {},
+    intento, datos: {}, es_prueba: esPrueba,
   }).select('id').single();
 
   /* Cerrar avisos anteriores que hayan quedado abiertos */
@@ -727,6 +745,8 @@ async function marcarNoShow(reference: string, motivoManual = '') {
       .eq('order_reference', reference).eq('tipo', 'no_show').eq('estado', 'esperando_cliente')
       .neq('id', inc.id);
   }
+
+  await notaDespacho(reference, (esPrueba ? '🧪 ' : '') + '🚫 No show · intento ' + intento + ' · se le envió el mensaje con las opciones');
 
   const texto = msjNoShow(nombre, punto, intento, tope);
   const via = await avisarConBotones(o.customer_phone || '', texto, [
@@ -770,6 +790,7 @@ async function opcionNoShow(incidencia_id: number, opcion: string, textoLibre = 
   /* ── paso 1: el menú ── */
   if (estado === 'esperando_cliente' || estado === 'abierta') {
     if (esReagendar) {
+      await notaDespacho(o.reference, '📅 Eligió reagendar');
       const opciones = await proximasEntregas();
       if (!opciones.length) {
         await avisar(tel, {
@@ -791,9 +812,10 @@ async function opcionNoShow(incidencia_id: number, opcion: string, textoLibre = 
     }
 
     if (esCancelar) {
+      await notaDespacho(o.reference, '❌ Quiso cancelar el pedido');
       await supabase.from('incidencias_entrega').update({ estado: 'motivo_cancelacion', datos }).eq('id', inc.id);
       await avisarLista(tel, 'Lamentamos que quieras cancelar tu pedido 😔\n\n*Dejanos conocer el motivo de tu cancelación:*',
-        'Ver motivos', MOTIVOS.map((m, i) => ({ id: 'M|' + i, title: m.slice(0, 24), description: m.length > 24 ? m : '' })),
+        'Ver motivos', filasMotivos(),
         { correo: o.customer_email || undefined, asunto: '¿Nos contás por qué?', ref: o.reference, etiqueta: 'MCCA' });
       return json({ ok: true, paso: 'motivo_cancelacion' });
     }
@@ -810,7 +832,7 @@ async function opcionNoShow(incidencia_id: number, opcion: string, textoLibre = 
   if (esCancelar && (estado === 'eligiendo_fecha' || estado === 'eligiendo_hora')) {
     await supabase.from('incidencias_entrega').update({ estado: 'motivo_cancelacion', datos }).eq('id', inc.id);
     await avisarLista(tel, 'Lamentamos que quieras cancelar tu pedido 😔\n\n*Dejanos conocer el motivo de tu cancelación:*',
-      'Ver motivos', MOTIVOS.map((m, i) => ({ id: 'M|' + i, title: m.slice(0, 24), description: m.length > 24 ? m : '' })),
+      'Ver motivos', filasMotivos(),
       { correo: o.customer_email || undefined, asunto: '¿Nos contás por qué?', ref: o.reference, etiqueta: 'MCCA' });
     return json({ ok: true, paso: 'motivo_cancelacion' });
   }
@@ -833,6 +855,7 @@ async function opcionNoShow(incidencia_id: number, opcion: string, textoLibre = 
     }
     const horas = horasDe(elegido.desde, elegido.hasta);
     datos.fecha = fecha; datos.lugar = lugar; datos.desde = elegido.desde; datos.hasta = elegido.hasta;
+    await notaDespacho(o.reference, '🗓 Eligió ' + fechaLarga(fecha) + ' · ' + lugar);
     await supabase.from('incidencias_entrega').update({ estado: 'eligiendo_hora', datos }).eq('id', inc.id);
     await avisarLista(tel, '¡Perfecto! *' + fechaLarga(fecha) + ' en ' + lugar + '* 📍\n¿A qué hora te queda bien?',
       'Ver horas', horas.map(h => ({ id: 'H|' + h, title: h, description: '' })),
@@ -879,14 +902,23 @@ async function opcionNoShow(incidencia_id: number, opcion: string, textoLibre = 
 
   /* ── paso 2c: motivo de la cancelación ── */
   if (estado === 'motivo_cancelacion') {
+    /* Si vuelve a tocar el botón (o escribe "cancelar"), se le muestra la lista otra vez
+       en vez de tomar la palabra como si fuera el motivo. */
+    if (esCancelar || op === 'CANCEL') {
+      await avisarLista(tel, 'Estos son los motivos, tocá el que se parezca más a tu caso 👇',
+        'Ver motivos', filasMotivos(),
+        { correo: o.customer_email || undefined, asunto: '¿Por qué cancelás?', ref: o.reference, etiqueta: 'MCCA-OTRA-VEZ' });
+      return json({ ok: true, paso: 'motivo_cancelacion' });
+    }
     let motivo = '';
     if (op.startsWith('M|')) {
       const i = Number(op.split('|')[1]);
-      motivo = MOTIVOS[i] || 'Otro';
+      motivo = MOTIVOS[i] ? MOTIVOS[i].t : 'Otro';
     } else {
       motivo = String(textoLibre || opcion || '').slice(0, 160) || 'Otro';
     }
     datos.motivo = motivo;
+    await notaDespacho(o.reference, '📝 Motivo de la cancelación: ' + motivo);
     await supabase.from('incidencias_entrega').update({
       estado: 'confirmar_cancelacion', motivo_cliente: motivo, datos,
     }).eq('id', inc.id);
@@ -904,6 +936,7 @@ async function opcionNoShow(incidencia_id: number, opcion: string, textoLibre = 
     const diceSi = op === 'SI' || /^(si|sí|confirmo|dale|ok)$/.test(txt);
     const diceNo = op === 'NO' || /^(no|cancelar la cancelacion|mejor no|lo dejo)$/.test(txt);
     if (diceNo) {
+      await notaDespacho(o.reference, '↩️ Se arrepintió: no canceló');
       await supabase.from('incidencias_entrega').update({ estado: 'esperando_cliente', datos }).eq('id', inc.id);
       await avisar(tel, {
         texto: '¡Perfecto! 💛 Dejamos tu pedido como estaba. ¿Querés reagendar o lo retirás el próximo punto?',
@@ -978,8 +1011,29 @@ serve(async (req) => {
     if (accion === 'noshow') {
       if (!(await esAdmin(req))) return json({ ok: false, error: 'solo un administrador puede marcar no show' }, 401);
       if (!body.reference) return json({ ok: false, error: 'falta reference' }, 400);
-      return await marcarNoShow(String(body.reference), String(body.motivo || ''));
+      return await marcarNoShow(String(body.reference), String(body.motivo || ''), body.prueba === true);
     }
+    /* Anular una prueba: el pedido vuelve a como estaba y no queda nada sucio */
+    if (accion === 'anular-prueba') {
+      if (!(await esAdmin(req))) return json({ ok: false, error: 'solo un administrador' }, 401);
+      const ref = String(body.reference || '');
+      if (!ref) return json({ ok: false, error: 'falta reference' }, 400);
+      const { data: casos } = await supabase.from('incidencias_entrega')
+        .select('id, es_prueba').eq('order_reference', ref).eq('tipo', 'no_show');
+      if (!(casos || []).some(c => c.es_prueba)) {
+        return json({ ok: false, error: 'ese pedido no tiene un no-show de prueba' }, 400);
+      }
+      const ahora = new Date().toISOString();
+      await supabase.from('incidencias_entrega').update({ estado: 'prueba_anulada', anulada_en: ahora, resuelto_en: ahora })
+        .eq('order_reference', ref).eq('tipo', 'no_show').eq('es_prueba', true);
+      await supabase.from('reembolsos').delete().eq('order_reference', ref).eq('estado', 'pendiente_ejecucion');
+      await supabase.from('orders').update({ no_show: 0, no_show_at: null, no_show_motivo: null, status: String(body.status || 'listo'), updated_at: ahora }).eq('reference', ref);
+      await supabase.from('despachos').update({ estado_logistico: String(body.despacho || 'preparado'), updated_at: ahora })
+        .eq('order_reference', ref).in('estado_logistico', ['no-show', 'cancelado', 'pendiente-preparacion']);
+      await notaDespacho(ref, '🧪 Prueba anulada · el pedido vuelve a como estaba');
+      return json({ ok: true, reference: ref });
+    }
+
     /* Cerrar el punto de una sola vez: el panel manda la lista de los que no llegaron */
     if (accion === 'noshow-lote') {
       if (!(await esAdmin(req))) return json({ ok: false, error: 'solo un administrador puede marcar no show' }, 401);
@@ -988,7 +1042,7 @@ serve(async (req) => {
       const resultados: any[] = [];
       for (const ref of refs.slice(0, 40)) {
         try {
-          const resp = await marcarNoShow(ref, String(body.motivo || ''));
+          const resp = await marcarNoShow(ref, String(body.motivo || ''), body.prueba === true);
           const d = await resp.clone().json().catch(() => ({}));
           resultados.push({ reference: ref, ok: !!d.ok, intento: d.intento || null, cancelado: !!d.cancelado, error: d.error || null, reembolso: d.reembolso || null });
         } catch (e) {
