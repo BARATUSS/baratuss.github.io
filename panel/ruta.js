@@ -1,10 +1,12 @@
 /* ============================================================
-   RUTA DEL DÍA — quién entrega dónde, bloque por bloque
-   Regla: una sola persona. En cada día hay bloques (mañana / tarde /
-   noche) y cada bloque pertenece a UNA sede. Lo fija el primer pedido
-   que llega; si esa clienta cancela, el bloque se libera y vuelve a
-   estar disponible para las demás. Acá se ve todo eso y se puede
-   liberar o asignar a mano.
+   RUTA DEL DÍA — lo que la clienta ya fijó
+   ------------------------------------------------------------
+   La ruta NO se arma desde el panel: la fija la clienta cuando
+   compra (elige día, punto y hora). Acá solo se ve el resultado:
+   qué día, qué sede en cada bloque, cuántos turnos van tomados,
+   quién entrega y qué pedidos van. Al cancelar, el bloque se
+   libera solo, así que no hay nada que asignar ni soltar a mano.
+   Desde acá también se cierra el punto del día.
    ============================================================ */
 (function () {
     const root = () => document.getElementById('rutaRoot');
@@ -15,161 +17,128 @@
 
     let datos = { bloques: [], lugares: [], turnos: [], despachos: [] };
 
-    function iso(d) {
-        return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-    }
-    function mas(dias) {
-        const d = new Date();
-        d.setHours(12, 0, 0, 0);
-        d.setDate(d.getDate() + dias);
-        return d;
-    }
+    const iso = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    const hoy = () => iso(new Date());
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     function fechaLarga(f) {
         const d = new Date(String(f) + 'T12:00:00');
         return DIAS[d.getDay()] + ' ' + d.getDate() + ' ' + MESES[d.getMonth()];
     }
-    function horaCorta(t) { return String(t || '').slice(0, 5); }
+    const horaCorta = t => String(t || '').slice(0, 5);
 
     async function cargar() {
-        const desde = iso(mas(0));
-        const hasta = iso(mas(70));
+        const desde = hoy();
+        const hasta = iso(new Date(Date.now() + 70 * 86400000));
         const [bloques, lugares, turnos, despachos] = await Promise.all([
-            REAL.tabla('bloques_dia?select=fecha,bloque,lugar,desde,hasta,reference&order=fecha.asc').catch(() => []),
+            REAL.tabla('bloques_dia?select=fecha,bloque,lugar,desde,hasta,reference&fecha=gte.' + desde + '&order=fecha.asc').catch(() => []),
             REAL.tabla('lugares_entrega?select=nombre,ciudad,dia,hora_desde,hora_hasta,activo,orden&order=orden.asc').catch(() => []),
-            REAL.tabla('turnos_reservas?select=fecha,lugar,hora&order=fecha.asc').catch(() => []),
-            REAL.tabla('despachos?select=order_reference,fecha_programada,destino,estado_logistico,entregador&fecha_programada=gte.' + desde + '&fecha_programada=lte.' + hasta).catch(() => []),
+            REAL.tabla('turnos_reservas?select=fecha,lugar,hora&fecha=gte.' + desde + '&order=fecha.asc').catch(() => []),
+            REAL.tabla('despachos?select=order_reference,customer_name,fecha_programada,destino,estado_logistico,entregador&fecha_programada=gte.' + desde + '&fecha_programada=lte.' + hasta).catch(() => []),
         ]);
-        datos = { bloques: bloques || [], lugares: (lugares || []).filter(l => l.activo), turnos: turnos || [], despachos: despachos || [] };
+        datos = {
+            bloques: bloques || [],
+            lugares: (lugares || []).filter(l => l.activo),
+            turnos: turnos || [],
+            despachos: (despachos || []).filter(d => d.estado_logistico !== 'cancelado'),
+        };
         pintar();
     }
 
-    /* Los bloques que ese día pueden existir según los puntos activos */
-    function bloquesDelDia(fecha) {
-        const dow = new Date(fecha + 'T12:00:00').getDay();
-        const dia = dow === 3 ? 'miercoles' : (dow === 6 ? 'sabado' : null);
-        if (!dia) return [];
-        const out = {};
-        datos.lugares.filter(l => l.dia === dia).forEach(l => {
-            const bloque = Number(horaCorta(l.hora_desde).split(':')[0]) < 12 ? 'mañana'
-                : (Number(horaCorta(l.hora_desde).split(':')[0]) < 18 ? 'tarde' : 'noche');
-            if (!out[bloque]) out[bloque] = { bloque, desde: horaCorta(l.hora_desde), hasta: horaCorta(l.hora_hasta), natural: l.nombre };
-        });
-        // lo que ya está fijado en la base manda
-        datos.bloques.filter(b => b.fecha === fecha).forEach(b => {
-            out[b.bloque] = { bloque: b.bloque, desde: horaCorta(b.desde), hasta: horaCorta(b.hasta), dueno: b.lugar, reference: b.reference, natural: (out[b.bloque] || {}).natural };
-        });
-        return Object.values(out).sort((a, b) => ORDEN[a.bloque] - ORDEN[b.bloque]);
-    }
-
-    function turnosDe(fecha, lugar, bloque) {
-        const b = bloque;
-        const usados = datos.turnos.filter(t => t.fecha === fecha && String(t.lugar).toLowerCase() === String(lugar).toLowerCase()).length;
-        const ini = Number(String(b.desde).split(':')[0]) * 60 + Number(String(b.desde).split(':')[1]);
-        const fin = Number(String(b.hasta).split(':')[0]) * 60 + Number(String(b.hasta).split(':')[1]);
-        const cupos = Math.max(1, Math.floor((fin - ini) / 30)) * 2;
-        return { usados, cupos };
-    }
-
-    function pedidosDe(fecha) {
-        return datos.despachos.filter(d => String(d.fecha_programada || '').slice(0, 10) === fecha);
-    }
+    const pedidosDe = f => datos.despachos.filter(d => String(d.fecha_programada || '').slice(0, 10) === f);
 
     function ciudadDe(nombre) {
         const l = datos.lugares.find(x => String(x.nombre || '').toLowerCase() === String(nombre || '').toLowerCase());
         return (l && l.ciudad) || '';
     }
 
-    function sedesDisponibles() {
-        const vistas = {};
-        datos.lugares.forEach(l => { vistas[l.nombre] = 1; });
-        return Object.keys(vistas);
+    /* turnos tomados en esa sede/día, contra los que caben en la ventana */
+    function turnosDe(fecha, lugar, desde, hasta) {
+        const usados = datos.turnos.filter(t => t.fecha === fecha &&
+            String(t.lugar || '').toLowerCase() === String(lugar || '').toLowerCase()).length;
+        const ini = Number(String(desde).slice(0, 2)) * 60 + Number(String(desde).slice(3, 5) || 0);
+        const fin = Number(String(hasta).slice(0, 2)) * 60 + Number(String(hasta).slice(3, 5) || 0);
+        const cupos = Math.max(1, Math.round((fin - ini) / 30)) * 2;
+        return { usados, cupos };
+    }
+
+    /* Solo los días que la clienta ya fijó: bloques con dueño o pedidos con fecha */
+    function fechasConRuta() {
+        const set = {};
+        datos.bloques.forEach(b => { if (b.fecha >= hoy()) set[b.fecha] = 1; });
+        datos.despachos.forEach(d => {
+            const f = String(d.fecha_programada || '').slice(0, 10);
+            if (f && f >= hoy()) set[f] = 1;
+        });
+        return Object.keys(set).sort().slice(0, 12);
+    }
+
+    function bloquesDe(fecha) {
+        return datos.bloques
+            .filter(b => b.fecha === fecha)
+            .map(b => ({ bloque: b.bloque, desde: horaCorta(b.desde), hasta: horaCorta(b.hasta), dueno: b.lugar }))
+            .sort((a, b) => (ORDEN[a.bloque] || 9) - (ORDEN[b.bloque] || 9));
     }
 
     function pintar() {
         const cont = root();
         if (!cont) return;
 
-        const fechas = [];
-        for (let i = 2; i <= 63; i++) {           // desde pasado mañana: regla de las 24 h
-            const f = iso(mas(i));
-            const dow = new Date(f + 'T12:00:00').getDay();
-            if (dow === 3 || dow === 6) fechas.push(f);
-            if (fechas.length >= 8) break;
+        const fechas = fechasConRuta();
+        if (!fechas.length) {
+            cont.innerHTML = `
+            <div class="card" style="padding:28px;text-align:center">
+                <div style="font-size:2rem">🗺️</div>
+                <h3 style="margin:6px 0">Todavía no hay ruta</h3>
+                <p class="muted" style="margin:0">La ruta se arma sola cuando una clienta compra y elige día, punto y hora.
+                No hay nada que asignar desde acá.</p>
+            </div>`;
+            return;
         }
 
-        const conPedidos = fechas.filter(f => pedidosDe(f).length).length;
-        const libres = fechas.reduce((n, f) => n + bloquesDelDia(f).filter(b => !b.dueno).length, 0);
+        const totalPedidos = fechas.reduce((n, f) => n + pedidosDe(f).length, 0);
 
         cont.innerHTML = `
         <div class="kpis">
-            <div class="kpi"><span class="kpi__n">${fechas.length}</span><span class="kpi__t">próximas fechas</span></div>
-            <div class="kpi"><span class="kpi__n">${conPedidos}</span><span class="kpi__t">con pedidos</span></div>
-            <div class="kpi"><span class="kpi__n">${libres}</span><span class="kpi__t">bloques libres</span></div>
+            <div class="kpi"><span class="kpi__n">${fechas.length}</span><span class="kpi__t">días con ruta</span></div>
+            <div class="kpi"><span class="kpi__n">${totalPedidos}</span><span class="kpi__t">pedidos agendados</span></div>
         </div>
-        <p class="hint">Cada bloque del día lo toma <strong>una sola sede</strong>, y lo fija el primer pedido. Si esa clienta cancela, el bloque vuelve a quedar libre.</p>
+        <p class="hint">La ruta la fija la clienta al comprar: elige el día y el punto, y ese bloque queda para esa sede.
+        Si cancela, el bloque se libera solo.</p>
         ${fechas.map(f => {
-            const bloques = bloquesDelDia(f);
+            const bloques = bloquesDe(f);
             const pedidos = pedidosDe(f);
+            const dia = f === hoy() ? 'hoy' : fechaLarga(f);
+            const entregador = (pedidos.find(p => p.entregador) || {}).entregador || '';
             return `
             <div class="ruta-dia">
                 <div class="ruta-dia__cab">
-                    <strong>📅 ${fechaLarga(f)}</strong>
+                    <strong>📅 ${esc(dia)}</strong>
                     <span class="ruta-dia__n">${pedidos.length ? pedidos.length + ' pedido' + (pedidos.length > 1 ? 's' : '') : 'sin pedidos · no hace falta ir'}</span>
-                    <button class="btn btn--ghost btn--sm" data-liberar="${f}">🔓 Liberar día</button>
+                    ${entregador ? `<span class="chip">🏷️ Entrega ${esc(entregador)}</span>` : ''}
+                    ${pedidos.length ? `<button class="btn btn--ghost btn--sm" data-cerrar="${f}">🔒 Cerrar punto</button>` : ''}
                 </div>
                 ${bloques.length ? bloques.map(b => {
-                    const t = b.dueno ? turnosDe(f, b.dueno, b) : { usados: 0, cupos: 0 };
-                    const sedes = sedesDisponibles();
+                    const t = turnosDe(f, b.dueno, b.desde, b.hasta);
+                    const delBloque = pedidos.filter(p => String(p.destino || '').indexOf(b.dueno) !== -1);
                     return `
-                    <div class="ruta-bloque${b.dueno ? '' : ' ruta-bloque--libre'}">
+                    <div class="ruta-bloque">
                         <span class="ruta-bloque__ico">${ICONO[b.bloque] || '•'}</span>
-                        <span class="ruta-bloque__bloque">${b.bloque} <small>${b.desde}–${b.hasta}</small></span>
-                        <span class="ruta-bloque__sede">${b.dueno ? '📍 ' + b.dueno + (ciudadDe(b.dueno) ? ' — ' + ciudadDe(b.dueno) : '') : 'libre'}</span>
-                        <span class="ruta-bloque__cupo">${b.dueno ? t.usados + '/' + t.cupos + ' turnos' : '—'}</span>
-                        <select class="ruta-bloque__sel" data-fecha="${f}" data-bloque="${b.bloque}" data-desde="${b.desde}" data-hasta="${b.hasta}">
-                            <option value="">— asignar sede —</option>
-                            ${sedes.map(s => `<option value="${s}"${b.dueno === s ? ' selected' : ''}>${s}${ciudadDe(s) ? ' — ' + ciudadDe(s) : ''}</option>`).join('')}
-                        </select>
+                        <span class="ruta-bloque__bloque">${esc(b.bloque)} <small>${esc(b.desde)}–${esc(b.hasta)}</small></span>
+                        <span class="ruta-bloque__sede">📍 ${esc(b.dueno)}${ciudadDe(b.dueno) ? ' — ' + esc(ciudadDe(b.dueno)) : ''}</span>
+                        <span class="ruta-bloque__cupo">${delBloque.length} pedido${delBloque.length === 1 ? '' : 's'} · ${t.usados}/${t.cupos} turnos</span>
                     </div>`;
-                }).join('') : '<div class="hint">Ese día no hay puntos configurados.</div>'}
+                }).join('') : '<div class="hint">Ese día tiene pedidos pero no hay bloque fijado: revisá el pedido.</div>'}
                 ${pedidos.length ? `<div class="ruta-dia__pedidos">${pedidos.map(p =>
-                    `<span class="chip">${String(p.order_reference || '').slice(-6)} · ${String(p.destino || '').slice(0, 40)} · ${p.estado_logistico || ''}</span>`).join('')}</div>` : ''}
+                    `<span class="chip">${esc(String(p.order_reference || '').slice(-6))} · ${esc(String(p.destino || '').slice(0, 40))} · ${esc(p.estado_logistico || '')}</span>`).join('')}</div>` : ''}
             </div>`;
-        }).join('')}
-        <div id="rutaMsg" class="hint"></div>`;
+        }).join('')}`;
 
-        cont.querySelectorAll('[data-liberar]').forEach(b => {
-            b.onclick = async () => {
-                const f = b.dataset.liberar;
-                if (!confirm('¿Liberar el ' + fechaLarga(f) + '? Se borran las reservas de bloque y de turno de ese día, y vuelve a estar disponible para todas.')) return;
-                await REAL.escribir('DELETE', 'bloques_dia?fecha=eq.' + f);
-                await REAL.escribir('DELETE', 'turnos_reservas?fecha=eq.' + f);
-                aviso('🔓 Día liberado: vuelve a estar disponible');
-                cargar();
-            };
-        });
-
-        cont.querySelectorAll('.ruta-bloque__sel').forEach(sel => {
-            sel.onchange = async () => {
-                const sede = sel.value;
-                if (!sede) return;
-                const fecha = sel.dataset.fecha;
-                const bloque = sel.dataset.bloque;
-                const cuerpo = { fecha, bloque, lugar: sede, desde: sel.dataset.desde + ':00', hasta: sel.dataset.hasta + ':00', reference: null };
-                const existente = datos.bloques.find(x => x.fecha === fecha && x.bloque === bloque);
-                if (existente) await REAL.escribir('PATCH', 'bloques_dia?fecha=eq.' + fecha + '&bloque=eq.' + encodeURIComponent(bloque), cuerpo);
-                else await REAL.escribir('POST', 'bloques_dia', cuerpo);
-                aviso('✅ ' + bloque + ' del ' + fechaLarga(fecha) + ' → ' + sede);
-                cargar();
+        cont.querySelectorAll('[data-cerrar]').forEach(b => {
+            b.onclick = () => {
+                if (typeof setView === 'function') { setView('noshow'); window.scrollTo(0, 0); }
             };
         });
     }
 
-    function aviso(t) {
-        const m = document.getElementById('rutaMsg');
-        if (m) { m.textContent = t; setTimeout(() => { m.textContent = ''; }, 4000); }
-        else if (window.toast) toast(t);
-    }
-
-    window.Ruta = { cargar, pintar };
+    window.Ruta = { cargar: cargar, pintar: pintar };
 })();

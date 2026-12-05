@@ -496,13 +496,19 @@ serve(async (_req) => {
       }
     }
 
-    // (3) CONFIRMACIÓN 2 horas antes (mismo día) — una sola por PEDIDO
-    if (fechaStr === hoyStr && !notas.includes('CONF-2H') && !pedidosConf2h.has(ref) && !yaContesto) {
+    // (3) AVISO 2 horas antes (mismo día) — una sola por PEDIDO, llegue o no confirmación
+    /* Antes se saltaba si la clienta ya había confirmado y por eso el aviso de
+       2 horas nunca le llegaba a quien sí respondió. Ahora le llega a todas:
+       a quien no contestó se le pide la confirmación, y a quien ya confirmó se
+       le recuerda la cita (sin volver a preguntarle lo mismo). */
+    if (fechaStr === hoyStr && !notas.includes('CONF-2H') && !pedidosConf2h.has(ref)) {
       const minutos = (hi - hora) * 60;
       if (minutos >= 0 && minutos <= 120) {
         if (await reclamarPedido(ref, notas, '📤 CONF-2H ' + sello, 'CONF-2H')) {
-          const env = await enviarPaso(tel, 'confirmacion', [nombre, 'HOY ' + destino, destino], 'CONFIRMACION-2H',
-            textoNatural('confirmacion', nombre, ref, '', 'HOY', destino));
+          const texto2h = yaContesto
+            ? `¡Hola ${nombre}! 👋 En 2 horas te esperamos en ${destino} 🛍️\n\nSi te surgió algo, escribime por acá y lo vemos.`
+            : textoNatural('confirmacion', nombre, ref, '', 'HOY', destino);
+          const env = await enviarPaso(tel, 'confirmacion', [nombre, 'HOY ' + destino, destino], 'CONFIRMACION-2H', texto2h);
           if (env) {
             await registrarSaliente(env.wamid, tel, env.plantilla, ref, env.texto || '');
             pedidosConf2h.add(ref);

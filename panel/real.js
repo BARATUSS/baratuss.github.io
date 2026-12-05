@@ -598,7 +598,10 @@ const REAL = {
         const CANAL = { 'retiro-punto': 'punto', punto: 'punto', retiro: 'punto', agencia: 'agencia', domicilio: 'domicilio', 'envio-domicilio': 'domicilio' };
         /* Pedidos con contingencia ABIERTA: salen de su etapa y pasan a Contingencia
            hasta que se resuelva (la clienta acepta, o reponemos). */
-        const CTG_CERRADA = ['resuelto', 'resuelta', 'anulada', 'cancelado_cliente', 'reembolso_pendiente'];
+        /* Cerradas: el pedido vuelve a su etapa normal. `prueba_anulada` entra acá:
+           es lo que deja el botón de anular una prueba y NO es una contingencia abierta
+           (si no, la ficha queda "en contingencia", sin botones y fuera de Confirmados). */
+        const CTG_CERRADA = ['resuelto', 'resuelta', 'anulada', 'prueba_anulada', 'cancelado_cliente', 'reembolso_pendiente'];
         const ctgAbierta = {};
         (inc || []).forEach(x => {
             if (!x || !x.order_reference) return;
