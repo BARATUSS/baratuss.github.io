@@ -131,11 +131,9 @@
                 </div>
                 ${done
                     ? `<span class="pkg__due pkg__due--paid">${due > 0 ? money(due) + ' por cobrar' : 'Pagado'}</span>`
-                    : `<span class="pkg__due">${cash ? money(due) : ''}</span>
+                    : `<span class="pkg__due">${cash ? money(due) + ' a cobrar' : 'Pagado'}</span>
                        ${confirmado
-                           ? (cash
-                               ? `<button class="pkg__go" data-open="${o.id}">💵 Cobrar</button>`
-                               : `<button class="pkg__go" data-entregar="${o.id}">✅ Entregado</button>`)
+                           ? `<button class="pkg__go" data-entregar="${o.id}">✅ Entregado</button>`
                            : `<button class="pkg__go pkg__go--lock" disabled title="El cliente no ha confirmado">Esperando ✅</button>`}`}
                 ${done ? '' : (window.Asistencias ? Asistencias.botonera(o) : '')}
             </div>`;
@@ -388,6 +386,9 @@
             const o = Store.order(d.dataset.entregar);
             if (!o) return;
             if (o.state === 'entregado') { toast('✔ Ese pedido ya está entregado', 'warn'); return; }
+            /* Si hay dinero pendiente, se abre la ficha para cobrar y entregar en el
+               mismo paso: nunca se entrega un paquete con saldo sin registrarlo. */
+            if (Store.amountDue(o) > 0) { openConfirm(o); return; }
             if (!confirm('¿Marcar como ENTREGADO el pedido de ' + o.customer_name + '?')) return;
             doDeliver(o.id, 0);
             return;
