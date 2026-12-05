@@ -1332,6 +1332,68 @@ async function cargarLugaresReales() {
     return true;
 }
 
+/* ============================================================
+   RUTA DEL DÍA — un solo lugar por bloque
+   Yo soy una sola persona: si la primera clienta tomó la mañana del
+   sábado en Metrocentro, Plaza Merliot no puede ofrecer esa misma
+   mañana. `bloques_dia` dice quién es dueño de cada bloque y acá se
+   marca la tarjeta como ocupada (el servidor igual lo valida).
+   ============================================================ */
+let BLOQUES_DIA_CACHE = null;
+
+function bloqueDeHora(t) {
+    const h = Number(String(t || '09:00').split(':')[0]);
+    if (h < 12) return 'mañana';
+    if (h < 18) return 'tarde';
+    return 'noche';
+}
+
+function fechaISO(d) {
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
+async function cargarBloquesDia() {
+    if (BLOQUES_DIA_CACHE) return BLOQUES_DIA_CACHE;
+    const sb = getSupabase();
+    const mapa = {};
+    try {
+        if (sb) {
+            const { data } = await sb.from('bloques_dia').select('fecha,bloque,lugar');
+            (data || []).forEach(b => { mapa[b.fecha + '|' + b.bloque] = b.lugar; });
+        }
+    } catch (e) { /* si falla, todo queda disponible y el servidor decide */ }
+    BLOQUES_DIA_CACHE = mapa;
+    return mapa;
+}
+
+async function marcarBloquesOcupados() {
+    const cont = $('puntos-cards');
+    if (!cont) return;
+    const mapa = await cargarBloquesDia();
+    cont.querySelectorAll('.punto-card').forEach(btn => {
+        const valor = btn.dataset.valor || '';
+        const esSab = /s[áa]b/i.test(valor);
+        const esMie = /mi[eé]/i.test(valor);
+        if (!esSab && !esMie) return;
+        const m = valor.match(/\((\d{1,2}):(\d{2})\s*-/);
+        const desde = m ? (String(m[1]).padStart(2, '0') + ':' + m[2]) : '09:00';
+        const lugar = (valor.split('—')[1] || '').split('(')[0].trim();
+        const fecha = fechaISO(proximaFechaDia(esSab ? 6 : 3));
+        const dueno = mapa[fecha + '|' + bloqueDeHora(desde)];
+        const chico = btn.querySelector('small');
+        if (dueno && dueno.toLowerCase() !== lugar.toLowerCase()) {
+            btn.classList.add('punto-card--ocupado');
+            btn.disabled = true;
+            btn.dataset.ocupado = '1';
+            if (chico) chico.textContent = '🚫 Ese día la ruta está en ' + dueno;
+        } else {
+            btn.classList.remove('punto-card--ocupado');
+            btn.disabled = false;
+            delete btn.dataset.ocupado;
+        }
+    });
+}
+
 function renderPuntosCards() {
     const sel = $('checkout-point');
     const cont = $('puntos-cards');
@@ -1376,6 +1438,7 @@ function renderPuntosCards() {
         });
         html += `</div></div>`;
     });
+    marcarBloquesOcupados();
     cont.innerHTML = html;
 }
 
@@ -1449,6 +1512,10 @@ function puntoElegido() {
 function elegirPunto(btn) {
     const sel = $('checkout-point');
     if (!sel || !btn) return;
+    if (btn.dataset.ocupado === '1') {
+        showToast('🚫 Ese día la ruta ya está en ese punto. Elegí el otro bloque u otra fecha');
+        return;
+    }
     sel.value = btn.dataset.valor;
     if (typeof showPointWhatsApp === 'function') showPointWhatsApp();
     if (typeof renderHorasPuntos === 'function') renderHorasPuntos();

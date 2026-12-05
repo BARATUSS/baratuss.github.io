@@ -1310,6 +1310,9 @@ ul { list-style: none; }
 }
 .punto-card:hover { border-color: var(--accent); transform: translateY(-1px); box-shadow: 0 6px 16px rgba(255,150,134,0.15); }
 .punto-card--activo { border-color: var(--accent); background: rgba(255,150,134,0.07); box-shadow: 0 4px 14px rgba(255,150,134,0.18); }
+.punto-card--ocupado { opacity: .55; cursor: not-allowed; filter: grayscale(.35); }
+.punto-card--ocupado:hover { transform: none; box-shadow: none; border-color: var(--border); }
+.punto-card--ocupado small { color: #b45309; }
 .punto-card__check { font-size: 1.1rem; flex: 0 0 auto; }
 .punto-card__txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .punto-card__txt strong { font-size: 0.9rem; font-weight: 600; color: var(--gray-800); }

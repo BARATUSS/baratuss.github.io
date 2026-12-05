@@ -93,6 +93,29 @@ function generarTokenQr(): string {
   return t;
 }
 
+
+/* Del punto elegido se saca el lugar y la hora:
+   "Sáb — Metrocentro (09:00-11:00) · 10:30" → { lugar: 'Metrocentro', hora: '10:30' } */
+function lugarYHora(punto: string): { lugar: string; hora: string } {
+  const t = String(punto || '');
+  const hm = t.match(/[·•]\s*([0-9]{1,2}):([0-9]{2})/);
+  const hora = hm ? String(hm[1]).padStart(2, '0') + ':' + hm[2] : '';
+  let lugar = '';
+  const lm = t.match(/—\s*([^()]+?)\s*\(/);
+  if (lm) lugar = lm[1].trim();
+  else lugar = t.split('(')[0].replace(/^[^—]*—\s*/, '').replace(/\s*·.*$/, '').trim();
+  if (/c807|domicilio|coordinar/i.test(lugar)) lugar = '';
+  return { lugar, hora };
+}
+
+/* Si el pedido se cae, el turno vuelve a quedar libre */
+async function liberarTurno(reference: string) {
+  try {
+    await supabase.from('turnos_reservas').delete().eq('reference', reference);
+    await supabase.from('bloques_dia').delete().eq('reference', reference);
+  } catch (_e) { /* no bloquea */ }
+}
+
 /* Fecha real de la entrega a partir del punto ("Mié — Metrocentro…" / "Sáb — …").
    REGLA: nunca se agenda con menos de 24 h, así que la entrega de mañana no existe:
    se pasa a la semana siguiente. Misma regla que ve la clienta en el checkout. */
@@ -360,6 +383,41 @@ Deno.serve(async (req) => {
   // ------------------------------------------------------------ 6) REFERENCIA
   const referencia = nuevaReferencia();
 
+  // ------------------------------------- 6-bis) RESERVAR BLOQUE Y TURNO
+  // La ruta es una sola: si otra clienta ya fijó la mañana de ese día en otro
+  // lugar, este pedido no puede ocuparla. Se reserva antes de crear nada.
+  const fechaTurno = fechaEntregaSV(String(punto || ''));
+  const { lugar: lugarTurno, hora: horaTurno } = lugarYHora(String(punto || ''));
+  let reservaTurno: Record<string, unknown> | null = null;
+  if (fechaTurno && lugarTurno && horaTurno) {
+    const { data: tk, error: errTk } = await supabase.rpc('tomar_turno', {
+      p_reference: referencia,
+      p_fecha: fechaTurno,
+      p_lugar: lugarTurno,
+      p_hora: horaTurno,
+      p_capacidad: 2,
+    });
+    if (errTk) return json({ ok: false, error: 'No pudimos revisar el horario. Probá de nuevo 🙏' }, 500);
+    reservaTurno = (tk || null) as Record<string, unknown> | null;
+    if (reservaTurno && reservaTurno.ok === false) {
+      const motivo = String(reservaTurno.motivo || '');
+      if (motivo === 'bloque_ocupado') {
+        return json({
+          ok: false, motivo: 'bloque_ocupado',
+          error: 'Ese día ya está agendado en ' + String(reservaTurno.lugar || 'otro punto') +
+                 '. Elegí otro bloque u otra fecha 🙏',
+        }, 409);
+      }
+      if (motivo === 'turno_lleno') {
+        return json({ ok: false, motivo: 'turno_lleno', error: 'Ese horario se acaba de llenar. Elegí otro 🙏' }, 409);
+      }
+      if (motivo === 'hora_fuera') {
+        return json({ ok: false, motivo: 'hora_fuera', error: 'Esa hora no está dentro del bloque de entrega. Elegí otra 🙏' }, 409);
+      }
+      return json({ ok: false, motivo: motivo || 'sin_cupo', error: 'No pudimos reservar ese horario 🙏' }, 409);
+    }
+  }
+
   // ------------------------------------------------------------ 7) PEDIDO
   const qrToken = generarTokenQr();
   const pedido: Record<string, unknown> = {
@@ -424,7 +482,10 @@ Deno.serve(async (req) => {
   if (b.user_id) pedido.user_id = String(b.user_id);
 
   const { error: errIns } = await supabase.from('orders').insert(pedido);
-  if (errIns) return json({ ok: false, error: 'No pudimos guardar el pedido: ' + errIns.message }, 500);
+  if (errIns) {
+    await liberarTurno(referencia);
+    return json({ ok: false, error: 'No pudimos guardar el pedido: ' + errIns.message }, 500);
+  }
 
   // ------------------------------------------------- 8) APARTAR EL STOCK
   // Descuenta el stock de una sola vez (todo o nada). Si algo falla, se borra el pedido.
@@ -437,6 +498,7 @@ Deno.serve(async (req) => {
   const v = venta as Record<string, unknown> | null;
   if (errVenta || !v || v.ok === false) {
     await supabase.from('orders').delete().eq('reference', referencia);
+    await liberarTurno(referencia);
     const motivo = String(v?.motivo || (errVenta ? errVenta.message : ''));
     const idFallo = Number(v?.producto || 0);
     const nombreFallo = idFallo ? String(mapa.get(idFallo)?.name || 'un producto') : 'un producto';
@@ -481,6 +543,7 @@ Deno.serve(async (req) => {
         await supabase.rpc('devolver_stock', { p_id: it.id, p_qty: it.qty });
       }
       await supabase.from('orders').delete().eq('reference', referencia);
+      await liberarTurno(referencia);
       return json({ ok: false, error: 'No pudimos aplicar el cupón. Probá de nuevo 🙏', motivo: 'cupon_no_aplicado' }, 409);
     }
   }
