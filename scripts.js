@@ -1402,51 +1402,78 @@ async function marcarBloquesOcupados() {
     });
 }
 
-function renderPuntosCards() {
+async function renderPuntosCards() {
     const sel = $('checkout-point');
     const cont = $('puntos-cards');
     if (!sel || !cont) return;
-    const hoy = new Date();
-    const hoy0 = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
-    let html = '';
 
-    sel.querySelectorAll('optgroup').forEach(g => {
-        const etiqueta = g.label || '';
-        const bajo = etiqueta.toLowerCase();
-        const diaSemana = (bajo.includes('mié') || bajo.includes('mie')) ? 3
-                        : ((bajo.includes('sáb') || bajo.includes('sab')) ? 6 : null);
-        let fechaTxt = '';
-        if (diaSemana) {
-            const f = proximaFechaDia(diaSemana);
-            const dias = Math.round((f - hoy0) / 86400000);
-            fechaTxt = f.toLocaleDateString('es-SV', { weekday: 'long', day: 'numeric', month: 'long' });
-            if (dias === 1) fechaTxt += ' · ¡es mañana!';
-            else if (dias <= 3) fechaTxt += ' · en ' + dias + ' días';
-        }
+    cont.innerHTML = '<div class="puntos-cargando">Buscando los días con lugar…</div>';
+
+    /* Solo lo que de verdad tiene cupo: fechas concretas, con su sede y su
+       ventana. La base decide: una sede por bloque y una sede por día. */
+    let filas = [], sitios = [];
+    const sb = getSupabase();
+    if (sb) {
+        try {
+            const { data } = await sb.rpc('bloques_disponibles', { p_dias: 35 });
+            filas = Array.isArray(data) ? data : [];
+        } catch (e) { filas = []; }
+        try {
+            const { data } = await sb.from('lugares_entrega').select('nombre,direccion,maps_url,ciudad').eq('activo', true);
+            sitios = Array.isArray(data) ? data : [];
+        } catch (e) { sitios = []; }
+    }
+    const sitioDe = (nombre) => sitios.find(z => String(z.nombre || '').toLowerCase() === String(nombre || '').toLowerCase()) || {};
+    if (!filas.length) {
+        cont.innerHTML = '<div class="puntos-vacio">No hay días con lugar por ahora. Escribinos y te avisamos.</div>';
+        return;
+    }
+
+    const porFecha = {};
+    filas.forEach(f => {
+        if (Number(f.libres) <= 0) return;
+        (porFecha[f.fecha] = porFecha[f.fecha] || []).push(f);
+    });
+    const fechas = Object.keys(porFecha).sort().slice(0, 10);
+    const NOMBRE = { 3: 'Mié', 6: 'Sáb' };
+
+    let html = '';
+    fechas.forEach(f => {
+        const d = new Date(f + 'T12:00:00');
+        const tit = d.toLocaleDateString('es-SV', { weekday: 'long', day: 'numeric', month: 'long' });
+        const resto = Math.round((d - new Date(new Date().toDateString())) / 86400000);
+        const cuando = resto === 2 ? 'pasado mañana' : (resto <= 7 ? 'en ' + resto + ' días' : '');
+        const opciones = porFecha[f]
+            .sort((a, b) => String(a.desde).localeCompare(String(b.desde)))
+            .map(x => {
+                const desde = String(x.desde).slice(0, 5), hasta = String(x.hasta).slice(0, 5);
+                const diaCorto = NOMBRE[d.getDay()] || d.toLocaleDateString('es-SV', { weekday: 'short' });
+                const valor = diaCorto + ' — ' + x.lugar + ' (' + desde + '-' + hasta + ')';
+                const sitio = sitioDe(x.lugar);
+                const titulo = sitio.ciudad ? x.lugar + ' — ' + sitio.ciudad : x.lugar;
+                const addr = sitio.direccion
+                    ? `<small class="punto-card__dir">🏠 ${sitio.direccion}</small>` : '';
+                const mapa = sitio.maps_url
+                    ? `<a class="punto-card__mapa" href="${sitio.maps_url}" target="_blank" rel="noopener"
+                          onclick="event.stopPropagation()">🗺️ Ver en Google Maps</a>` : '';
+                return `<button type="button" class="punto-card" data-fecha="${f}"
+                            data-maps="${sitio.maps_url || ''}"
+                            data-valor="${valor.replace(/"/g, '&quot;')}" onclick="elegirPunto(this)">
+                    <span class="punto-card__check">📍</span>
+                    <span class="punto-card__txt">
+                        <strong>${titulo}</strong>
+                        <small>🕒 ${desde} a ${hasta} · ${x.libres} turnos libres · 🚚 Entrega gratis</small>
+                        ${addr}${mapa}
+                    </span></button>`;
+            }).join('');
         html += `<div class="puntos-dia">
             <div class="puntos-dia__cabecera">
-                <span class="puntos-dia__titulo">${etiqueta}</span>
-                ${fechaTxt ? `<span class="puntos-dia__fecha">${fechaTxt}</span>` : ''}
+                <span class="puntos-dia__titulo">${tit}</span>
+                ${cuando ? `<span class="puntos-dia__fecha">${cuando}</span>` : ''}
             </div>
-            <div class="puntos-dia__opciones">`;
-
-        g.querySelectorAll('option').forEach(o => {
-            const partes = (o.textContent || '').split('·');
-            const lugar = (partes[0] || '').trim();
-            const hora = (partes[1] || '').trim();
-            const activo = o.value === sel.value;
-            html += `<button type="button" class="punto-card${activo ? ' punto-card--activo' : ''}"
-                        data-valor="${o.value.replace(/"/g, '&quot;')}" onclick="elegirPunto(this)">
-                <span class="punto-card__check">${activo ? '✅' : '📍'}</span>
-                <span class="punto-card__txt">
-                    <strong>${lugar}</strong>
-                    <small>🕒 ${hora || 'horario a elegir'} · 🚚 Entrega gratis</small>
-                </span>
-            </button>`;
-        });
-        html += `</div></div>`;
+            <div class="puntos-dia__opciones">${opciones}</div>
+        </div>`;
     });
-    marcarBloquesOcupados();
     cont.innerHTML = html;
 }
 
@@ -1508,7 +1535,7 @@ async function marcarHorasLlenas() {
     const esMie = /mi[eé]/i.test(valor);
     if (!esSab && !esMie) return;
     const lugar = (valor.split('—')[1] || '').split('(')[0].trim();
-    const fecha = fechaISO(proximaFechaDia(esSab ? 6 : 3));
+    const fecha = sel.dataset.fecha || fechaISO(proximaFechaDia(esSab ? 6 : 3));
     const sb = getSupabase();
     if (!sb || !lugar) return;
     let llenas = new Set();
@@ -1545,11 +1572,17 @@ function puntoElegido() {
 function elegirPunto(btn) {
     const sel = $('checkout-point');
     if (!sel || !btn) return;
-    if (btn.dataset.ocupado === '1') {
-        showToast('🚫 Ese día la ruta ya está en ese punto. Elegí el otro bloque u otra fecha');
-        return;
+    const valor = btn.dataset.valor;
+    const existe = [...sel.options].some(o => o.value === valor);
+    if (!existe) {
+        const opt = document.createElement('option');
+        opt.value = valor;
+        opt.textContent = valor;
+        if (btn.dataset.maps) opt.setAttribute('data-maps', btn.dataset.maps);
+        sel.appendChild(opt);
     }
-    sel.value = btn.dataset.valor;
+    sel.value = valor;
+    if (btn.dataset.fecha) sel.dataset.fecha = btn.dataset.fecha;
     if (typeof showPointWhatsApp === 'function') showPointWhatsApp();
     if (typeof renderHorasPuntos === 'function') renderHorasPuntos();
     document.querySelectorAll('.punto-card').forEach(b => {
@@ -4432,6 +4465,7 @@ async function cashCheckout() {
                         'Authorization': 'Bearer ' + SUPABASE_ANON_KEY
                     },
                     body: JSON.stringify({
+                        fecha: (function () { const el = $('checkout-point'); return (el && el.dataset && el.dataset.fecha) || null; })(),
                         items: items.map(i => ({ id: i.id, qty: i.qty || 1, talla: i.size || null })),
                         cliente: {
                             nombre: name,
@@ -4456,7 +4490,8 @@ async function cashCheckout() {
                             detalle: (document.getElementById('checkout-conocio-detalle') || {}).value || null
                         },
                         sesion_token: await sesionDeCuenta(),
-                        entrega: { tipo: 'retiro-punto', punto: punto },
+                        entrega: { tipo: 'retiro-punto', punto: punto,
+                                   fecha: (function () { const el = $('checkout-point'); return (el && el.dataset && el.dataset.fecha) || null; })() },
                         codigo: codigoEnviado(),
                         factura: {
                             tipo: facTipo,

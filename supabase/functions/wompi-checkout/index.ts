@@ -39,6 +39,31 @@ async function usuarioDeToken(token: string): Promise<string> {
   }
 }
 
+// ===== FECHA DE ENTREGA =====
+// La clienta elige un día concreto en el checkout (regla de las 24 h).
+// Si no viene, se calcula con el día de la semana del punto.
+function fechaDeEntrega(datos: any): string | null {
+  const punto = String(datos?.delivery_point || '').toLowerCase();
+  const esMie = /mi[eé]|miercoles/.test(punto);
+  const esSab = /s[aá]b|sabado/.test(punto);
+  if (!esMie && !esSab) return null;
+
+  const sv = new Date(Date.now() - 6 * 3600 * 1000);
+  const hoy = Date.UTC(sv.getUTCFullYear(), sv.getUTCMonth(), sv.getUTCDate());
+
+  const pedida = String(datos?.fecha || datos?.fecha_entrega || datos?.entrega?.fecha || '');
+  if (/^\d{4}-\d{2}-\d{2}$/.test(pedida)) {
+    const d = Date.parse(pedida + 'T12:00:00Z');
+    if (!isNaN(d) && d >= hoy + 2 * 86400000) return pedida;
+  }
+
+  const dia = esMie ? 3 : 6;
+  let dif = (dia - new Date(hoy).getUTCDay() + 7) % 7;
+  if (dif === 0) dif = 7;
+  if (dif < 2) dif += 7;
+  return new Date(hoy + dif * 86400000).toISOString().slice(0, 10);
+}
+
 // ===== FASE 1 ENTREGAS: alta unificada de despachos =====
 // Único punto de creación (webhook aprobado + efectivo vía /create-despachos).
 // IDEMPOTENTE: si ya existen despachos para la orden, no duplica (Wompi reintenta ante timeout).
@@ -69,7 +94,7 @@ async function crearDespachos(ref: string, items: any[], datos: any) {
       imagen_url: item.image || item.imagen || null,
       metodo_entrega: datos.delivery_type || 'retiro-punto',
       destino: datos.delivery_point || null,
-      fecha_programada: null,
+      fecha_programada: fechaDeEntrega(datos),
       // ⚠️ 2026-09-18: antes decía 'pendiente_confirmacion' (con guion bajo) y el panel
       // usa 'pendiente-preparacion' → esa tarjeta no aparecía en la lista de preparación.
       estado_logistico: 'pendiente-preparacion',

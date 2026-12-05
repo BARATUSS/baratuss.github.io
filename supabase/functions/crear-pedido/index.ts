@@ -119,14 +119,23 @@ async function liberarTurno(reference: string) {
 /* Fecha real de la entrega a partir del punto ("Mié — Metrocentro…" / "Sáb — …").
    REGLA: nunca se agenda con menos de 24 h, así que la entrega de mañana no existe:
    se pasa a la semana siguiente. Misma regla que ve la clienta en el checkout. */
-function fechaEntregaSV(punto: string): string | null {
+function fechaEntregaSV(punto: string, pedida?: string): string | null {
   const t = String(punto || '').toLowerCase();
   const esMie = /mi[eé]|miercoles/.test(t);
   const esSab = /s[aá]b|sabado/.test(t);
   if (!esMie && !esSab) return null;                 // C807 / domicilio / coordinar
-  const dia = esMie ? 3 : 6;
+
   const sv = new Date(Date.now() - 6 * 3600 * 1000); // hora de El Salvador
   const hoy = Date.UTC(sv.getUTCFullYear(), sv.getUTCMonth(), sv.getUTCDate());
+
+  /* Si la clienta eligió un día concreto en el checkout, ese día manda
+     (siempre que respete la regla de las 24 h). */
+  if (pedida && /^\d{4}-\d{2}-\d{2}$/.test(pedida)) {
+    const d = Date.parse(pedida + 'T12:00:00Z');
+    if (!isNaN(d) && d >= hoy + 2 * 86400000) return pedida;
+  }
+
+  const dia = esMie ? 3 : 6;
   let dif = (dia - new Date(hoy).getUTCDay() + 7) % 7;
   if (dif === 0) dif = 7;                            // siempre la próxima ocurrencia
   if (dif < 2) dif += 7;                             // mañana no se puede
@@ -386,7 +395,7 @@ Deno.serve(async (req) => {
   // ------------------------------------- 6-bis) RESERVAR BLOQUE Y TURNO
   // La ruta es una sola: si otra clienta ya fijó la mañana de ese día en otro
   // lugar, este pedido no puede ocuparla. Se reserva antes de crear nada.
-  const fechaTurno = fechaEntregaSV(String(punto || ''));
+  const fechaTurno = fechaEntregaSV(String(punto || ''), String(b.fecha || ent.fecha || ''));
   const { lugar: lugarTurno, hora: horaTurno } = lugarYHora(String(punto || ''));
   let reservaTurno: Record<string, unknown> | null = null;
   if (fechaTurno && lugarTurno && horaTurno) {
@@ -511,7 +520,7 @@ Deno.serve(async (req) => {
   // El disparador crea el despacho sin fecha; acá se le pone el día que
   // corresponde al punto (miércoles o sábado), respetando las 24 h.
   try {
-    const fechaEntrega = fechaEntregaSV(String(punto || ''));
+    const fechaEntrega = fechaEntregaSV(String(punto || ''), String(b.fecha || ent.fecha || ''));
     if (fechaEntrega) {
       await supabase.from('despachos').update({ fecha_programada: fechaEntrega }).eq('order_reference', referencia);
     }

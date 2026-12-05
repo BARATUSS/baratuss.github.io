@@ -1474,3 +1474,12 @@ ul { list-style: none; }
 .rp-edad__opt--on { border-color: #ff9686 !important; background: #fff4f1 !important; color: #b9453a !important;
     box-shadow: 0 3px 12px rgba(255,150,134,.22); }
 .rp-edad__opt input { accent-color: #ff9686; width: 18px; height: 18px; margin: 0; }
+
+/* ===== Fechas del checkout: sede, ciudad, dirección y mapa ===== */
+.puntos-cargando, .puntos-vacio { font-size: .86rem; color: #8b7c79; padding: 10px 4px; }
+.punto-card__dir { display: block; margin-top: 3px; color: #8b7c79; font-size: .78rem; line-height: 1.35; }
+.punto-card__mapa {
+    display: inline-block; margin-top: 5px; font-size: .76rem; font-weight: 600;
+    color: #0f766e; text-decoration: none; border-bottom: 1px dotted #0f766e;
+}
+.punto-card__mapa:hover { color: #0b5c56; }
