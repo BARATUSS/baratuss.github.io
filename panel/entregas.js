@@ -447,13 +447,28 @@
     });
 
     $('btnClose').addEventListener('click', openCloseStop);
-    $('btnRefresh').addEventListener('click', () => {
+    $('btnRefresh').addEventListener('click', async () => {
+        /* En modo real el botón tiene que VOLVER A LEER LA BASE. Antes re-sembraba
+           los pedidos de ejemplo (Store.initOrders) y borraba lo que se acababa de
+           cargar: por eso al actualizar "desaparecía" todo. */
+        if (typeof window.__recargar === 'function') {
+            try { await window.__recargar(); toast('Actualizado', 'ok'); }
+            catch (e) { toast('✕ No se pudo actualizar: ' + (e && e.message ? e.message : 'revisá la conexión'), 'err'); }
+            return;
+        }
         Store.initOrders();
         const s = Store.stop(stopId);
         if (!s) stopId = pickStop();
         render();
         toast('Actualizado', 'ok');
     });
+
+    /* Para que la página pueda repintar sin volver a sembrar ejemplos */
+    window.__pintarReparto = () => {
+        const s = Store.stop(stopId);
+        if (!s) stopId = pickStop();
+        render();
+    };
 
     /* Cambios hechos en el admin (otra pestaña) se reflejan acá */
     window.addEventListener('storage', (e) => {

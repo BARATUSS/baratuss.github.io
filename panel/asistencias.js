@@ -42,7 +42,19 @@
 
         estado(ref) {
             const d = this.de(ref);
-            return d ? d.estado : '';
+            if (d && d.estado) return d.estado;
+            /* La confirmación de verdad vive en la base (bitácora del paquete).
+               Si este teléfono nunca la marcó, se lee de ahí: antes la pantalla
+               decía "Esperando ✅" y no dejaba entregar aunque la clienta hubiera
+               confirmado. */
+            try {
+                const o = (window.Store && typeof Store.order === 'function') ? Store.order(ref) : null;
+                if (o) {
+                    if (o.state === 'entregado') return 'ok';
+                    if (o.confirmado === 'si') return 'ok';
+                }
+            } catch (e) { }
+            return '';
         },
 
         reagendas(ref) {

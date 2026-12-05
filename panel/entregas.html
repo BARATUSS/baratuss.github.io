@@ -13,7 +13,7 @@
 
 <header class="top">
     <div class="top__row">
-        <span class="brand">BARATUSS · ENTREGA</span>
+        <span class="brand">BARATUSS · ENTREGA <small style="font-weight:600;opacity:.55">vE</small></span>
         <div class="top__links">
             <a href="index.html">Panel</a>
             <a href="#" id="btnSesion" title="Entrar con la cuenta de administración">🔑</a>
@@ -95,10 +95,10 @@
     window.PANEL_MODO_DEFECTO = 'real';
     window.__sb = window.supabase.createClient('https://lizybztwnlrlvsrmgnug.supabase.co', 'sb_publishable_m85uJKNu8Izi5ujT8ukWWQ_XvEMOToA');
 </script>
-<script src="store.js?v=20261205d"></script>
-<script src="real.js?v=20261205d"></script>
-<script src="asistencias.js?v=20261205d"></script>
-<script src="entregas.js?v=20261205d"></script>
+<script src="store.js?v=20261205e"></script>
+<script src="real.js?v=20261205e"></script>
+<script src="asistencias.js?v=20261205e"></script>
+<script src="entregas.js?v=20261205e"></script>
 <script>
     document.addEventListener('DOMContentLoaded', async () => {
         /* Reparto SIEMPRE trabaja sobre la base real: acá se entregan paquetes
@@ -114,10 +114,16 @@
 
         async function cargarTodo() {
             await REAL.cargar();
-            const b = document.getElementById('btnRefresh') || document.getElementById('codeGo');
-            if (b) setTimeout(() => b.click(), 150);
+            if (window.__pintarReparto) window.__pintarReparto();
             mostrarDiag();
         }
+
+        /* Lo que hace el botón Actualizar: volver a leer la base, nunca re-sembrar
+           pedidos de ejemplo. */
+        window.__recargar = async () => {
+            if (window.__repartoPin) return cargarConPin(window.__repartoPin);
+            return cargarTodo();
+        };
 
         /* Rastro visible: con qué cuenta está leyendo y cuántos pedidos trajo.
            Sin esto no hay forma de saber por qué una pantalla sale vacía. */
@@ -127,7 +133,7 @@
             const s = REAL.sesionGuardada ? REAL.sesionGuardada() : null;
             const os = typeof Store !== 'undefined' && Store.orders ? (typeof Store.orders === 'function' ? Store.orders() : Store.orders) : [];
             const email = window.__repartoPin ? ('código de reparto') : ((s && s.email) ? s.email : 'ninguna');
-            d.textContent = 'v2026-12-05d · Sesión: ' + email + ' · pedidos leídos: ' + (os ? os.length : 0) +
+            d.textContent = 'v2026-12-05e · Sesión: ' + email + ' · pedidos leídos: ' + (os ? os.length : 0) +
                 (REAL.ultimoError ? ' · último error: ' + REAL.ultimoError : '');
         }
 
@@ -158,8 +164,7 @@
             Store.hydrate(m);
             try { REAL.aplicarNegocio(m); } catch (e) { }
             try { localStorage.setItem(CLAVE_PIN, pin); } catch (e) { }
-            const b = document.getElementById('btnRefresh') || document.getElementById('codeGo');
-            if (b) setTimeout(() => b.click(), 150);
+            if (window.__pintarReparto) window.__pintarReparto();
             mostrarDiag();
         }
 
@@ -224,6 +229,13 @@
                 return false;
             }
         }
+
+        /* El código puede venir en el enlace (?pin=6285): se guarda y no se
+           vuelve a pedir nunca en este teléfono. */
+        try {
+            const q = new URL(location.href).searchParams.get('pin');
+            if (q) localStorage.setItem(CLAVE_PIN, q.trim());
+        } catch (e) { }
 
         /* Orden: 1) código de reparto guardado, 2) sesión de administración, 3) pedir entrada. */
         let ok = false;
