@@ -50,6 +50,7 @@
     <button id="btnClose">Cerrar parada</button>
     <button class="primary" id="btnRefresh">↻ Actualizar</button>
 </div>
+<div id="diag" style="font-size:.68rem;color:#9a9a9a;padding:2px 14px 10px;text-align:center"></div>
 
 <!-- Hoja de confirmación / acciones -->
 <div class="sheet-bg" id="sheetBg">
@@ -111,6 +112,28 @@
             await REAL.cargar();
             const b = document.getElementById('btnRefresh') || document.getElementById('codeGo');
             if (b) setTimeout(() => b.click(), 150);
+            mostrarDiag();
+        }
+
+        /* Rastro visible: con qué cuenta está leyendo y cuántos pedidos trajo.
+           Sin esto no hay forma de saber por qué una pantalla sale vacía. */
+        function mostrarDiag() {
+            const d = document.getElementById('diag');
+            if (!d) return;
+            const s = REAL.sesionGuardada ? REAL.sesionGuardada() : null;
+            const os = typeof Store !== 'undefined' && Store.orders ? (typeof Store.orders === 'function' ? Store.orders() : Store.orders) : [];
+            const email = (s && s.email) ? s.email : 'ninguna';
+            d.textContent = 'Sesión: ' + email + ' · pedidos leídos: ' + (os ? os.length : 0) +
+                (REAL.ultimoError ? ' · último error: ' + REAL.ultimoError : '');
+        }
+
+        function limpiarSesiones() {
+            try { localStorage.removeItem(REAL.CLAVE_SESION); } catch (e) { }
+            try {
+                Object.keys(localStorage)
+                    .filter(k => /^sb-.*auth-token/.test(k))
+                    .forEach(k => localStorage.removeItem(k));
+            } catch (e) { }
         }
 
         async function entrar() {
@@ -121,6 +144,7 @@
             if (!correo || !clave) { err.textContent = 'Completá el correo y la contraseña.'; return; }
             btn.disabled = true; btn.textContent = 'Entrando…';
             try {
+                limpiarSesiones();
                 await REAL.login(correo, clave);
                 await cargarTodo();
                 caja.hidden = true;
@@ -155,8 +179,9 @@
 
         const activa = await sesionSirve();
         if (!activa) {
-            try { localStorage.removeItem(REAL.CLAVE_SESION); } catch (e) { }
+            limpiarSesiones();
             caja.hidden = false;
+            mostrarDiag();
             document.getElementById('leEmail').focus();
             return;
         }
