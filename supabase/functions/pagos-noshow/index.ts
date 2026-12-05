@@ -562,6 +562,22 @@ async function avisarLista(tel: string, texto: string, boton: string, filas: { i
 async function proximasEntregas(): Promise<{ fecha: string; lugar: string; desde: string; hasta: string }[]> {
   /* REGLA: no se agenda con menos de 24 h. Reagendar para mañana no se ofrece:
      se muestra desde pasado mañana en adelante (miércoles o sábado). */
+  /* Se pregunta a la base qué bloques están libres: respeta las 24 h, la
+     ruta (un lugar por bloque, el primero que llegó manda) y que el bloque
+     no esté lleno. Si la función no respondiera, se cae al cálculo simple. */
+  const { data: bloques, error: errBloques } = await supabase.rpc('bloques_disponibles', { p_dias: 21 });
+  if (!errBloques && Array.isArray(bloques) && bloques.length) {
+    const out = (bloques as Record<string, unknown>[])
+      .filter(b => Number(b.libres || 0) > 0)
+      .map(b => ({
+        fecha: String(b.fecha),
+        lugar: String(b.lugar),
+        desde: String(b.desde || '').slice(0, 5),
+        hasta: String(b.hasta || '').slice(0, 5),
+      }));
+    if (out.length) return out.slice(0, 10);
+  }
+
   const hoy = sumarDias(fechaSV(), 2);
   const limite = sumarDias(hoy, 8);
   const { data: dias } = await supabase.from('entregas_dias').select('fecha')
@@ -635,6 +651,12 @@ async function cerrarNoShow(reference: string, inc: any, motivoCliente: string, 
   await notaDespacho(reference, (esPrueba ? '🧪 PRUEBA · ' : '') + '❌ Cancelado · motivo: ' + (motivoCliente || 'sin motivo') + ' · por ' + quien);
   if (!esPrueba) {
     await supabase.rpc('cerrar_pedido_sin_venta', { p_ref: reference, p_motivo: 'cancelado' });
+    /* Al cancelar se libera el turno y, si ese pedido era el dueño del bloque,
+       el bloque queda libre para que otra clienta pueda agendar ese día. */
+    try {
+      await supabase.from('turnos_reservas').delete().eq('reference', reference);
+      await supabase.from('bloques_dia').delete().eq('reference', reference);
+    } catch (_e) { /* no bloquea la cancelación */ }
   } else {
     /* Prueba: se marca cancelado para ver los mensajes, pero el stock NO se toca
        (así se puede anular y el pedido vuelve tal cual estaba). */
@@ -938,6 +960,31 @@ async function opcionNoShow(incidencia_id: number, opcion: string, textoLibre = 
 
     /* Se actualizan los campos SIN tocar notas y el historial se escribe aparte,
        para no borrar lo que ya tenía el paquete. */
+    /* Se reserva el turno ANTES de mover nada: la ruta es una sola y la
+       clienta anterior pudo haber tomado ese bloque. */
+    const { data: tk } = await supabase.rpc('tomar_turno', {
+      p_reference: o.reference,
+      p_fecha: fecha,
+      p_lugar: lugar,
+      p_hora: hora,
+      p_capacidad: 2,
+    });
+    if (tk && (tk as Record<string, unknown>).ok === false) {
+      const ocupado = String((tk as Record<string, unknown>).motivo || '') === 'bloque_ocupado';
+      const otras = await proximasEntregas();
+      await avisarLista(tel,
+        ocupado
+          ? 'Uy, ese día la ruta ya quedó en otro punto 🙏 Elegí otra de estas:'
+          : 'Ese horario se acaba de llenar 🙏 Elegí otra de estas:',
+        'Ver fechas', otras.map(x => ({
+          id: 'F|' + x.fecha + '|' + x.lugar,
+          title: fechaLarga(x.fecha) + ' · ' + x.lugar,
+          description: x.desde + ' a ' + x.hasta,
+        })), { correo: o.customer_email || undefined, asunto: 'Elegí tu nueva entrega', ref: o.reference, etiqueta: 'MRAC-OCUPADO' });
+      await supabase.from('incidencias_entrega').update({ estado: 'eligiendo_fecha', datos }).eq('id', inc.id);
+      return json({ ok: true, paso: 'eligiendo_fecha_otra_vez' });
+    }
+
     await supabase.from('despachos').update({
       fecha_programada: fecha, destino, estado_logistico: 'pendiente-preparacion',
       prioridad: true, reprogramado_de: 'no-show', updated_at: ahora,
