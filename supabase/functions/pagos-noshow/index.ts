@@ -802,6 +802,15 @@ async function opcionNoShow(incidencia_id: number, opcion: string, textoLibre = 
     return json({ ok: true, paso: 'menu_otra_vez' });
   }
 
+  /* Se puede arrepentir en cualquier paso: si estando en fechas/horas dice cancelar, se cambia */
+  if (esCancelar && (estado === 'eligiendo_fecha' || estado === 'eligiendo_hora')) {
+    await supabase.from('incidencias_entrega').update({ estado: 'motivo_cancelacion', datos }).eq('id', inc.id);
+    await avisarLista(tel, 'Lamentamos que quieras cancelar tu pedido 😔\n\n*Dejanos conocer el motivo de tu cancelación:*',
+      'Ver motivos', MOTIVOS.map((m, i) => ({ id: 'M|' + i, title: m.slice(0, 24), description: m.length > 24 ? m : '' })),
+      { correo: o.customer_email || undefined, asunto: '¿Nos contás por qué?', ref: o.reference, etiqueta: 'MCCA' });
+    return json({ ok: true, paso: 'motivo_cancelacion' });
+  }
+
   /* ── paso 2a: eligió fecha y lugar ── */
   if (estado === 'eligiendo_fecha') {
     if (!op.startsWith('F|')) return json({ ok: false, error: 'esperaba una fecha' }, 400);
