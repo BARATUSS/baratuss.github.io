@@ -834,6 +834,23 @@ serve(async (req) => {
               const opcionId = String(msg.interactive?.list_reply?.id || msg.interactive?.button_reply?.id || '');
               const CONT_URL = 'https://lizybztwnlrlvsrmgnug.functions.supabase.co/contingencia';
               const PAGOS_URL = 'https://lizybztwnlrlvsrmgnug.functions.supabase.co/pagos-noshow';
+              /* NO-SHOW: si la clienta tiene un caso abierto, TODO lo que escribe oprime
+                 se resuelve ahí (reagendar por fechas y horas, o cancelar con motivo). */
+              try {
+                const { data: casosNS } = await supabase.from('incidencias_entrega')
+                  .select('id, estado').eq('customer_phone', t8).eq('tipo', 'no_show')
+                  .in('estado', ['esperando_cliente', 'eligiendo_fecha', 'eligiendo_hora', 'motivo_cancelacion', 'confirmar_cancelacion'])
+                  .order('id', { ascending: false }).limit(1);
+                if (casosNS && casosNS.length) {
+                  await fetch(PAGOS_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '') },
+                    body: JSON.stringify({ accion: 'noshow_opcion', incidencia_id: casosNS[0].id, opcion: opcionId, texto: String(texto || '').slice(0, 200) }),
+                  });
+                  continue;
+                }
+              } catch (eNS) { console.log('error noshow router', String(eNS)); }
+
               const llamarCont = async (payload: Record<string, unknown>) => {
                 try {
                   const r = await fetch(CONT_URL, {
@@ -930,32 +947,7 @@ serve(async (req) => {
                 if (abiertas && abiertas.length) {
                   const caso = abiertas[0];
 
-                  // (b2) MENÚ DEL NO_SHOW (plan 3): 1 reprogramar · 2 cancelar · 3 hablar con Cindy/crédito
-                  if (String(caso.tipo) === 'no_show') {
-                    const opNS = (/^1\b/.test(limpio) || limpio.includes('reagend') || limpio.includes('guard') || limpio.includes('proximo') || limpio.includes('próximo')) ? '1'
-                      : (/^2\b/.test(limpio) || limpio.includes('cancel') || limpio.includes('devolu') || limpio.includes('ya no')) ? '2'
-                      : (/^3\b/.test(limpio) || limpio.includes('hablar') || limpio.includes('llamar') || limpio.includes('credito') || limpio.includes('crédito') || limpio.includes('saldo')) ? '3'
-                      : '';
-                    if (opNS) {
-                      try {
-                        await fetch(PAGOS_URL, {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '') },
-                          body: JSON.stringify({ accion: 'noshow_opcion', incidencia_id: caso.id, opcion: opNS }),
-                        });
-                      } catch (eNS) { console.log('error noshow opcion', String(eNS)); }
-                      await responderWhatsApp(t8, opNS === '3'
-                        ? '¡Listo! 🙌 Cindy te escribe en un ratito 💛'
-                        : (opNS === '1'
-                          // CASO 1 (22-sep-2026): al reprogramar se le confirma con prioridad ⭐
-                          ? '¡Listo! ✅ Te lo guardamos con *prioridad* ⭐ para la próxima entrega.\n\n'
-                            + 'Te aviso por acá el *día y el punto* exactos 💛\n'
-                            + '_(Si querés cambiarlo de punto, decime y lo vemos 🙂)_'
-                          : '¡Recibido! 🙌 Ya lo estoy coordinando — te confirmo en un ratito 💛'));
-                      await avisarTelegram('🚫 Cliente eligió la opción *' + opNS + '* en el caso NO-SHOW #' + caso.id);
-                      continue;
-                    }
-                  }
+                  // (b2) el NO-SHOW ya se resolvió arriba, con sus pasos
 
                   // (b3) AJUSTE DE PEDIDO (escenario 3): 1 = devolución · 2 = crédito
                   if (String(caso.tipo) === 'ajuste') {

@@ -37,8 +37,10 @@ const CINDY_WA = '50376626575';          // avisos directos a Cindy
 const CONTACTO_CINDY = '7662-6575';      // número que se le pasa al cliente (menú no-show)
 const TEL_NEGOCIO = '6285-2631';
 const HORAS_VENCE = 48;                  // regla de Cindy: 48 horas
-const WOMPI_CLIENT_ID = 'ad59dd3e-5c32-476d-a864-4ff719f4e7b1';
-const WOMPI_CLIENT_SECRET = '9c96e9c3-6a03-464d-90e1-c9e585686cc9';
+/* Las credenciales de Wompi NUNCA van en el código (el repo es público):
+   se leen de los secretos del proyecto. */
+const WOMPI_CLIENT_ID = Deno.env.get('WOMPI_CLIENT_ID') || '';
+const WOMPI_CLIENT_SECRET = Deno.env.get('WOMPI_CLIENT_SECRET') || '';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -421,68 +423,31 @@ async function revisar() {
     await supabase.from('carritos_abandonados').delete().lt('borrar_en', new Date().toISOString());
   } catch (e) { log.push('err carritos: ' + String(e).slice(0, 90)); }
 
-  // ── (4) NO_SHOW: recordatorio a las 2 h y cierre/aviso a las 48 h ───
+  // ── (4) NO_SHOW: recordatorio a las 2 h y cierre a las 48 h ───
   try {
     const { data: casos } = await supabase.from('incidencias_entrega')
-      .select('id, order_reference, customer_name, customer_phone, creado_en, estado, notas')
+      .select('id, order_reference, customer_name, customer_phone, creado_en, estado, notas, datos, intento')
       .eq('tipo', 'no_show')
-      .in('estado', ['esperando_cliente', 'esperando_cindy'])
+      .in('estado', ['esperando_cliente', 'esperando_cindy', 'eligiendo_fecha', 'eligiendo_hora', 'motivo_cancelacion', 'confirmar_cancelacion'])
       .order('id', { ascending: false })
-      .limit(30);
+      .limit(40);
 
     for (const c of casos || []) {
-      const nombre = primerNombre(c.customer_name);
       const horas = (Date.now() - new Date(c.creado_en).getTime()) / 3600000;
 
-      // Recordatorio amable a las 2 h (solo si hay ventana abierta: no queremos spam)
-      if (c.estado === 'esperando_cliente' && horas >= 2 && horas < HORAS_VENCE && !(c.notas || '').includes('NS-RECORD')) {
+      // Recordatorio amable a las 2 h (solo con ventana abierta: no queremos spam)
+      if (horas >= 2 && horas < HORAS_VENCE && !(c.notas || '').includes('NS-RECORD')) {
         if (await ventanaAbierta(c.customer_phone)) {
-          const e = await enviarTexto(c.customer_phone, 'Te dejo el mensaje de nuevo por si no lo viste 😊 ¿Te lo llevo al próximo Mié/Sáb, lo cancelamos, o preferís escribirme? 💛', 'NS-RECORD');
+          const e = await enviarTexto(c.customer_phone, 'Te dejo el mensaje de nuevo por si no lo viste 😊 ¿Te lo llevo a otro punto o lo cancelamos? 💛', 'NS-RECORD');
           if (e.wamid) await registrarSaliente(e.wamid, c.customer_phone, 'texto-libre', c.order_reference || '', 'recordatorio no-show');
         }
         await supabase.from('incidencias_entrega').update({ notas: ((c.notas || '') + '\n🔔 NS-RECORD ' + sello()).trim() }).eq('id', c.id);
       }
 
-      // A las 48 h sin respuesta
+      // A las 48 h sin respuesta: se cancela (y si pagó con tarjeta, se prepara la devolución)
       if (horas >= HORAS_VENCE) {
-        const { data: o } = await supabase.from('orders')
-          .select('reference, payment_status, status, total, customer_email, items, delivery_point')
-          .eq('reference', c.order_reference).maybeSingle();
-        if (!o) continue;
-        const pagado = ['pagado', 'aprobado'].includes(String(o.payment_status));
-
-        if (!pagado) {
-          // Efectivo: se cierra y el producto vuelve a la tienda (cuenta para la 2ª vez)
-          await supabase.rpc('cerrar_pedido_sin_venta', { p_ref: o.reference, p_motivo: 'no-retirado' });
-          await supabase.from('incidencias_entrega')
-            .update({ estado: 'no_retirado', resuelto_en: new Date().toISOString(), respuesta_cliente: 'sin_respuesta_48h' })
-            .eq('id', c.id);
-          const { data: cnt } = await supabase.rpc('no_shows_cliente', { p_telefono: c.customer_phone });
-          const veces = Number(cnt?.no_shows || 0) + 1;
-          await avisarTG('🚫 *No retiró y no respondió* (48 h)\n' + c.customer_name + ' · ' + c.customer_phone
-            + '\nPedido ' + o.reference + ' · $' + Number(o.total || 0).toFixed(2)
-            + '\n✅ El stock volvió a la tienda.'
-            + (veces >= 2 ? '\n\n⚠️ *Es la ' + veces + 'ª vez* → la próxima compra va con *pago adelantado con tarjeta* 💳' : ''));
-          await avisar(c.customer_phone, {
-            texto: 'Hola ' + nombre + ' 👋 Cerramos tu pedido *' + o.reference + '* porque no pudimos coordinar la entrega y el producto volvió a la tienda.\n\nSi lo querés, volvé a comprarlo cuando quieras 💛',
-            correo: o.customer_email || undefined, asunto: 'Tu pedido de BARATUSS volvió a la tienda',
-            html: htmlSimple('Cerramos tu pedido', 'Cerramos tu pedido ' + o.reference + ' porque no pudimos coordinar la entrega.\nEl producto volvió a la tienda — si lo querés, podés comprarlo de nuevo cuando quieras 💛'),
-            ref: o.reference, etiqueta: 'NS-CIERRE',
-          });
-          log.push('NS-CIERRE ' + o.reference);
-        } else {
-          // Ya pagó: NO se toca nada sin Cindy
-          await supabase.from('incidencias_entrega').update({ estado: 'esperando_cindy' }).eq('id', c.id);
-          if (!(c.notas || '').includes('NS-PAGADO')) {
-            const aviso = '💰 *Cliente PAGÓ y no retiró* (48 h sin respuesta)\n' + c.customer_name + ' · ' + c.customer_phone
-              + '\nPedido ' + o.reference + ' · $' + Number(o.total || 0).toFixed(2)
-              + '\n\nDecidí vos: guardarlo / devolverle el dinero / darle crédito.\nPodés hacerlo desde el panel → Contingencias.';
-            await avisarTG(aviso);
-            await enviarTexto(CINDY_WA, aviso, 'NS-PAGADO-48H');
-            await supabase.from('incidencias_entrega').update({ notas: ((c.notas || '') + '\n💰 NS-PAGADO ' + sello()).trim() }).eq('id', c.id);
-            log.push('NS-PAGADO ' + o.reference);
-          }
-        }
+        const r: any = await cerrarNoShow(String(c.order_reference), c, 'no respondió en 48 horas', 'automático');
+        if (r) log.push('NS-CIERRE ' + c.order_reference + (r.reembolso ? ' · devolución $' + r.reembolso.neto : ' · efectivo'));
       }
     }
   } catch (e) { log.push('err no-show: ' + String(e).slice(0, 90)); }
@@ -498,12 +463,221 @@ async function revisar() {
 // ========================================================================
 // ACCIONES
 // ========================================================================
-/* ──────────────────────────────────────────────────────────────
-   NO SHOW — se marca al CERRAR EL PUNTO (el panel manda la lista).
-   1er intento: se le manda el menú (reagendar / cancelar / hablar).
-   2do intento: se cancela. Si pagó con tarjeta se prepara la
-   devolución reteniendo el % de gastos de administración.
-   ────────────────────────────────────────────────────────────── */
+/* ══════════════════════════════════════════════════════════════
+   NO SHOW — flujo por pasos (mapa MNS → MRAC / MCCA → MCF)
+   MNS  : "no te presentaste, ¿qué querés hacer?"   [Reagendar][Cancelar]
+   MRAC : elige fecha y lugar de la próxima semana, después la hora
+   MCCA : motivo de la cancelación → confirma sí/no → MCF
+   ══════════════════════════════════════════════════════════════ */
+
+function sinAcentos(t: string): string {
+  return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+}
+
+function fechaSV(d = new Date()): string {
+  const sv = new Date(d.getTime() - 6 * 3600000);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return sv.getUTCFullYear() + '-' + p(sv.getUTCMonth() + 1) + '-' + p(sv.getUTCDate());
+}
+
+function sumarDias(iso: string, n: number): string {
+  const d = new Date(iso + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+const MES_CORTO = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const DIA_CORTO = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+const DIA_LARGO = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
+
+function fechaLarga(iso: string): string {
+  const d = new Date(iso + 'T12:00:00Z');
+  return DIA_CORTO[d.getUTCDay()] + ' ' + d.getUTCDate() + ' ' + MES_CORTO[d.getUTCMonth()];
+}
+
+function diaDe(iso: string): string {
+  return DIA_LARGO[new Date(iso + 'T12:00:00Z').getUTCDay()] || '';
+}
+
+/* Lista interactiva (hasta 10 filas) */
+async function enviarLista(tel: string, texto: string, boton: string, filas: { id: string; title: string; description?: string }[], etiqueta = ''): Promise<EnvioWA> {
+  if (!WA_TOKEN || !PHONE_ID) return { wamid: null, error: 'sin_token' };
+  try {
+    const r = await fetch('https://graph.facebook.com/v21.0/' + PHONE_ID + '/messages', {
+      method: 'POST', headers: { 'Authorization': 'Bearer ' + WA_TOKEN, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp', to: normalizarTel(tel), type: 'interactive',
+        interactive: {
+          type: 'list',
+          body: { text: texto },
+          action: {
+            button: boton.slice(0, 20),
+            sections: [{ title: 'Opciones', rows: filas.slice(0, 10).map(f => ({ id: f.id.slice(0, 200), title: f.title.slice(0, 24), description: String(f.description || '').slice(0, 72) })) }],
+          },
+        },
+      }),
+    });
+    const d = await r.json();
+    const wamid = d?.messages?.[0]?.id ? String(d.messages[0].id) : null;
+    const err = wamid ? '' : (esSinWhatsApp(d) || 'error_envio');
+    console.log('LISTA', etiqueta, '->', tel, wamid ? 'OK' : JSON.stringify(d).slice(0, 160));
+    return { wamid, error: err };
+  } catch (e) { console.log('error lista', String(e)); return { wamid: null, error: 'excepcion' }; }
+}
+
+async function avisarLista(tel: string, texto: string, boton: string, filas: { id: string; title: string; description?: string }[], opciones: { correo?: string; asunto?: string; html?: string; ref?: string; etiqueta: string }): Promise<string> {
+  if (tel && await ventanaAbierta(tel)) {
+    const e = await enviarLista(tel, texto, boton, filas, opciones.etiqueta);
+    if (e.wamid) { await registrarSaliente(e.wamid, tel, 'lista', opciones.ref || '', texto); return 'lista'; }
+  }
+  return await avisar(tel, { texto, correo: opciones.correo, asunto: opciones.asunto, html: opciones.html, ref: opciones.ref, etiqueta: opciones.etiqueta });
+}
+
+/* Próximas entregas: los días ya programados (1 semana) con los puntos que abren ese día */
+async function proximasEntregas(): Promise<{ fecha: string; lugar: string; desde: string; hasta: string }[]> {
+  const hoy = fechaSV();
+  const limite = sumarDias(hoy, 8);
+  const { data: dias } = await supabase.from('entregas_dias').select('fecha')
+    .gte('fecha', hoy).lte('fecha', limite).order('fecha', { ascending: true });
+  const { data: lugares } = await supabase.from('lugares_entrega')
+    .select('nombre, dia, hora_desde, hora_hasta, activo').eq('activo', true);
+  const out: { fecha: string; lugar: string; desde: string; hasta: string }[] = [];
+  for (const d of (dias || [])) {
+    const dia = diaDe(String(d.fecha));
+    for (const l of (lugares || [])) {
+      if (sinAcentos(l.dia) !== dia) continue;
+      out.push({ fecha: String(d.fecha), lugar: String(l.nombre || 'Punto'), desde: String(l.hora_desde || '').slice(0, 5), hasta: String(l.hora_hasta || '').slice(0, 5) });
+    }
+  }
+  return out.slice(0, 10);
+}
+
+function horasDe(desde: string, hasta: string): string[] {
+  const a = (desde || '09:00').split(':').map(Number);
+  const b = (hasta || '11:00').split(':').map(Number);
+  const out: string[] = [];
+  let m = (a[0] || 9) * 60 + (a[1] || 0);
+  const fin = (b[0] || 11) * 60 + (b[1] || 0);
+  while (m < fin && out.length < 10) {
+    out.push(String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'));
+    m += 30;
+  }
+  return out;
+}
+
+/* ── Mensajes del mapa ── */
+function msjNoShow(nombre: string, punto: string, intento: number, tope: number): string {
+  const ultima = intento >= tope;
+  return '¡Hola ' + nombre + '! 👋 Hoy te esperamos en ' + punto + ' y no pudimos verte 😔\n\n'
+    + '*No te presentaste a tu entrega.* ¿Qué querés hacer?'
+    + (ultima ? '\n\n⚠️ Esta es la *última oportunidad*: si no lo retirás, el pedido se cancela.' : '\n\nPodés *reagendar sin costo* una vez.');
+}
+
+const MOTIVOS = [
+  'No me alcanza el dinero / no puedo pagar ahora',
+  'Cambié de opinión, ya no lo quiero',
+  'Ya lo compré en otra tienda',
+  'La fecha de entrega no me sirve',
+  'Imprevisto, no puedo llegar al punto',
+  'El envío me sale caro',
+  'No era lo que esperaba (talla/color)',
+  'Se tardaron mucho en responder',
+  'Mejor lo cambio por otro producto',
+  'Otro (escribime el motivo)',
+];
+
+/* ── Cancelación (con o sin respuesta) ── */
+async function cerrarNoShow(reference: string, inc: any, motivoCliente: string, quien: string) {
+  const { data: o } = await supabase.from('orders')
+    .select('reference, customer_name, customer_phone, customer_email, total, payment_status, payment_method, status')
+    .eq('reference', reference).maybeSingle();
+  if (!o) return null;
+
+  const ps = String(o.payment_status || '').toLowerCase();
+  const pagado = ['pagado', 'aprobado', 'completado'].includes(ps);
+  const esTarjeta = /tarjeta|wompi|card|visa|master/.test(String(o.payment_method || '').toLowerCase()) || pagado;
+  const nombre = primerNombre(o.customer_name);
+  const ahora = new Date().toISOString();
+
+  const cfg = async (k: string, def: string) => {
+    const { data } = await supabase.from('config_operativa').select('valor').eq('clave', k).maybeSingle();
+    return String(data?.valor || def);
+  };
+  const pctRet = Math.max(0, Math.min(100, Number(await cfg('noshow_retencion_pct', '10')) || 0));
+
+  await supabase.rpc('cerrar_pedido_sin_venta', { p_ref: reference, p_motivo: 'cancelado' });
+  try {
+    await supabase.from('pedido_estado_historial').insert({
+      order_reference: reference, status: 'cancelado', payment_status: o.payment_status || null, changed_at: ahora,
+    });
+  } catch (_e) { /* el trigger ya lo escribe */ }
+
+  const bruto = Math.round(Number(o.total || 0) * 100) / 100;
+  const retenido = Math.round(bruto * pctRet) / 100;
+  const neto = Math.round((bruto - retenido) * 100) / 100;
+  let reembolso: any = null;
+
+  if (esTarjeta && bruto > 0) {
+    const { data: rb } = await supabase.from('reembolsos').insert({
+      order_reference: reference, incidencia_id: inc ? inc.id : null,
+      customer_name: o.customer_name, customer_phone: o.customer_phone,
+      monto: neto, monto_bruto: bruto, retencion_pct: pctRet, retencion_monto: retenido,
+      motivo: 'canceló por no show · ' + (motivoCliente || 'sin motivo') + ' · se retiene ' + pctRet + '% por gastos de administración',
+      metodo: 'wompi', estado: 'pendiente_ejecucion',
+      notas: 'Devolver $' + neto.toFixed(2) + ' de $' + bruto.toFixed(2) + ' en el panel de Wompi.',
+    }).select('id').single();
+    reembolso = { bruto, retenido, neto, id: rb?.id || null };
+  }
+
+  if (inc) {
+    await supabase.from('incidencias_entrega').update({
+      estado: esTarjeta ? 'reembolso_pendiente' : 'no_retirado',
+      motivo_cliente: motivoCliente || null,
+      resuelto_en: ahora,
+      respuesta_cliente: quien,
+      reembolso_monto: esTarjeta ? neto : null,
+      datos: Object.assign({}, inc.datos || {}, { cerrado_por: quien }),
+    }).eq('id', inc.id);
+  }
+
+  /* MCF — mensaje final */
+  let texto = 'Tu pedido *' + reference + '* fue *cancelado*.\n\nGracias por avisarnos, guardamos tu motivo y te esperamos pronto 💛';
+  if (esTarjeta && reembolso) {
+    texto = 'Tu pedido *' + reference + '* fue *cancelado*.\n\n'
+      + 'Pagaste: *$' + bruto.toFixed(2) + '*\n'
+      + 'Se retiene el ' + pctRet + '% por gastos de administración: *$' + retenido.toFixed(2) + '*\n'
+      + 'Te devolvemos: *$' + neto.toFixed(2) + '* a la misma tarjeta.\n\n'
+      + 'Te aviso por acá cuando esté lista. Gracias por avisarnos 💛';
+  } else if (!esTarjeta) {
+    texto = 'Tu pedido *' + reference + '* fue *cancelado*.\n\n'
+      + 'Como el pago era en efectivo no hay cobro ni devolución: no pagaste nada.\n'
+      + 'La pieza vuelve a la tienda. Gracias por avisarnos 💛';
+  }
+  await avisar(o.customer_phone || '', {
+    texto, correo: o.customer_email || undefined,
+    asunto: 'Tu pedido ' + reference + ' fue cancelado',
+    html: htmlSimple('Pedido cancelado', texto), ref: reference, etiqueta: 'MCF',
+  });
+
+  /* Aviso a Cindy */
+  let aviso = '❌ *Pedido cancelado* (no show): ' + o.customer_name + ' · ' + o.customer_phone
+    + '\nPedido ' + reference + ' · $' + bruto.toFixed(2)
+    + '\nMotivo: *' + (motivoCliente || 'no respondió') + '*'
+    + '\nCerrado por: ' + quien;
+  if (reembolso) {
+    aviso += '\n\n💸 *Devolución a preparar en Wompi*\nPagó: $' + reembolso.bruto.toFixed(2)
+      + '\nRetenés (' + pctRet + '%): $' + reembolso.retenido.toFixed(2)
+      + '\nLe devolvés: *$' + reembolso.neto.toFixed(2) + '*';
+  } else {
+    aviso += '\n\n💵 Era efectivo: no hay devolución. El stock volvió.';
+  }
+  await avisarTG(aviso);
+  await enviarTexto(CINDY_WA, aviso, 'NS-CANCELADO');
+
+  return { bruto, retenido, neto, reembolso, esTarjeta };
+}
+
+/* ── 1) MARCAR: se manda el MNS con las dos opciones ── */
 async function marcarNoShow(reference: string, motivoManual = '') {
   const { data: o } = await supabase.from('orders')
     .select('reference, customer_name, customer_phone, customer_email, items, total, payment_status, payment_method, delivery_point, status, no_show')
@@ -513,223 +687,214 @@ async function marcarNoShow(reference: string, motivoManual = '') {
     return json({ ok: false, error: 'ese pedido ya está cerrado (' + o.status + ')' }, 400);
   }
 
-  const ps = String(o.payment_status || '').toLowerCase();
-  const pagado = ['pagado', 'aprobado', 'completado'].includes(ps);
-  const esTarjeta = /tarjeta|wompi|card|visa|master/.test(String(o.payment_method || '').toLowerCase()) || pagado;
   const punto = String(o.delivery_point || 'el punto de entrega').replace(/^\w+\s—\s/, '');
   const nombre = primerNombre(o.customer_name);
-  const producto = productoDe(o.items || []);
   const intento = Number(o.no_show || 0) + 1;
   const ahora = new Date().toISOString();
 
-  // Reglas configurables desde la base
   const cfg = async (k: string, def: string) => {
     const { data } = await supabase.from('config_operativa').select('valor').eq('clave', k).maybeSingle();
     return String(data?.valor || def);
   };
   const tope = Math.max(1, Number(await cfg('noshow_max_agendamientos', '2')) || 2);
-  const pctRet = Math.max(0, Math.min(100, Number(await cfg('noshow_retencion_pct', '10')) || 0));
-  const seCancela = intento >= tope;
 
-  // 1) El pedido guarda el intento (esto antes se perdía: solo quedaba en el navegador)
   await supabase.from('orders').update({
-    no_show: intento,
-    no_show_at: ahora,
-    no_show_motivo: motivoManual || (pagado ? 'no retiró (ya pagado)' : 'no retiró'),
+    no_show: intento, no_show_at: ahora, no_show_motivo: motivoManual || 'no retiró',
   }).eq('reference', reference);
 
-  // 2) El despacho queda marcado
   await supabase.from('despachos')
-    .update({ estado_logistico: seCancela ? 'cancelado' : 'no-show', updated_at: ahora })
+    .update({ estado_logistico: 'no-show', updated_at: ahora })
     .eq('order_reference', reference).not('estado_logistico', 'in', '("entregado","cancelado")');
 
-  // 3) Ficha del caso
   const { data: inc } = await supabase.from('incidencias_entrega').insert({
     order_reference: reference,
     customer_name: o.customer_name, customer_phone: o.customer_phone,
     tipo: 'no_show',
-    motivo: (pagado ? 'no retiró (ya pagado)' : 'no retiró (efectivo)') + ' · intento ' + intento,
+    motivo: 'no se presentó · intento ' + intento,
     detalle: 'Marcado al cerrar el punto el ' + sello(),
-    estado: seCancela ? 'cancelado_no_show' : 'esperando_cliente',
-    opciones_probadas: JSON.stringify(['menu enviado']),
+    estado: 'esperando_cliente',
+    opciones_probadas: JSON.stringify(['MNS enviado']),
+    intento, datos: {},
   }).select('id').single();
 
-  let via = '';
-  let reembolso: any = null;
-
-  if (!seCancela) {
-    /* ── 1er intento: menú con botones ───────────────────────── */
-    const texto = pagado ? msjNoShowPagado(nombre, punto) : msjNoShowEfectivo(nombre, punto, producto);
-    via = await avisarConBotones(o.customer_phone || '', texto, [
-      { id: '1', titulo: 'Reagendar' },
-      { id: '2', titulo: 'Cancelar' },
-      { id: '3', titulo: 'Hablar con Cindy' },
-    ], {
-      correo: o.customer_email || undefined,
-      asunto: 'Te esperamos y no te vimos — tu pedido BARATUSS',
-      html: htmlSimple('No te vimos hoy 👋', texto),
-      ref: reference, etiqueta: pagado ? 'NS-MENU-PAGADO' : 'NS-MENU',
-    });
-  } else {
-    /* ── 2do intento: se cancela ─────────────────────────────── */
-    await supabase.rpc('cerrar_pedido_sin_venta', { p_ref: reference, p_motivo: 'cancelado' });
-    try {
-      await supabase.from('pedido_estado_historial').insert({
-        order_reference: reference, status: 'cancelado', payment_status: o.payment_status || null, changed_at: ahora,
-      });
-    } catch (_e) { /* el historial ya lo escribe el trigger; esto es un refuerzo */ }
-
-    /* Los avisos anteriores quedan cerrados: ya no hay nada que esperar de ellos */
-    await supabase.from('incidencias_entrega')
-      .update({ estado: 'cancelado_no_show', resuelto_en: ahora })
-      .eq('order_reference', reference).eq('tipo', 'no_show')
-      .in('estado', ['esperando_cliente', 'abierta', 'esperando_cindy']);
-
-    const bruto = Math.round(Number(o.total || 0) * 100) / 100;
-    const retenido = Math.round(bruto * pctRet) / 100;
-    const neto = Math.round((bruto - retenido) * 100) / 100;
-
-    if (esTarjeta && bruto > 0) {
-      const { data: rb } = await supabase.from('reembolsos').insert({
-        order_reference: reference, incidencia_id: inc?.id || null,
-        customer_name: o.customer_name, customer_phone: o.customer_phone,
-        monto: neto, monto_bruto: bruto, retencion_pct: pctRet, retencion_monto: retenido,
-        motivo: 'no se retiró 2 veces · se retiene ' + pctRet + '% por gastos de administración',
-        metodo: 'wompi', estado: 'pendiente_ejecucion',
-        notas: 'Devolver $' + neto.toFixed(2) + ' de $' + bruto.toFixed(2) + ' en el panel de Wompi (la API no permite devoluciones).',
-      }).select('id').single();
-      reembolso = { bruto, retenido, neto, id: rb?.id || null };
-
-      const texto = '¡Hola ' + nombre + '! 👋 Tu pedido *' + reference + '* no se retiró por segunda vez, así que lo cerramos.\n\n'
-        + 'Pagaste: *$' + bruto.toFixed(2) + '*\n'
-        + 'Se retiene el ' + pctRet + '% por gastos de administración: *$' + retenido.toFixed(2) + '*\n'
-        + 'Te devolvemos: *$' + neto.toFixed(2) + '*\n\n'
-        + 'La devolución se hace a la misma tarjeta con la que pagaste. Te aviso por acá cuando esté lista 💛\n'
-        + 'Todo esto está en nuestras políticas de retiro.';
-      via = await avisar(o.customer_phone || '', {
-        texto, correo: o.customer_email || undefined,
-        asunto: 'Cerramos tu pedido ' + reference + ' — devolución en proceso',
-        html: htmlSimple('Cerramos tu pedido', texto), ref: reference, etiqueta: 'NS-CIERRE-2',
-      });
-    } else {
-      const texto = '¡Hola ' + nombre + '! 👋 Tu pedido *' + reference + '* no se retiró por segunda vez, así que lo cerramos.\n\n'
-        + 'El pago era en efectivo, así que no hay cobro ni devolución: no pagaste nada.\n'
-        + 'La pieza volvió a la tienda. Si la querés, podés comprarla de nuevo cuando quieras 💛';
-      via = await avisar(o.customer_phone || '', {
-        texto, correo: o.customer_email || undefined,
-        asunto: 'Cerramos tu pedido ' + reference,
-        html: htmlSimple('Cerramos tu pedido', texto), ref: reference, etiqueta: 'NS-CIERRE-EFECTIVO',
-      });
-    }
-
-    await supabase.from('incidencias_entrega').update({
-      estado: esTarjeta ? 'reembolso_pendiente' : 'no_retirado',
-      resuelto_en: ahora, respuesta_cliente: 'sin_respuesta_2do_intento',
-      reembolso_monto: esTarjeta ? neto : null,
-    }).eq('id', inc?.id || 0);
+  /* Cerrar avisos anteriores que hayan quedado abiertos */
+  if (inc) {
+    await supabase.from('incidencias_entrega').update({ estado: 'reemplazado', resuelto_en: ahora })
+      .eq('order_reference', reference).eq('tipo', 'no_show').eq('estado', 'esperando_cliente')
+      .neq('id', inc.id);
   }
 
-  /* ── Aviso a Cindy ─────────────────────────────────────────── */
-  const cab = (seCancela ? '❌ ' : '🚫 ') + '*No vino* (intento ' + intento + '/' + tope + '): ' + o.customer_name
-    + ' · ' + o.customer_phone + '\nPedido ' + reference + ' · $' + Number(o.total || 0).toFixed(2)
-    + ' · ' + (pagado ? 'YA PAGADO' : 'efectivo');
+  const texto = msjNoShow(nombre, punto, intento, tope);
+  const via = await avisarConBotones(o.customer_phone || '', texto, [
+    { id: 'REAG', titulo: 'Reagendar' },
+    { id: 'CANCEL', titulo: 'Cancelar mi pedido' },
+  ], {
+    correo: o.customer_email || undefined,
+    asunto: 'No te vimos hoy — tu pedido BARATUSS',
+    html: htmlSimple('No te vimos hoy 👋', texto), ref: reference, etiqueta: 'MNS',
+  });
 
-  let aviso = cab + '\nSe le avisó por ' + via + '.';
-  if (seCancela) {
-    aviso = cab + '\n\n✅ *Pedido cancelado* (no se retiró ' + tope + ' veces). El stock volvió a la tienda.';
-    if (reembolso) {
-      aviso += '\n\n💸 *Devolución a preparar en Wompi*\n'
-        + 'Pagó: $' + reembolso.bruto.toFixed(2) + '\n'
-        + 'Retenés (' + pctRet + '%): $' + reembolso.retenido.toFixed(2) + '\n'
-        + 'Le devolvés: *$' + reembolso.neto.toFixed(2) + '*\n'
-        + 'Queda en Cancelaciones → Reembolsos como *pendiente de ejecución*.';
-    } else {
-      aviso += '\n\n💵 Era efectivo: no hay devolución.';
-    }
-  } else {
-    aviso += '\n\nSi no responde en 48 h, el stock vuelve solo.';
-  }
+  const aviso = '🚫 *No vino* (intento ' + intento + '/' + tope + '): ' + o.customer_name + ' · ' + o.customer_phone
+    + '\nPedido ' + reference + ' · $' + Number(o.total || 0).toFixed(2)
+    + '\nSe le mandó el mensaje por ' + via + '.'
+    + (intento >= tope ? '\n\n⚠️ Es la *última*: si no responde en 48 h se cancela solo.' : '');
   await avisarTG(aviso);
   await enviarTexto(CINDY_WA, aviso, 'NS-AVISO');
 
-  return json({
-    ok: true, incidencia_id: inc?.id || null, pagado, via,
-    intento, tope, cancelado: seCancela, reembolso,
-  });
+  return json({ ok: true, incidencia_id: inc?.id || null, via, intento, tope, cancelado: false, reembolso: null });
 }
 
-async function opcionNoShow(incidencia_id: number, opcion: string) {
+/* ── 2) LA CLIENTA RESPONDE: reagendar o cancelar ── */
+async function opcionNoShow(incidencia_id: number, opcion: string, textoLibre = '') {
   const { data: inc } = await supabase.from('incidencias_entrega').select('*').eq('id', incidencia_id).maybeSingle();
   if (!inc) return json({ ok: false, error: 'caso no encontrado' }, 404);
   const { data: o } = await supabase.from('orders').select('*').eq('reference', inc.order_reference).maybeSingle();
   if (!o) return json({ ok: false, error: 'pedido no encontrado' }, 404);
 
-  const pagado = ['pagado', 'aprobado'].includes(String(o.payment_status));
   const nombre = primerNombre(o.customer_name);
-  const op = String(opcion || '').replace(/\D/g, '');
-  let hecho = '';
+  const tel = o.customer_phone || '';
+  const op = String(opcion || '').trim();
+  const txt = sinAcentos(textoLibre || opcion || '');
+  const estado = String(inc.estado || '');
+  const datos = Object.assign({}, inc.datos || {});
+  const intento = Number(inc.intento || o.no_show || 1);
+  const tope = Math.max(1, Number((await supabase.from('config_operativa').select('valor').eq('clave', 'noshow_max_agendamientos').maybeSingle()).data?.valor || 2));
 
-  if (op === '1') {
-    // Reprogramar / guardar para el próximo punto
-    await supabase.from('despachos')
-      .update({ estado_logistico: 'pendiente-preparacion', prioridad: true, reprogramado_de: inc.motivo || 'no-show', updated_at: new Date().toISOString() })
-      .eq('order_reference', o.reference).not('estado_logistico', 'in', '("entregado","cancelado")');
-    await supabase.from('incidencias_entrega').update({
-      estado: 'resuelto', opcion_cliente: 'reprogramar', respuesta_cliente: 'reprograma', resuelto_en: new Date().toISOString(),
-    }).eq('id', incidencia_id);
-    hecho = 'reprogramado con PRIORIDAD ⭐';
-  } else if (op === '2') {
-    // Cancelar (y si ya pagó, generar el reembolso para que Cindy lo pague en Wompi)
-    await supabase.rpc('cerrar_pedido_sin_venta', { p_ref: o.reference, p_motivo: 'cancelado' });
-    if (pagado) {
-      await supabase.from('reembolsos').insert({
-        order_reference: o.reference, incidencia_id: incidencia_id,
-        customer_name: o.customer_name, customer_phone: o.customer_phone,
-        monto: Number(o.total || 0), motivo: 'no retiró — pidió devolución', metodo: 'wompi', estado: 'solicitado',
-      });
+  const esReagendar = op === 'REAG' || /^1$/.test(op) || /reagend|proximo punto|guard/.test(txt);
+  const esCancelar = op === 'CANCEL' || /^2$/.test(op) || (/cancel|ya no|devolu/.test(txt) && !/^no$/.test(txt));
+
+  /* ── paso 1: el menú ── */
+  if (estado === 'esperando_cliente' || estado === 'abierta') {
+    if (esReagendar) {
+      const opciones = await proximasEntregas();
+      if (!opciones.length) {
+        await avisar(tel, {
+          texto: '¡Claro que sí! 💛 Dame un momento y te escribo con las fechas disponibles.',
+          correo: o.customer_email || undefined, asunto: 'Reagendamos tu pedido', ref: o.reference, etiqueta: 'MRAC-SIN-FECHAS',
+        });
+        await supabase.from('incidencias_entrega').update({ estado: 'esperando_cindy' }).eq('id', inc.id);
+        await enviarTexto(CINDY_WA, '📅 *Reagendar sin fechas cargadas*: ' + o.customer_name + ' · ' + o.reference + '\nNo hay días en el calendario. Escribile vos 💛', 'NS-SIN-FECHAS');
+        return json({ ok: true, paso: 'sin_fechas' });
+      }
+      await supabase.from('incidencias_entrega').update({ estado: 'eligiendo_fecha', datos }).eq('id', inc.id);
+      await avisarLista(tel, 'Podés reagendar para las siguientes fechas 👇\n*Si ya la pagaste, no pagás nada de nuevo.*',
+        'Ver fechas', opciones.map(x => ({
+          id: 'F|' + x.fecha + '|' + x.lugar,
+          title: fechaLarga(x.fecha) + ' · ' + x.lugar,
+          description: x.desde + ' a ' + x.hasta,
+        })), { correo: o.customer_email || undefined, asunto: 'Elegí tu nueva entrega', ref: o.reference, etiqueta: 'MRAC' });
+      return json({ ok: true, paso: 'eligiendo_fecha' });
     }
-    await supabase.from('incidencias_entrega').update({
-      estado: 'resuelto', opcion_cliente: 'cancelar', respuesta_cliente: 'cancela', resuelto_en: new Date().toISOString(),
-    }).eq('id', incidencia_id);
-    hecho = pagado ? 'cancelado + reembolso solicitado (pagarlo en Wompi)' : 'cancelado, stock devuelto';
-  } else if (op === '3') {
-    if (pagado) {
-      // Crédito para otra compra = cupón por el monto pagado
-      const cod = 'BARATUSS-CR-' + Math.random().toString(36).slice(2, 6).toUpperCase();
-      await supabase.from('cupones').insert({
-        codigo: cod, tipo: 'credito', valor: Number(o.total || 0), tope: Number(o.total || 0),
-        cliente_telefono: o.customer_phone, origen: 'no_show', incidencia_id: incidencia_id,
-        nivel: 4, aprobado_por: 'Cindy', notas: 'Crédito por pedido no retirado ' + o.reference,
-      });
-      await supabase.from('incidencias_entrega').update({
-        estado: 'resuelto', opcion_cliente: 'credito', respuesta_cliente: 'credito',
-        cupon_codigo: cod, cupon_descuento: Number(o.total || 0), resuelto_en: new Date().toISOString(),
-      }).eq('id', incidencia_id);
-      await avisar(o.customer_phone || '', {
-        texto: '¡Listo, ' + nombre + '! 💛 Te dejé un *crédito de $' + Number(o.total || 0).toFixed(2) + '* para tu próxima compra.\n\nTu código es *' + cod + '* — lo escribís en el checkout y se te descuenta. Vale por 30 días.',
-        correo: o.customer_email || undefined, asunto: 'Tu crédito BARATUSS',
-        html: htmlSimple('Tu crédito está listo 🎟️', 'Te dejamos un crédito de $' + Number(o.total || 0).toFixed(2) + ' para tu próxima compra.\nCódigo: ' + cod + '\nVale por 30 días.'),
-        ref: o.reference, etiqueta: 'NS-CREDITO',
-      });
-      hecho = 'crédito ' + cod + ' enviado';
-    } else {
-      // Efectivo: quiere hablar con Cindy
-      await supabase.from('incidencias_entrega').update({
-        estado: 'abierta', opcion_cliente: 'contactar', respuesta_cliente: 'quiere_hablar',
-        notas: (String(inc.notas || '') + '\n📞 PIDIÓ HABLAR ' + sello()).trim(),
-      }).eq('id', incidencia_id);
-      hecho = 'quiere hablar con Cindy';
+
+    if (esCancelar) {
+      await supabase.from('incidencias_entrega').update({ estado: 'motivo_cancelacion', datos }).eq('id', inc.id);
+      await avisarLista(tel, 'Lamentamos que quieras cancelar tu pedido 😔\n\n*Dejanos conocer el motivo de tu cancelación:*',
+        'Ver motivos', MOTIVOS.map((m, i) => ({ id: 'M|' + i, title: m.slice(0, 24), description: m.length > 24 ? m : '' })),
+        { correo: o.customer_email || undefined, asunto: '¿Nos contás por qué?', ref: o.reference, etiqueta: 'MCCA' });
+      return json({ ok: true, paso: 'motivo_cancelacion' });
     }
-  } else {
-    return json({ ok: false, error: 'opción no válida' }, 400);
+    /* No entendimos: se le repite el menú con los dos botones */
+    const punto = String(o.delivery_point || 'tu punto de entrega').replace(/^\w+\s—\s/, '');
+    await avisarConBotones(tel, msjNoShow(nombre, punto, intento, 2), [
+      { id: 'REAG', titulo: 'Reagendar' },
+      { id: 'CANCEL', titulo: 'Cancelar mi pedido' },
+    ], { correo: o.customer_email || undefined, asunto: '¿Qué hacemos con tu pedido?', ref: o.reference, etiqueta: 'MNS-REPITE' });
+    return json({ ok: true, paso: 'menu_otra_vez' });
   }
 
-  const aviso = '📩 *Respuesta del cliente (no-show)*\n' + o.customer_name + ' · ' + o.customer_phone
-    + '\nPedido ' + o.reference + '\nEligió: *' + op + '* → ' + hecho;
-  await avisarTG(aviso);
-  await enviarTexto(CINDY_WA, aviso, 'NS-OPCION');
+  /* ── paso 2a: eligió fecha y lugar ── */
+  if (estado === 'eligiendo_fecha') {
+    if (!op.startsWith('F|')) return json({ ok: false, error: 'esperaba una fecha' }, 400);
+    const [, fecha, lugar] = op.split('|');
+    const opciones = await proximasEntregas();
+    const elegido = opciones.find(x => x.fecha === fecha && x.lugar === lugar);
+    if (!elegido) return json({ ok: false, error: 'esa fecha ya no está disponible' }, 400);
+    const horas = horasDe(elegido.desde, elegido.hasta);
+    datos.fecha = fecha; datos.lugar = lugar; datos.desde = elegido.desde; datos.hasta = elegido.hasta;
+    await supabase.from('incidencias_entrega').update({ estado: 'eligiendo_hora', datos }).eq('id', inc.id);
+    await avisarLista(tel, '¡Perfecto! *' + fechaLarga(fecha) + ' en ' + lugar + '* 📍\n¿A qué hora te queda bien?',
+      'Ver horas', horas.map(h => ({ id: 'H|' + h, title: h, description: '' })),
+      { correo: o.customer_email || undefined, asunto: '¿A qué hora?', ref: o.reference, etiqueta: 'MRAC-HORA' });
+    return json({ ok: true, paso: 'eligiendo_hora' });
+  }
 
-  return json({ ok: true, opcion: op, hecho, pagado });
+  /* ── paso 2b: eligió la hora → se reagenda de verdad ── */
+  if (estado === 'eligiendo_hora') {
+    if (!op.startsWith('H|')) return json({ ok: false, error: 'esperaba una hora' }, 400);
+    const hora = op.split('|')[1];
+    const fecha = datos.fecha; const lugar = datos.lugar;
+    if (!fecha || !lugar) return json({ ok: false, error: 'falta la fecha' }, 400);
+    const destino = diaDe(fecha) + ' — ' + lugar + ' (' + datos.desde + '–' + datos.hasta + ')';
+    const ahora = new Date().toISOString();
+
+    await supabase.from('despachos').update({
+      fecha_programada: fecha, destino, estado_logistico: 'pendiente-preparacion',
+      prioridad: true, reprogramado_de: 'no-show', updated_at: ahora,
+      notas: ((inc.notas || '') + '\n🔁 REAG-OK ' + sello() + ' · ' + fechaLarga(fecha) + ' ' + hora + ' · ' + lugar).trim(),
+    }).eq('order_reference', o.reference).not('estado_logistico', 'in', '("entregado","cancelado")');
+
+    await supabase.from('orders').update({ delivery_point: destino, updated_at: ahora }).eq('reference', o.reference);
+
+    await supabase.from('incidencias_entrega').update({
+      estado: 'resuelto', opcion_cliente: 'reprogramar', respuesta_cliente: 'reagenda',
+      reagendado_a: fecha, reagendado_hora: hora, resuelto_en: ahora,
+      datos: Object.assign({}, datos, { hora }),
+    }).eq('id', inc.id);
+
+    const texto = '¡Listo, ' + nombre + '! ✅ Te esperamos el *' + fechaLarga(fecha) + '* a las *' + hora
+      + '* en *' + lugar + '*.\n\nTe vuelvo a avisar el día antes y 2 horas antes. Si necesitás cambiarlo, escribime 💛';
+    await avisar(tel, {
+      texto, correo: o.customer_email || undefined, asunto: 'Tu nueva entrega BARATUSS',
+      html: htmlSimple('Ya quedó reagendado ✅', texto), ref: o.reference, etiqueta: 'REAG-OK',
+    });
+
+    await avisarTG('🔁 *Reagendó*: ' + o.customer_name + ' · ' + o.reference
+      + '\n' + fechaLarga(fecha) + ' ' + hora + ' · ' + lugar + '\nVolvió al flujo normal ✅');
+    await enviarTexto(CINDY_WA, '🔁 *Reagendó*: ' + o.customer_name + ' · ' + o.reference + '\n' + fechaLarga(fecha) + ' ' + hora + ' · ' + lugar, 'NS-REAG');
+
+    return json({ ok: true, paso: 'reagendado', fecha, hora, lugar });
+  }
+
+  /* ── paso 2c: motivo de la cancelación ── */
+  if (estado === 'motivo_cancelacion') {
+    let motivo = '';
+    if (op.startsWith('M|')) {
+      const i = Number(op.split('|')[1]);
+      motivo = MOTIVOS[i] || 'Otro';
+    } else {
+      motivo = String(textoLibre || opcion || '').slice(0, 160) || 'Otro';
+    }
+    datos.motivo = motivo;
+    await supabase.from('incidencias_entrega').update({
+      estado: 'confirmar_cancelacion', motivo_cliente: motivo, datos,
+    }).eq('id', inc.id);
+    const texto = 'Gracias por contarnos 🙏\nMotivo: *' + motivo + '*\n\n'
+      + '¿Seguro que deseas cancelar el pedido *' + o.reference + '*?';
+    await avisarConBotones(tel, texto, [
+      { id: 'SI', titulo: 'Sí, cancelar' },
+      { id: 'NO', titulo: 'No, lo dejo' },
+    ], { correo: o.customer_email || undefined, asunto: 'Confirmá la cancelación', ref: o.reference, etiqueta: 'MCCA-CONFIRMA' });
+    return json({ ok: true, paso: 'confirmar_cancelacion', motivo });
+  }
+
+  /* ── paso 2d: confirma sí o no ── */
+  if (estado === 'confirmar_cancelacion') {
+    const diceSi = op === 'SI' || /^(si|sí|confirmo|dale|ok)$/.test(txt);
+    const diceNo = op === 'NO' || /^(no|cancelar la cancelacion|mejor no|lo dejo)$/.test(txt);
+    if (diceNo) {
+      await supabase.from('incidencias_entrega').update({ estado: 'esperando_cliente', datos }).eq('id', inc.id);
+      await avisar(tel, {
+        texto: '¡Perfecto! 💛 Dejamos tu pedido como estaba. ¿Querés reagendar o lo retirás el próximo punto?',
+        correo: o.customer_email || undefined, asunto: 'Tu pedido sigue en pie', ref: o.reference, etiqueta: 'MNS-OTRA-VEZ',
+      });
+      return json({ ok: true, paso: 'no_cancela' });
+    }
+    if (!diceSi) return json({ ok: false, error: 'esperaba sí o no' }, 400);
+    const r = await cerrarNoShow(o.reference, inc, datos.motivo || 'por la clienta', 'clienta');
+    return json({ ok: true, paso: 'cancelado', reembolso: r ? r.reembolso : null, pagado: r ? r.esTarjeta : false });
+  }
+
+  return json({ ok: false, error: 'ese caso ya está cerrado (' + estado + ')' }, 400);
 }
 
 // ¿La llamada es interna (cron / otro servicio)? Se acepta la clave del servicio o
@@ -812,7 +977,7 @@ serve(async (req) => {
     }
     if (accion === 'noshow_opcion') {
       if (!body.incidencia_id) return json({ ok: false, error: 'falta incidencia_id' }, 400);
-      return await opcionNoShow(Number(body.incidencia_id), String(body.opcion || ''));
+      return await opcionNoShow(Number(body.incidencia_id), String(body.opcion || ''), String(body.texto || ''));
     }
     if (accion === 'guardar-intento') {
       const tel = normalizarTel(String(body.telefono || ''));

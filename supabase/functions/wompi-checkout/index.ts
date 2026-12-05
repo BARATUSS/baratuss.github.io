@@ -8,8 +8,9 @@ const supabase = createClient(
   Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || ''
 );
 
-const WOMPI_CLIENT_ID = 'ad59dd3e-5c32-476d-a864-4ff719f4e7b1';
-const WOMPI_CLIENT_SECRET = '9c96e9c3-6a03-464d-90e1-c9e585686cc9';
+/* Credenciales de Wompi desde los secretos del proyecto (el repo es público). */
+const WOMPI_CLIENT_ID = Deno.env.get('WOMPI_CLIENT_ID') || '';
+const WOMPI_CLIENT_SECRET = Deno.env.get('WOMPI_CLIENT_SECRET') || '';
 
 async function getWompiToken() {
   const r = await fetch('https://id.wompi.sv/connect/token', {

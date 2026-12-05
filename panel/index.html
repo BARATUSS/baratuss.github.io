@@ -29,7 +29,7 @@
 </script>
 <title>Panel — Baratuss</title>
 <link rel="stylesheet" href="styles.css?v=20261130b">
-<link rel="stylesheet" href="admin.css?v=20261204botones">
+<link rel="stylesheet" href="admin.css?v=20261204camp">
     <link rel="stylesheet" href="compras.css?v=20261203lug">
 </head>
 <body>
@@ -137,6 +137,11 @@
     <button class="topbar2__burger" id="sideToggle" title="Menú">☰</button>
     <div class="topbar2__title" id="pageTitle">Resumen</div>
     <div class="topbar2__spacer"></div>
+    <button class="bell" id="notifBtn" title="Notificaciones" aria-label="Notificaciones">
+        <span class="bell__ico">🔔</span>
+        <span class="bell__n" id="notifN" hidden>0</span>
+    </button>
+    <div class="notif" id="notifPanel" hidden></div>
     <span class="topbar2__hint" id="topHint">Supabase · en vivo</span>
 </header>
 
@@ -1579,6 +1584,7 @@
 <script src="entregadores.js?v=20261201d"></script>
 <script src="personal.js?v=20261201b"></script>
 <script src="noshow.js?v=20261204a"></script>
+<script src="notificaciones.js?v=20261204a"></script>
 <script src="confirmados.js?v=20261201a"></script>
 </body>
 </html>
