@@ -91,10 +91,10 @@
     window.PANEL_MODO_DEFECTO = 'real';
     window.__sb = window.supabase.createClient('https://lizybztwnlrlvsrmgnug.supabase.co', 'sb_publishable_m85uJKNu8Izi5ujT8ukWWQ_XvEMOToA');
 </script>
-<script src="store.js?v=20261205ent"></script>
-<script src="real.js?v=20261205cal"></script>
-<script src="asistencias.js?v=20261130a"></script>
-<script src="entregas.js?v=20261205btn2"></script>
+<script src="store.js?v=20261205c"></script>
+<script src="real.js?v=20261205c"></script>
+<script src="asistencias.js?v=20261205c"></script>
+<script src="entregas.js?v=20261205c"></script>
 <script>
     document.addEventListener('DOMContentLoaded', async () => {
         /* Reparto SIEMPRE trabaja sobre la base real: acá se entregan paquetes
@@ -123,7 +123,7 @@
             const s = REAL.sesionGuardada ? REAL.sesionGuardada() : null;
             const os = typeof Store !== 'undefined' && Store.orders ? (typeof Store.orders === 'function' ? Store.orders() : Store.orders) : [];
             const email = (s && s.email) ? s.email : 'ninguna';
-            d.textContent = 'Sesión: ' + email + ' · pedidos leídos: ' + (os ? os.length : 0) +
+            d.textContent = 'v2026-12-05c · Sesión: ' + email + ' · pedidos leídos: ' + (os ? os.length : 0) +
                 (REAL.ultimoError ? ' · último error: ' + REAL.ultimoError : '');
         }
 
