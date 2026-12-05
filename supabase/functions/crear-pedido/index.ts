@@ -503,6 +503,7 @@ Deno.serve(async (req) => {
   const { data: venta, error: errVenta } = await supabase.rpc('vender_carrito', {
     p_items: paraVender,
     p_token: tokenCarrito || referencia,
+    p_reference: referencia,          // la venta queda en el historial del producto
   });
   const v = venta as Record<string, unknown> | null;
   if (errVenta || !v || v.ok === false) {

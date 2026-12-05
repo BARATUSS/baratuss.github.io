@@ -313,6 +313,7 @@ async function resolverAceptada(opts: {
       if (!d.inventory_id) continue;
       if (destino === 'liquidacion') {
         await supabase.rpc('devolver_stock', { p_id: Number(d.inventory_id), p_qty: Number(d.qty || 1) });
+        await supabase.from('orders').update({ stock_devuelto: true }).eq('reference', ref);
         stockAviso = 'devuelto al stock (liquidación)';
       } else if (destino === 'merma' || destino === 'proveedor') {
         stockAviso = destino === 'merma' ? 'merma: no vuelve al stock' : 'proveedor: fuera hasta el reemplazo';
@@ -946,9 +947,9 @@ Deno.serve(async (req) => {
           await avisarTelegram(`💳 *DEVOLUCIÓN PENDIENTE*\n\n📦 ${refC}\n👤 ${pedC2?.customer_name || ''}\n💵 $${Number(pedC2?.total || 0).toFixed(2)} a tarjeta`);
         } else {
           // efectivo → la pieza vuelve al stock y se vende normal
+          /* El stock lo devuelve la base al cancelar el pedido (una sola vez). */
           const { data: dC } = await supabase.from('despachos').select('id, inventory_id, qty, notas').eq('order_reference', refC);
           for (const d of dC || []) {
-            if (d.inventory_id) await supabase.rpc('devolver_stock', { p_id: Number(d.inventory_id), p_qty: Number(d.qty || 1) }).catch(() => {});
             await supabase.from('despachos').update({ estado_logistico: 'cancelado', mensajes_pausados: false, notas: (d.notas || '') + `\n${sC} ❌ Canceló: pieza devuelta al stock` }).eq('id', d.id);
           }
           await supabase.from('orders').update({ status: 'cancelado' }).eq('reference', refC);

@@ -1776,12 +1776,8 @@ async function eliminarPedido(id) {
 
     const ref = o.reference;
     try {
-        const filas = await REAL.tabla('despachos?select=id,inventory_id,qty&order_reference=eq.' + encodeURIComponent(ref)).catch(() => []) || [];
-        for (const f of filas) {
-            if (f.inventory_id) {
-                try { await REAL.escribir('POST', 'rpc/devolver_stock', { p_id: Number(f.inventory_id), p_qty: Number(f.qty || 1) }); } catch (e) { /* sigue */ }
-            }
-        }
+        /* El stock lo devuelve la base al borrar la fila del pedido
+           (disparador liberar_turno_pedido): no se devuelve acá para no duplicar. */
         await REAL.escribir('DELETE', 'incidencias_entrega?order_reference=eq.' + encodeURIComponent(ref));
         await REAL.escribir('DELETE', 'despachos?order_reference=eq.' + encodeURIComponent(ref));
         await REAL.escribir('DELETE', 'orders?reference=eq.' + encodeURIComponent(ref));

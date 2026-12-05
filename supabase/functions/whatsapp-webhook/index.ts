@@ -319,14 +319,8 @@ async function cancelarPorCliente(ref: string, motivo: string, tel: string): Pro
   const metodos = String((ord as any).payment_method || (ord as any).payment_status || '').toLowerCase();
   const pagadoTarjeta = /tarjeta|card|wompi|stripe/.test(metodos) || /pagado|aprobado|completado/.test(String((ord as any).payment_status || '').toLowerCase());
 
-  // piezas de vuelta al inventario
-  const { data: filas } = await supabase.from('despachos').select('id, inventory_id, qty').eq('order_reference', ref);
-  for (const f of (filas || []) as any[]) {
-    if (f.inventory_id) {
-      try { await supabase.rpc('devolver_stock', { p_id: Number(f.inventory_id), p_qty: Number(f.qty || 1) }); } catch (_e) { /* sigue */ }
-    }
-  }
-
+  /* Las piezas vuelven al stock solas: el disparador de la base lo hace al
+     pasar el pedido a 'cancelado' (y una sola vez, aunque haya contingencia). */
   await supabase.from('orders').update({ status: 'cancelado', updated_at: new Date().toISOString(), contingencia_activo: false }).eq('reference', ref);
   await supabase.from('despachos').update({ estado_logistico: 'cancelado', updated_at: new Date().toISOString() }).eq('order_reference', ref);
 
