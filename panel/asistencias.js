@@ -48,10 +48,13 @@
                decía "Esperando ✅" y no dejaba entregar aunque la clienta hubiera
                confirmado. */
             try {
-                const o = (window.Store && typeof Store.order === 'function') ? Store.order(ref) : null;
-                if (o) {
-                    if (o.state === 'entregado') return 'ok';
-                    if (o.confirmado === 'si') return 'ok';
+                /* `Store` es global del script, no cuelga de window */
+                if (typeof Store !== 'undefined' && Array.isArray(Store.orders)) {
+                    const o = Store.orders.find(x => x && x.reference === ref);
+                    if (o) {
+                        if (o.state === 'entregado') return 'ok';
+                        if (o.confirmado === 'si') return 'ok';
+                    }
                 }
             } catch (e) { }
             return '';
