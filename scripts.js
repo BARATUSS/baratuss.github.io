@@ -1382,15 +1382,23 @@ async function marcarBloquesOcupados() {
         const dueno = mapa[fecha + '|' + bloqueDeHora(desde)];
         const chico = btn.querySelector('small');
         if (dueno && dueno.toLowerCase() !== lugar.toLowerCase()) {
+            /* No está disponible: se OCULTA (la clienta solo ve lo que puede elegir) */
             btn.classList.add('punto-card--ocupado');
             btn.disabled = true;
             btn.dataset.ocupado = '1';
+            btn.style.display = 'none';
             if (chico) chico.textContent = '🚫 Ese día la ruta está en ' + dueno;
         } else {
             btn.classList.remove('punto-card--ocupado');
             btn.disabled = false;
+            btn.style.display = '';
             delete btn.dataset.ocupado;
         }
+    });
+    /* Si un día se quedó sin ninguna opción, se oculta el día completo */
+    cont.querySelectorAll('.puntos-dia').forEach(g => {
+        const libres = [...g.querySelectorAll('.punto-card')].filter(b => b.style.display !== 'none');
+        g.style.display = libres.length ? '' : 'none';
     });
 }
 
@@ -1487,6 +1495,31 @@ function renderHorasPuntos() {
                  data-valor="${h.valor}" onclick="elegirHora(this)">${h.texto}</button>`
     ).join('');
     if (actual && !lista.some(h => h.valor === actual)) campo.value = '';
+    marcarHorasLlenas();
+}
+
+/* Las horas con los turnos llenos no se muestran (2 clientas por turno) */
+async function marcarHorasLlenas() {
+    const sel = $('checkout-point');
+    const cont = $('horas-cards');
+    if (!sel || !cont || !sel.value) return;
+    const valor = sel.value;
+    const esSab = /s[áa]b/i.test(valor);
+    const esMie = /mi[eé]/i.test(valor);
+    if (!esSab && !esMie) return;
+    const lugar = (valor.split('—')[1] || '').split('(')[0].trim();
+    const fecha = fechaISO(proximaFechaDia(esSab ? 6 : 3));
+    const sb = getSupabase();
+    if (!sb || !lugar) return;
+    let llenas = new Set();
+    try {
+        const { data } = await sb.rpc('turnos_disponibles', { p_fecha: fecha, p_lugar: lugar });
+        (data || []).forEach(h => { if (Number(h.libres) === 0) llenas.add(String(h.hora).slice(0, 5)); });
+    } catch (e) { /* si falla, se muestran todas y el servidor decide */ }
+    cont.querySelectorAll('.hora-card').forEach(b => {
+        const v = String(b.dataset.valor || '').slice(0, 5);
+        b.style.display = llenas.has(v) ? 'none' : '';
+    });
 }
 
 function elegirHora(btn) {

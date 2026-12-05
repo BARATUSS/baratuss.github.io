@@ -29,7 +29,7 @@
 </script>
 <title>Panel — Baratuss</title>
 <link rel="stylesheet" href="styles.css?v=20261130b">
-<link rel="stylesheet" href="admin.css?v=20261204camp">
+<link rel="stylesheet" href="admin.css?v=20261204ruta">
     <link rel="stylesheet" href="compras.css?v=20261203lug">
 </head>
 <body>
@@ -58,6 +58,7 @@
                 <button class="side__item" data-view="noshow"><i>🚫</i><span>Cerrar punto</span><span class="badge-dot badge-dot--warn" id="navNsBadge" style="display:none;">0</span></button>
                 <button class="side__item" data-view="ventas"><i>💰</i><span>Ventas</span></button>
                 <button class="side__item" data-view="calendario"><i>📅</i><span>Calendario</span></button>
+                <button class="side__item" data-view="ruta"><i>🗺️</i><span>Ruta del día</span></button>
                 <button class="side__item" data-view="contingencias"><i>⚠️</i><span>Contingencias</span><span class="badge-dot badge-dot--warn" id="navCtgBadge" style="display:none;">0</span></button>
                 <button class="side__item" data-view="reposiciones"><i>⏳</i><span>En espera</span><span class="badge-dot badge-dot--warn" id="navRepoBadge" style="display:none;">0</span></button>
                 <button class="side__item" data-view="cancelaciones"><i>❌</i><span>Cancelaciones</span><span class="badge-dot badge-dot--warn" id="navRefundBadge" style="display:none;">0</span></button>
@@ -704,6 +705,7 @@
     <section class="view" id="view-confirmados"><div id="confRoot"></div></section>
 
     <section class="view" id="view-noshow"><div id="noshowRoot"></div></section>
+    <section class="view" id="view-ruta"><div id="rutaRoot"></div></section>
 
     <section class="view" id="view-personal"><div id="persRoot"></div></section>
 
@@ -1562,7 +1564,7 @@
     <script src="store.js?v=20261201pago"></script>
     <script src="real.js?v=20261204ns"></script>
 <script src="contingencias.js?v=20261201repo2"></script>
-<script src="admin.js?v=20261204ns"></script>
+<script src="admin.js?v=20261204ruta"></script>
 <script src="resultados.js?v=20261201repo2"></script>
 <script src="promos.js?v=20261203real"></script>
 <script src="analisis.js?v=20261201repo2"></script>
@@ -1584,6 +1586,7 @@
 <script src="entregadores.js?v=20261201d"></script>
 <script src="personal.js?v=20261201b"></script>
 <script src="noshow.js?v=20261204a"></script>
+<script src="ruta.js?v=20261204a"></script>
 <script src="notificaciones.js?v=20261204a"></script>
 <script src="confirmados.js?v=20261201a"></script>
 </body>

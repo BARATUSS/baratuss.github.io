@@ -2488,3 +2488,56 @@ body.modo-real .side__modo-btn.is-on { background: #16a34a; border-color: #16a34
 .notif__punto { width: 8px; height: 8px; border-radius: 50%; background: #e11d48; margin-top: 5px; flex: none; }
 .notif__vacio { padding: 30px 20px; text-align: center; color: var(--gray-600); font-size: .86rem; line-height: 1.6; }
 .notif__vacio b { display: block; margin: 6px 0 4px; color: inherit; }
+
+
+/* ══════════════ RUTA DEL DÍA ══════════════ */
+.ruta-dia {
+    border: 1px solid var(--linea, #f0e6e3);
+    border-radius: 14px;
+    padding: 12px 14px;
+    margin-top: 12px;
+    background: #fff;
+}
+.ruta-dia__cab {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+}
+.ruta-dia__cab strong { font-size: .98rem; }
+.ruta-dia__n { font-size: .78rem; color: #9b8b88; }
+.ruta-dia__cab .btn { margin-left: auto; }
+.ruta-bloque {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 4px;
+    border-top: 1px dashed #f3eae8;
+    font-size: .88rem;
+}
+.ruta-bloque:first-of-type { border-top: 0; }
+.ruta-bloque--libre { opacity: .72; }
+.ruta-bloque__ico { font-size: 1.05rem; }
+.ruta-bloque__bloque { min-width: 118px; text-transform: capitalize; }
+.ruta-bloque__bloque small { display: block; color: #a49592; font-size: .74rem; }
+.ruta-bloque__sede { min-width: 150px; font-weight: 600; }
+.ruta-bloque__cupo { min-width: 92px; color: #8b7c79; font-size: .8rem; }
+.ruta-bloque__sel {
+    margin-left: auto;
+    font: inherit;
+    font-size: .8rem;
+    padding: 5px 8px;
+    border: 1px solid #f0dcd7;
+    border-radius: 8px;
+    background: #fffaf9;
+}
+.ruta-dia__pedidos { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ruta-dia__pedidos .chip {
+    font-size: .74rem;
+    background: #fdf3f1;
+    border: 1px solid #f6e2dd;
+    border-radius: 999px;
+    padding: 3px 9px;
+    color: #7d6a66;
+}
