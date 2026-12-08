@@ -261,6 +261,30 @@ Deno.serve(async (req) => {
     }
 
     const talla = it.talla ?? it.size ?? null;
+
+    /* 👗 LA TALLA ES OBLIGATORIA cuando el producto tiene tallas: si no se elige,
+       no se vende. Se valida acá (servidor) y no solo en la tienda, porque un
+       pedido armado a mano podría salir sin talla y la etiqueta saldría muda. */
+    const tallas = Array.isArray(p.sizes)
+      ? (p.sizes as unknown[]).map((s) => String(s).trim()).filter(Boolean)
+      : [];
+    if (tallas.length && !talla) {
+      return json({
+        ok: false,
+        error: 'Elegí la talla de ' + String(p.name || 'un producto'),
+        motivo: 'sin_talla',
+        producto: id,
+      }, 400);
+    }
+    if (talla && tallas.length && !tallas.includes(String(talla).trim())) {
+      return json({
+        ok: false,
+        error: 'La talla ' + String(talla) + ' no está disponible en ' + String(p.name || 'un producto'),
+        motivo: 'talla_invalida',
+        producto: id,
+      }, 400);
+    }
+
     const precio = precioFinal(Number(p.sale_price || 0));
     if (precio <= 0) return json({ ok: false, error: 'Un producto no tiene precio válido', motivo: 'sin_precio', producto: id }, 409);
 
