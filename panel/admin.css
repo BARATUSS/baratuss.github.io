@@ -2541,3 +2541,61 @@ body.modo-real .side__modo-btn.is-on { background: #16a34a; border-color: #16a34
     padding: 3px 9px;
     color: #7d6a66;
 }
+
+/* ============================================================
+   QUE NADA SE SALGA DE LA TARJETA (pedidos, personal, general)
+   ------------------------------------------------------------
+   La tabla de pedidos se repartía más ancho que su tarjeta y
+   empujaba los botones y el monto fuera de la vista. Ahora las
+   columnas se reparten el ancho disponible y los textos/botones
+   se envuelven en vez de estirar la fila.
+   ============================================================ */
+.card, .panel, .view, .main, .content { min-width: 0; }
+.tbl-wrap { max-width: 100%; }
+
+#ordTable { width: 100%; table-layout: fixed; min-width: 0 !important; }
+#ordTable th, #ordTable td {
+    padding: 9px 10px; white-space: normal;
+    overflow-wrap: anywhere; word-break: normal;
+}
+#ordTable th:nth-child(1) { width: 19%; }   /* Pedido   */
+#ordTable th:nth-child(2) { width: 15%; }   /* Cliente  */
+#ordTable th:nth-child(3) { width: 12%; }   /* Ítems    */
+#ordTable th:nth-child(4) { width: 8%;  }   /* Total    */
+#ordTable th:nth-child(5) { width: 10%; }   /* Pago     */
+#ordTable th:nth-child(6) { width: 11%; }   /* Entrega  */
+#ordTable th:nth-child(7) { width: 12%; }   /* Estado   */
+#ordTable th:nth-child(8) { width: 13%; }   /* Acciones */
+
+#ordTable td:last-child { white-space: normal !important; text-align: right; }
+#ordTable .ord-acc { display: flex; flex-direction: column; align-items: stretch; gap: 5px; }
+#ordTable .ord-acc > * { max-width: 100%; }
+#ordTable .ord-state { white-space: normal; line-height: 1.25; display: inline-block; }
+#ordTable .ord-adv,
+#ordTable .btn--sm,
+#ordTable .ord-reparto {
+    white-space: normal; line-height: 1.2; font-size: .72rem;
+    padding: 7px 9px; max-width: 100%; text-align: center;
+}
+#ordTable .ord-ref { word-break: break-all; overflow-wrap: anywhere; }
+#ordTable .ord-grp__m { float: none; margin-left: 10px; }
+
+/* Personal: los tres botones de la fila se acomodan dentro de la tarjeta */
+.card table.table { width: 100%; table-layout: fixed; }
+.card table.table th, .card table.table td {
+    white-space: normal; overflow-wrap: anywhere; padding: 9px 8px; vertical-align: middle;
+}
+.card table.table td:last-child {
+    display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end;
+}
+.card table.table td:last-child .btn { white-space: nowrap; }
+
+/* Administración general: dos columnas que sí caben */
+.ng-grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ng-field { min-width: 0; }
+.ng-field input, .ng-field select, .ng-field textarea { min-width: 0; width: 100%; }
+
+@media (max-width: 760px) {
+    .ng-grid2 { grid-template-columns: 1fr; }
+    .card table.table td:last-child { justify-content: flex-start; }
+}
