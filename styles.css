@@ -903,15 +903,20 @@ ul { list-style: none; }
 
 /* ========== TOAST ========== */
 .toast {
-    position: fixed; bottom: 24px; right: 24px; z-index: 3000;
+    position: fixed; left: 50%; bottom: 26px; z-index: 5000;
+    transform: translate(-50%, 14px);
     background: var(--black); color: var(--white);
-    padding: 14px 24px; border-radius: var(--radius-sm);
-    font-size: 0.85rem; font-weight: 500;
-    opacity: 0; transform: translateY(12px);
-    transition: 0.3s ease;
+    padding: 14px 22px; border-radius: 999px;
+    font-size: 0.9rem; font-weight: 600; line-height: 1.25;
+    max-width: min(92vw, 420px); text-align: center;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+    opacity: 0; transition: 0.28s ease;
     pointer-events: none;
 }
-.toast.show { opacity: 1; transform: translateY(0); }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+@media (max-width: 600px) {
+    .toast { bottom: 18px; font-size: 0.95rem; padding: 15px 20px; max-width: 92vw; }
+}
 
 /* ========== PRODUCT COLORS ========== */
 .p-1 { background: linear-gradient(135deg, #fce4ec, #f5b7c1); color: #880e4f; }

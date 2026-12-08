@@ -512,14 +512,14 @@ async function toggleWishlist(productId) {
             .eq('user_id', currentUser.id)
             .eq('product_id', productId);
         wishlist.delete(productId);
-        showToast('Eliminado de favoritos');
+        showToast('💔 Se quitó de tus favoritos');
     } else {
         await client.from('wishlists').insert({
             user_id: currentUser.id,
             product_id: productId
         });
         wishlist.add(productId);
-        showToast('Guardado en favoritos ♥');
+        showToast('❤️ Se agregó a tus favoritos');
     }
     updateWishlistUI();
     renderProducts(currentFilter);
@@ -1146,7 +1146,7 @@ function addToCart(id, size) {
     saveCart();
     updateCartUI();
     reservarMiCarrito([{ id: id, qty: (existing ? existing.qty : 1) }]);   // aparta 5 min
-    showToast('🛒 Añadido al carrito' + (size ? ' (talla ' + size + ')' : ''));
+    showToast('🛒 Se agregó a tu carrito' + (size ? ' · talla ' + size : ''));
 }
 function removeFromCart(key) {
     const quitado = cart.find(item => item.key === key);
@@ -1668,7 +1668,7 @@ document.querySelectorAll('.filter-btn').forEach(btn => {
 });
 
 // ===== TOAST =====
-function showToast(msg) { toast.textContent = msg; toast.classList.add('show'); clearTimeout(toast._timer); toast._timer = setTimeout(() => toast.classList.remove('show'), 2500); }
+function showToast(msg) { toast.textContent = msg; toast.classList.add('show'); clearTimeout(toast._timer); toast._timer = setTimeout(() => toast.classList.remove('show'), 3200); }
 
 // ===== MODALS =====
 function openModal(name) {
