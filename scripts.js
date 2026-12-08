@@ -3862,6 +3862,18 @@ function renderCheckoutProgress() {
             <span class="checkout-progress__label">${p.icono} ${p.titulo}</span>
         </div>`;
     }).join('');
+
+    /* Dónde está parada: "Paso 2 de 7 · 💌 Datos" */
+    let info = $('coPasoInfo');
+    if (!info) {
+        info = document.createElement('div');
+        info.id = 'coPasoInfo';
+        info.style.cssText = 'font-size:.82rem;font-weight:800;color:#b9453a;margin:0 0 8px;text-align:center;letter-spacing:.01em';
+        cont.parentNode.insertBefore(info, cont);
+    }
+    const p = CHECKOUT_PASOS[checkoutPasoActual] || {};
+    info.textContent = 'Paso ' + (checkoutPasoActual + 1) + ' de ' + CHECKOUT_PASOS.length +
+        ' · ' + (p.icono || '') + ' ' + (p.titulo || '');
 }
 
 function refrescarPasos() {
@@ -3876,15 +3888,35 @@ function refrescarPasos() {
         const estado = sec.querySelector('.checkout-step__estado');
         if (resumen) resumen.textContent = (hecho && checkoutResumenes[p.id]) ? checkoutResumenes[p.id] : '';
         if (estado) estado.textContent = activo ? 'Abierto' : (hecho ? '✓ Listo' : ((p.id === 'step-cupon' || p.id === 'step-ffo' || p.id === '') ? 'Opcional' : (i === 0 ? 'Elegir' : 'Completar')));
+
+        /* Botón "← Atrás" en cada paso menos el primero */
+        const body = sec.querySelector('.checkout-step__body');
+        if (body && i > 0 && !body.querySelector('.checkout-step__back')) {
+            const atras = document.createElement('button');
+            atras.type = 'button';
+            atras.className = 'checkout-step__back';
+            atras.innerHTML = '← Atrás';
+            atras.onclick = () => irAPaso(Math.max(0, i - 1));
+            body.insertBefore(atras, body.firstChild);
+        }
     });
     renderCheckoutProgress();
 }
 
 function irAPaso(i) {
+    i = Math.max(0, Math.min(i, CHECKOUT_PASOS.length - 1));
+    const atrasando = i < checkoutPasoActual;
     checkoutPasoActual = i;
     refrescarPasos();
     const sec = $(CHECKOUT_PASOS[i] && CHECKOUT_PASOS[i].id);
-    if (sec) setTimeout(() => sec.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50);
+    if (sec) {
+        /* Se desliza desde el lado hacia donde va */
+        sec.classList.toggle('checkout-step--back', atrasando);
+        setTimeout(() => sec.classList.remove('checkout-step--back'), 420);
+        const caja = document.querySelector('#checkout-modal .modal__body');
+        if (caja && typeof caja.scrollTo === 'function') caja.scrollTo({ top: 0, behavior: 'smooth' });
+        else if (typeof sec.scrollIntoView === 'function') setTimeout(() => sec.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+    }
 }
 
 // Tocar el chip/paso lo reabre (solo el actual o uno ya completado)
