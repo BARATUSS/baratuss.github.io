@@ -951,9 +951,13 @@ const REAL = {
         const config = {};
         (cfg || []).forEach(c => { config[c.clave] = c.valor; });
 
-        /* ---- 7. VENTAS registradas (tabla ventas) ---- */
+        /* ---- 7. VENTAS registradas (tabla ventas) ----
+           Llevan cliente, pago y fecha de entrega: si el pedido se borra, esta
+           fila es el único rastro que queda de la venta. */
         const ventasTabla = (ven || []).map(v => ({
             reference: v.order_reference, fecha: v.fecha_compra,
+            fecha_entrega: v.fecha_entrega, cliente: v.cliente, telefono: v.telefono,
+            pago: v.metodo_pago, punto: v.punto_entrega,
             total: Number(v.total_bruto) || 0, costo: Number(v.costo_productos) || 0,
             utilidad: Number(v.utilidad_neta) || 0, items: v.items
         }));

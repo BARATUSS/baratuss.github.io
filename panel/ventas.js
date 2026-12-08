@@ -54,7 +54,31 @@ const Ventas = {
         const f = this.f || this.porDefecto();
         const vendidos = ['salio', 'entregado'];
 
-        let l = (Store.orders || []).filter(o => {
+        const dePedidos = (Store.orders || []);
+        const refs = new Set(dePedidos.map(o => o.reference));
+
+        /* Ventas ya registradas en la tabla `ventas` cuyo pedido ya no existe
+           (porque se borró). Antes desaparecían de esta pantalla y parecía que
+           nunca se había vendido nada: la venta queda, el pedido no. */
+        const archivadas = (Store.ventasTabla || [])
+            .filter(v => v && v.reference && !refs.has(v.reference))
+            .map(v => ({
+                id: 'vta-' + v.reference,
+                reference: v.reference,
+                customer_name: v.cliente || '',
+                customer_phone: v.telefono || '',
+                state: 'entregado',
+                payment_status: 'pagado',
+                payment_method: v.pago || 'efectivo',
+                delivery_type: '',
+                created_at: v.fecha || v.fecha_entrega || '',
+                total: Number(v.total) || 0,
+                items: Array.isArray(v.items) ? v.items : [],
+                archivada: true,
+                slot: v.punto || ''
+            }));
+
+        let l = dePedidos.concat(archivadas).filter(o => {
             if (!f.estado) return vendidos.indexOf(o.state) !== -1;
             if (f.estado === 'cancelado') return o.state === 'cancelado';
             return o.state === f.estado;
@@ -68,13 +92,13 @@ const Ventas = {
         if (f.pago) l = l.filter(o => o.payment_method === f.pago);
 
         if (f.producto) {
-            l = l.filter(o => o.items.some(i =>
-                (i.name || '').toLowerCase() === String(f.producto).toLowerCase()));
+            l = l.filter(o => arr(o.items).some(i =>
+                String(i && i.name || '').toLowerCase() === String(f.producto).toLowerCase()));
         }
 
         if (f.cliente) {
             const q = String(f.cliente).toLowerCase().trim();
-            l = l.filter(o => (o.reference + ' ' + o.customer_name + ' ' + o.customer_phone)
+            l = l.filter(o => String(o.reference + ' ' + o.customer_name + ' ' + o.customer_phone)
                 .toLowerCase().includes(q));
         }
 
