@@ -46,8 +46,9 @@ export async function premiarReferidor(codigoReferido: string, refPedido: string
     await supabase.from('orders').update({ referido_premiado: true }).eq('reference', refPedido);
 
     const texto = '🎉 ¡' + (nombreAmiga ? nombreAmiga + ' ' : '') + 'usó tu código de amiga! 💛\n\n'
-      + 'Te regalamos un cupón de *10% de descuento*:\n*' + codigoPremio + '*\n\n'
-      + 'Usalo en tu próxima compra. ⏰ Vale ' + DIAS_VALIDEZ + ' días · tope $' + TOPE + ' · un solo uso.';
+      + 'Te regalamos tu *Cupón de amiga*: *10% de descuento*.\n\n'
+      + 'Ya está guardado en tu cuenta, en *Mis cupones*. Cuando compres, solo elegís «Cupón de amiga» y se aplica solo.\n\n'
+      + '⏰ Vale ' + DIAS_VALIDEZ + ' días · tope $' + TOPE + ' · un solo uso.';
     await enviarTexto(normalizarTel(duenio.phone), texto, 'PREMIO_REFERIDO');
   } catch (e) {
     console.log('premio referido: excepción', String(e));

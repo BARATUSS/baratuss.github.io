@@ -2813,6 +2813,16 @@ function initRefAmiga() {
 // de la clienta (endpoint /cupones acción listar). Ya no se escribe el código.
 let _cuponesCliente = [];
 
+/* El código interno no le dice nada a la clienta: se muestra el nombre del cupón */
+function nombreCuponCliente(c) {
+    const o = String((c && c.origen) || '').toLowerCase();
+    if (o === 'referido' || o === 'amiga') return '💛 Cupón de amiga';
+    if (o === 'bienvenida') return '🎁 Cupón de bienvenida';
+    if (o === 'contingencia' || o === 'compensacion') return '🎟️ Cupón de compensación';
+    if (o === 'promocion' || o === 'promo') return '✨ Cupón de promoción';
+    return '🎟️ Cupón BARATUSS';
+}
+
 async function cargarCuponesCheckout() {
     const sel = $('cupon-select');
     if (!sel) return;
@@ -2835,7 +2845,9 @@ async function cargarCuponesCheckout() {
         _cuponesCliente.forEach(c => {
             const opt = document.createElement('option');
             opt.value = c.codigo;
-            opt.textContent = c.codigo + ' · ' + Number(c.valor) + '%' + (c.tope ? ' (tope $' + Number(c.tope).toFixed(2) + ')' : '');
+            /* Se muestra con nombre, no el código interno: la clienta no sabe qué es "AMIG7K2P" */
+            opt.textContent = nombreCuponCliente(c) + ' · ' + Number(c.valor) + '% de descuento'
+                + (c.tope ? ' (tope $' + Number(c.tope).toFixed(2) + ')' : '');
             sel.appendChild(opt);
         });
         if (!_cuponesCliente.length) {

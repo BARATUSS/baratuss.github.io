@@ -377,14 +377,32 @@
     }
 
     /* ---------------- cupones ---------------- */
+    /* El código interno no dice nada (AMIG7K2P): se le pone nombre para que se entienda */
+    function nombreCupon(c) {
+        const o = String((c && c.origen) || '').toLowerCase();
+        if (o === 'referido' || o === 'amiga') return '💛 Cupón de amiga';
+        if (o === 'bienvenida') return '🎁 Cupón de bienvenida';
+        if (o === 'contingencia' || o === 'compensacion') return '🎟️ Cupón de compensación';
+        if (o === 'promocion' || o === 'promo') return '✨ Cupón de promoción';
+        return '🎟️ Cupón BARATUSS';
+    }
+    function explicaCupon(c) {
+        const o = String((c && c.origen) || '').toLowerCase();
+        if (o === 'referido' || o === 'amiga') return 'Te lo ganaste porque una amiga compró con tu código';
+        if (o === 'bienvenida') return 'Regalo por crear tu cuenta';
+        if (o === 'contingencia' || o === 'compensacion') return 'Compensación por un inconveniente con tu pedido';
+        if (o === 'promocion' || o === 'promo') return 'Promoción de BARATUSS';
+        return 'Descuento en tu próxima compra';
+    }
+
     async function cargarCupones() {
         const cont = $('listaCupones');
         const correo = (perfil && perfil.email) || (yo.email || '');
         let filas = [];
-        const r1 = await sb.from('cupones').select('codigo,valor,tipo,tope,expira_en,usado_en,activo').eq('user_id', yo.id);
+        const r1 = await sb.from('cupones').select('codigo,valor,tipo,tope,origen,expira_en,usado_en,activo').eq('user_id', yo.id);
         if (!r1.error && r1.data) filas = r1.data;
         if (!filas.length && correo) {
-            const r2 = await sb.from('cupones').select('codigo,valor,tipo,tope,expira_en,usado_en,activo').eq('cliente_email', correo);
+            const r2 = await sb.from('cupones').select('codigo,valor,tipo,tope,origen,expira_en,usado_en,activo').eq('cliente_email', correo);
             if (!r2.error && r2.data) filas = r2.data;
         }
         if (!filas.length) {
@@ -400,9 +418,10 @@
             return `<div class="card cupon">
                 <div class="cupon__code">${esc(c.codigo)}</div>
                 <div style="flex:1">
-                    <div class="fav__name">${String(c.tipo || '').includes('porcentaje')
-                        ? Number(c.valor) + '% de descuento' + (c.tope ? ' (tope ' + money(c.tope) + ')' : '')
-                        : money(c.valor) + ' de descuento'}</div>
+                    <div class="fav__name">${nombreCupon(c)}${String(c.tipo || '').includes('porcentaje')
+                        ? ' · ' + Number(c.valor) + '% de descuento' + (c.tope ? ' (tope ' + money(c.tope) + ')' : '')
+                        : ' · ' + money(c.valor) + ' de descuento'}</div>
+                    <div class="mini" style="margin-top:2px">${explicaCupon(c)}</div>
                     <div class="mini">${cuando} ${estado}</div>
                 </div>
                 ${!usado && !vencido ? `<button class="btn btn--ghost btn--sm" data-copiar="${esc(c.codigo)}">Copiar</button>` : ''}
