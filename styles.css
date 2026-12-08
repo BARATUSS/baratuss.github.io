@@ -1534,3 +1534,8 @@ ul { list-style: none; }
 .puntos-lugares { display: grid; gap: 8px; margin-top: 12px; animation: coIn .25s ease both; }
 .puntos-lugares__cab { font-size: .8rem; font-weight: 800; color: #b9453a; margin-bottom: 2px; }
 .puntos-lugares__cab small { font-weight: 600; color: #8a6b66; }
+
+/* Hora que el servidor rechaza: se tacha y no se puede elegir */
+.hora-card--no, .hora-card:disabled {
+    opacity: .4; text-decoration: line-through; cursor: not-allowed; pointer-events: none;
+}

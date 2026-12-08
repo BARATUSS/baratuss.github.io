@@ -1579,12 +1579,40 @@ async function marcarHorasLlenas() {
     });
 }
 
-function elegirHora(btn) {
+async function elegirHora(btn) {
     const campo = $('checkout-hora');
-    if (!campo || !btn) return;
+    const sel = $('checkout-point');
+    if (!campo || !btn || !sel) return;
+    const hora = String(btn.dataset.valor || '').slice(0, 5);
     campo.value = btn.dataset.valor;
     document.querySelectorAll('.hora-card').forEach(b => b.classList.toggle('hora-card--activo', b === btn));
     updateCheckoutUI();
+
+    /* ⏰ Se revisa AQUÍ, no al final: si esa hora no entra en el horario del día
+       o el turno está lleno, se avisa en el momento y no deja seguir. */
+    const lugar = (String(sel.value || '').split('—')[1] || '').split('(')[0].trim();
+    const fecha = sel.dataset.fecha;
+    const sb = getSupabase();
+    if (!sb || !lugar || !fecha) return;
+    try {
+        const { data } = await sb.rpc('revisar_turno', { p_fecha: fecha, p_lugar: lugar, p_hora: hora });
+        const r = data || {};
+        if (r.ok === false) {
+            campo.value = '';
+            btn.classList.remove('hora-card--activo');
+            btn.classList.add('hora-card--no');
+            btn.disabled = true;
+            const desde = String(r.desde || '').slice(0, 5), hasta = String(r.hasta || '').slice(0, 5);
+            const txt = r.motivo === 'hora_fuera'
+                ? 'A las ' + hora + ' no se entrega en ' + lugar + ' (es de ' + desde + ' a ' + hasta + ')'
+                : r.motivo === 'turno_lleno' ? 'Ese horario se acaba de llenar'
+                : r.motivo === 'bloque_ocupado' ? 'Ese día ya está agendado en ' + (r.lugar || 'otro punto')
+                : r.motivo === 'sede_repetida' ? 'Ese día ya hay una entrega en ' + lugar
+                : 'Ese horario no está disponible';
+            showToast('⚠️ ' + txt + ' · elegí otra hora');
+            updateCheckoutUI();
+        }
+    } catch (e) { /* si la revisión falla, el servidor vuelve a validar al confirmar */ }
 }
 
 // Punto + hora en un solo texto (lo que se guarda en el pedido)
