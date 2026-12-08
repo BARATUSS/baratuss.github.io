@@ -1488,3 +1488,32 @@ ul { list-style: none; }
     color: #0f766e; text-decoration: none; border-bottom: 1px dotted #0f766e;
 }
 .punto-card__mapa:hover { color: #0b5c56; }
+
+/* ===== ¿Salir sin querer? (registro) ===== */
+.rp-salida {
+    position: fixed; inset: 0; z-index: 10000;
+    background: rgba(36, 31, 30, .45);
+    display: flex; align-items: center; justify-content: center;
+    padding: 20px; backdrop-filter: blur(2px);
+    animation: rpFade .18s ease;
+}
+@keyframes rpFade { from { opacity: 0; } to { opacity: 1; } }
+.rp-salida__card {
+    background: #fff; border-radius: 20px; padding: 26px 24px 20px;
+    width: 100%; max-width: 360px; text-align: center;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, .22);
+    animation: rpSube .22s cubic-bezier(.22, .61, .36, 1);
+}
+@keyframes rpSube { from { opacity: 0; transform: translateY(14px) scale(.98); } to { opacity: 1; transform: none; } }
+.rp-salida__ico { font-size: 1.9rem; line-height: 1; margin-bottom: 8px; }
+.rp-salida__t { font-size: 1.02rem; font-weight: 800; color: var(--black, #241f1e); margin: 0 0 8px; }
+.rp-salida__p { font-size: .84rem; line-height: 1.5; color: var(--gray-500, #8a807e); margin: 0 0 18px; }
+.rp-salida__seguir {
+    width: 100%; border: none; border-radius: 999px; padding: 13px 16px;
+    background: var(--pink, #ff9686); color: #fff; font-weight: 800; font-size: .9rem;
+    cursor: pointer; margin-bottom: 10px;
+}
+.rp-salida__ir {
+    width: 100%; border: none; background: none; padding: 8px;
+    color: #a33c33; font-weight: 600; font-size: .8rem; cursor: pointer; text-decoration: underline;
+}

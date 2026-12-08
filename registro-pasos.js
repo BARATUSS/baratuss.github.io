@@ -388,3 +388,87 @@
     document.addEventListener('DOMContentLoaded', () => setTimeout(montar, 300));
     if (document.readyState !== 'loading') setTimeout(montar, 300);
 })();
+
+/* ============================================================
+   ¿SALIR SIN QUERER?
+   ------------------------------------------------------------
+   Si la clienta ya escribió algo en el registro y cierra el
+   formulario (o recarga la página), se le pregunta antes de
+   perderlo. No pregunta si no escribió nada ni cuando acaba
+   de enviar el formulario.
+   ============================================================ */
+(function () {
+    'use strict';
+    let enviando = false;
+    let salidaOk = false;
+
+    const $ = (id) => document.getElementById(id);
+    const modalAbierto = () => {
+        const m = $('auth-modal'), f = $('register-form');
+        return !!(m && m.classList.contains('modal--open') && f && f.style.display !== 'none');
+    };
+    const CAMPOS = ['register-name', 'register-dui', 'register-phone', 'register-email', 'register-password',
+        'register-username', 'reg-menor-nombre', 'reg-menor-fecha-nac', 'register-email-menor',
+        'reg-responsable-nombre', 'reg-responsable-telefono', 'reg-responsable-correo'];
+    const hayEscrito = () => CAMPOS.some(id => { const el = $(id); return el && String(el.value || '').trim().length > 0; });
+    const proteger = () => modalAbierto() && hayEscrito() && !enviando && !salidaOk;
+
+    function dialogo(alSalir) {
+        const viejo = $('rpSalida');
+        if (viejo) viejo.remove();
+        const caja = document.createElement('div');
+        caja.id = 'rpSalida';
+        caja.className = 'rp-salida';
+        caja.innerHTML =
+            '<div class="rp-salida__card" role="dialog" aria-modal="true" aria-labelledby="rpSalidaT">' +
+                '<div class="rp-salida__ico">⚠️</div>' +
+                '<h3 class="rp-salida__t" id="rpSalidaT">¿Seguro que querés salir?</h3>' +
+                '<p class="rp-salida__p">Si cerrás ahora se borra lo que llevás escrito y tenés que empezar de nuevo.</p>' +
+                '<button type="button" class="rp-salida__seguir" id="rpSalidaSeguir">Seguir completando</button>' +
+                '<button type="button" class="rp-salida__ir" id="rpSalidaIr">Salir y borrar lo escrito</button>' +
+            '</div>';
+        document.body.appendChild(caja);
+        const quitar = () => caja.remove();
+        caja.querySelector('#rpSalidaSeguir').onclick = quitar;
+        caja.querySelector('#rpSalidaIr').onclick = () => { quitar(); alSalir(); };
+        caja.addEventListener('click', (ev) => { if (ev.target === caja) quitar(); });
+        setTimeout(() => { const b = $('rpSalidaSeguir'); if (b) b.focus(); }, 30);
+    }
+
+    function armar() {
+        if (typeof window.closeAllModals !== 'function') return setTimeout(armar, 300);
+        if (window.closeAllModals.__protegido) return;
+        const original = window.closeAllModals;
+        const envuelto = function () {
+            if (proteger()) {
+                dialogo(() => { salidaOk = true; original.apply(window, arguments); salidaOk = false; });
+                return;
+            }
+            return original.apply(window, arguments);
+        };
+        envuelto.__protegido = true;
+        window.closeAllModals = envuelto;
+
+        const form = $('register-form');
+        if (form) {
+            form.addEventListener('submit', () => {
+                enviando = true;
+                setTimeout(() => { if (!modalAbierto()) enviando = false; }, 2000);
+            }, true);
+            const err = $('register-error');
+            if (err && typeof MutationObserver === 'function') {
+                new MutationObserver(() => { if (String(err.textContent || '').trim()) enviando = false; })
+                    .observe(err, { childList: true, characterData: true, subtree: true });
+            }
+        }
+    }
+
+    window.addEventListener('beforeunload', (ev) => {
+        if (!proteger()) return;
+        ev.preventDefault();
+        ev.returnValue = '';
+    });
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(armar, 400));
+    else setTimeout(armar, 400);
+})();
