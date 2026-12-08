@@ -141,14 +141,20 @@ Deno.serve(async (req) => {
 
     // ---------- LISTAR (Mis cupones) ----------
     if (accion === 'listar') {
-      const tel = String(b.telefono || '').trim();
+      const digitos = String(b.telefono || '').replace(/\D/g, '');
       const uid = b.user_id ? String(b.user_id) : null;
-      if (!tel && !uid) return json({ ok: false, error: 'falta_telefono' });
+      if (!digitos && !uid) return json({ ok: false, error: 'falta_telefono' });
       let q = supabase.from('cupones')
         .select('codigo, valor, tope, expira_en, usado_en, activo, origen, creado_en')
         .order('creado_en', { ascending: false });
       if (uid) q = q.eq('user_id', uid);
-      else q = q.eq('cliente_telefono', tel);
+      else {
+        /* El teléfono viene escrito de mil formas (7888-0766 / 50378880766):
+           se buscan todas las variantes para que el cupón no se pierda. */
+        const sin503 = digitos.replace(/^503/, '');
+        const variantes = [...new Set([digitos, sin503, '503' + sin503])].filter(Boolean);
+        q = q.in('cliente_telefono', variantes.length ? variantes : [digitos]);
+      }
       const { data, error } = await q;
       if (error) return json({ ok: false, error: error.message });
       return json({ ok: true, cupones: data || [] });

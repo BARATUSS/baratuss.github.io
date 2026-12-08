@@ -1517,3 +1517,20 @@ ul { list-style: none; }
     width: 100%; border: none; background: none; padding: 8px;
     color: #a33c33; font-weight: 600; font-size: .8rem; cursor: pointer; text-decoration: underline;
 }
+
+/* ===== ENTREGA: primero el día, después el lugar, después la hora ===== */
+.dias-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 2px 0 4px; }
+.dia-card {
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    padding: 14px 10px; border: 1.5px solid #ffd9d2; border-radius: 16px;
+    background: #fff; cursor: pointer; font-family: inherit; transition: .18s ease;
+}
+.dia-card:hover { border-color: var(--pink, #ff9686); transform: translateY(-1px); }
+.dia-card--activo { border-color: var(--pink, #ff9686); background: #fff6f4; box-shadow: 0 4px 14px rgba(255, 150, 134, .18); }
+.dia-card__ico { font-size: 1.1rem; line-height: 1; }
+.dia-card strong { font-size: .92rem; color: var(--black, #241f1e); font-weight: 800; }
+.dia-card small { font-size: .76rem; color: #8a6b66; font-weight: 600; }
+
+.puntos-lugares { display: grid; gap: 8px; margin-top: 12px; animation: coIn .25s ease both; }
+.puntos-lugares__cab { font-size: .8rem; font-weight: 800; color: #b9453a; margin-bottom: 2px; }
+.puntos-lugares__cab small { font-weight: 600; color: #8a6b66; }

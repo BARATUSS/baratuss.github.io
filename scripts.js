@@ -1415,7 +1415,7 @@ async function renderPuntosCards() {
     const sb = getSupabase();
     if (sb) {
         try {
-            const { data } = await sb.rpc('bloques_disponibles', { p_dias: 35 });
+            const { data } = await sb.rpc('bloques_disponibles', { p_dias: 14 });
             filas = Array.isArray(data) ? data : [];
         } catch (e) { filas = []; }
         try {
@@ -1434,47 +1434,77 @@ async function renderPuntosCards() {
         if (Number(f.libres) <= 0) return;
         (porFecha[f.fecha] = porFecha[f.fecha] || []).push(f);
     });
-    const fechas = Object.keys(porFecha).sort().slice(0, 10);
-    const NOMBRE = { 3: 'Mié', 6: 'Sáb' };
+    if (!Object.keys(porFecha).length) {
+        cont.innerHTML = '<div class="puntos-vacio">No hay días con lugar por ahora. Escribinos y te avisamos.</div>';
+        return;
+    }
+    PUNTOS_POR_FECHA = porFecha;
+    window.__sitiosEntrega = sitios;
 
-    let html = '';
-    fechas.forEach(f => {
-        const d = new Date(f + 'T12:00:00');
-        const tit = d.toLocaleDateString('es-SV', { weekday: 'long', day: 'numeric', month: 'long' });
-        const resto = Math.round((d - new Date(new Date().toDateString())) / 86400000);
-        const cuando = resto === 2 ? 'pasado mañana' : (resto <= 7 ? 'en ' + resto + ' días' : '');
-        const opciones = porFecha[f]
-            .sort((a, b) => String(a.desde).localeCompare(String(b.desde)))
-            .map(x => {
-                const desde = String(x.desde).slice(0, 5), hasta = String(x.hasta).slice(0, 5);
-                const diaCorto = NOMBRE[d.getDay()] || d.toLocaleDateString('es-SV', { weekday: 'short' });
-                const valor = diaCorto + ' — ' + x.lugar + ' (' + desde + '-' + hasta + ')';
-                const sitio = sitioDe(x.lugar);
-                const titulo = sitio.ciudad ? x.lugar + ' — ' + sitio.ciudad : x.lugar;
-                const addr = sitio.direccion
-                    ? `<small class="punto-card__dir">🏠 ${sitio.direccion}</small>` : '';
-                const mapa = sitio.maps_url
-                    ? `<a class="punto-card__mapa" href="${sitio.maps_url}" target="_blank" rel="noopener"
-                          onclick="event.stopPropagation()">🗺️ Ver en Google Maps</a>` : '';
-                return `<button type="button" class="punto-card" data-fecha="${f}"
-                            data-maps="${sitio.maps_url || ''}"
-                            data-valor="${valor.replace(/"/g, '&quot;')}" onclick="elegirPunto(this)">
-                    <span class="punto-card__check">📍</span>
-                    <span class="punto-card__txt">
-                        <strong>${titulo}</strong>
-                        <small>🕒 ${desde} a ${hasta} · ${x.libres} turnos libres · 🚚 Entrega gratis</small>
-                        ${addr}${mapa}
-                    </span></button>`;
-            }).join('');
-        html += `<div class="puntos-dia">
-            <div class="puntos-dia__cabecera">
-                <span class="puntos-dia__titulo">${tit}</span>
-                ${cuando ? `<span class="puntos-dia__fecha">${cuando}</span>` : ''}
-            </div>
-            <div class="puntos-dia__opciones">${opciones}</div>
-        </div>`;
+    /* 1️⃣ DÍAS: solo el más próximo de cada día de entrega (2 semanas). */
+    const NOMBRE_DIA = { 0: 'Domingo', 1: 'Lunes', 2: 'Martes', 3: 'Miércoles', 4: 'Jueves', 5: 'Viernes', 6: 'Sábado' };
+    const porDia = {};
+    Object.keys(porFecha).sort().forEach(f => {
+        const wd = new Date(f + 'T12:00:00').getDay();
+        if (!porDia[wd]) porDia[wd] = f;
     });
-    cont.innerHTML = html;
+    const dias = Object.keys(porDia).map(Number).sort((a, b) => porDia[a].localeCompare(porDia[b]))
+        .slice(0, 2)
+        .map(wd => ({ wd, fecha: porDia[wd] }));
+
+    cont.innerHTML = `
+        <div class="dias-cards">
+            ${dias.map(d => `<button type="button" class="dia-card" data-fecha="${d.fecha}" onclick="elegirDia(this)">
+                <span class="dia-card__ico">📅</span>
+                <strong>${NOMBRE_DIA[d.wd]}</strong>
+                <small>${new Date(d.fecha + 'T12:00:00').toLocaleDateString('es-SV', { day: 'numeric', month: 'long' })}</small>
+            </button>`).join('')}
+        </div>
+        <div id="puntos-lugares" class="puntos-lugares" style="display:none"></div>`;
+}
+
+/* 2️⃣ LUGARES del día elegido → 3️⃣ las horas salen solas al elegir el lugar */
+var PUNTOS_POR_FECHA = {};
+function elegirDia(btn) {
+    const f = btn.dataset.fecha;
+    const caja = $('puntos-lugares');
+    if (!caja) return;
+    document.querySelectorAll('#puntos-cards .dia-card').forEach(b => b.classList.toggle('dia-card--activo', b === btn));
+
+    const sitios = window.__sitiosEntrega || [];
+    const sitioDe = (n) => sitios.find(z => String(z.nombre || '').toLowerCase() === String(n || '').toLowerCase()) || {};
+    const filas = (PUNTOS_POR_FECHA[f] || []).slice().sort((a, b) => String(a.desde).localeCompare(String(b.desde)));
+    const d = new Date(f + 'T12:00:00');
+    const corto = { 0: 'Dom', 1: 'Lun', 2: 'Mar', 3: 'Mié', 4: 'Jue', 5: 'Vie', 6: 'Sáb' }[d.getDay()];
+    const lindo = d.toLocaleDateString('es-SV', { weekday: 'long', day: 'numeric', month: 'long' });
+
+    caja.innerHTML = `<div class="puntos-lugares__cab">¿Dónde la querés? <small>${lindo}</small></div>` +
+        filas.map(x => {
+            const desde = String(x.desde).slice(0, 5), hasta = String(x.hasta).slice(0, 5);
+            const valor = corto + ' — ' + x.lugar + ' (' + desde + '-' + hasta + ')';
+            const s = sitioDe(x.lugar);
+            return `<button type="button" class="punto-card" data-fecha="${f}"
+                        data-maps="${s.maps_url || ''}"
+                        data-valor="${valor.replace(/"/g, '&quot;')}" onclick="elegirPunto(this)">
+                <span class="punto-card__check">📍</span>
+                <span class="punto-card__txt">
+                    <strong>${x.lugar}${s.ciudad ? ' — ' + s.ciudad : ''}</strong>
+                    <small>🕒 ${desde} a ${hasta} · ${x.libres} turnos libres · 🚚 Entrega gratis</small>
+                    ${s.direccion ? `<small class="punto-card__dir">🏠 ${s.direccion}</small>` : ''}
+                    ${s.maps_url ? `<a class="punto-card__mapa" href="${s.maps_url}" target="_blank" rel="noopener"
+                          onclick="event.stopPropagation()">🗺️ Ver en Google Maps</a>` : ''}
+                </span></button>`;
+        }).join('');
+    caja.style.display = '';
+
+    /* Al cambiar de día se borra la elección anterior */
+    const sel = $('checkout-point');
+    if (sel) { sel.value = ''; sel.dataset.fecha = ''; }
+    const hora = $('checkout-hora');
+    if (hora) hora.value = '';
+    const g = $('checkout-hora-group');
+    if (g) g.style.display = 'none';
+    if (typeof renderHorasPuntos === 'function') renderHorasPuntos();
 }
 
 /* ============================================================
@@ -2811,8 +2841,15 @@ async function cargarCuponesCheckout() {
         if (!_cuponesCliente.length) {
             const opt = document.createElement('option');
             opt.value = '';
-            opt.textContent = 'No tenés cupones disponibles 🎟️';
+            opt.textContent = currentUser ? 'No tenés cupones disponibles 🎟️' : 'Entrá a tu cuenta para ver tus cupones 🎟️';
             sel.appendChild(opt);
+        }
+        /* La etiqueta dice cuántos tiene, para que se note que la lista está ahí */
+        const lab = document.querySelector('#cupon-box label');
+        if (lab) {
+            if (!currentUser) lab.innerHTML = '🎟️ ¿Tenés un cupón? <span style="font-weight:400;color:#b3a5a2;">(entrá a tu cuenta para ver los tuyos)</span>';
+            else if (_cuponesCliente.length) lab.innerHTML = '🎟️ Tus cupones (' + _cuponesCliente.length + ') — elegí uno';
+            else lab.innerHTML = '🎟️ No tenés cupones disponibles <span style="font-weight:400;color:#b3a5a2;">(podés usar el de una amiga abajo)</span>';
         }
     } catch (_e) {
         /* sin conexión → queda "Sin cupón" */
@@ -3908,6 +3945,9 @@ function irAPaso(i) {
     const atrasando = i < checkoutPasoActual;
     checkoutPasoActual = i;
     refrescarPasos();
+    const pasoAhora = CHECKOUT_PASOS[i] || {};
+    if (pasoAhora.id === 'step-cupon' && typeof cargarCuponesCheckout === 'function') setTimeout(cargarCuponesCheckout, 80);
+    if (pasoAhora.id === 'step-entrega' && typeof renderPuntosCards === 'function') setTimeout(renderPuntosCards, 80);
     const sec = $(CHECKOUT_PASOS[i] && CHECKOUT_PASOS[i].id);
     if (sec) {
         /* Se desliza desde el lado hacia donde va */
