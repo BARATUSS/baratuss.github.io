@@ -14,7 +14,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-    <link rel="stylesheet" href="styles.css?v=20261205entrega">
+    <link rel="stylesheet" href="styles.css?v=20261205puntos">
     <style id="checkout-steps-css">
     /* ===== Checkout progresivo en 10 pasos (24-sep-2026) ===== */
     .checkout-help { text-align:right; margin:0 0 8px; }
@@ -33,6 +33,12 @@
     .checkout-step--back { animation-name:coInBack; }
     @keyframes coIn { from { opacity:0; transform:translateX(30px); } to { opacity:1; transform:none; } }
     @keyframes coInBack { from { opacity:0; transform:translateX(-30px); } to { opacity:1; transform:none; } }
+    .aviso-puntos {
+        background: #fff1ef; border: 2px solid #ff6f61; border-left: 6px solid #e03b2c;
+        border-radius: 12px; padding: 13px 15px; margin: 0 0 14px;
+        font-size: .88rem; line-height: 1.5; color: #b3261e; font-weight: 600;
+    }
+    .aviso-puntos b { color: #8f1409; font-weight: 800; }
     .checkout-step__back { display:inline-flex; align-items:center; gap:6px; background:none; border:none; color:#8a6b66; font-size:.85rem; font-weight:600; padding:4px 2px 10px; cursor:pointer; }
     .checkout-step__head { display:none; }
     .checkout-step__num { width:24px; height:24px; border-radius:50%; background:#f0eceb; color:#a08a86; display:inline-flex; align-items:center; justify-content:center; font-size:.75rem; font-weight:700; flex-shrink:0; }
@@ -472,6 +478,10 @@
             </button>
             <div class="checkout-step__body">
                 <div class="checkout-step__intro">¿Cómo quieres pagar? 💳<small>Elegí el método y después te preguntamos cómo querés continuar.</small></div>
+                <div class="aviso-puntos">
+                    📍 <b>Ojo:</b> el retiro en punto BARATUSS es <b>solo en San Salvador (Metrocentro), Plaza Merliot y Casa Matriz en Santa Tecla</b>.
+                    Si tu entrega es en otra zona, te la mandamos por <b>agencia C807</b> (esa va con tarjeta).
+                </div>
                 <!-- PLAN 2 (19-sep-2026): aviso de pago adelantado (solo si es reincidente) -->
                 <div id="pago-adelantado-aviso" style="display:none;background:#fff4e5;border:1.5px solid #ffd8a8;border-radius:12px;padding:11px 13px;margin-bottom:12px;font-size:.84rem;color:#8a5a1f;line-height:1.5;">
                     💳 <b>Esta compra va con pago adelantado (tarjeta)</b><br>
@@ -800,7 +810,7 @@
                             <span class="checkout-option__icon">🏪</span>
                             <div>
                                 <strong>Retiro en punto BARATUSS</strong>
-                                <small>Sin costo — elegí el punto más cercano</small>
+                                <small>Sin costo — <b style="color:#c9332a;">solo Metrocentro (SS), Plaza Merliot y Casa Matriz (Santa Tecla)</b></small>
                             </div>
                         </div>
                     </label>
@@ -1473,7 +1483,7 @@
 
 <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="scripts.js?v=20261205entrega"></script>
+<script src="scripts.js?v=20261205puntos"></script>
 <script src="registro-pasos.js?v=20261205salir"></script>
 </body>
 </html>
