@@ -381,10 +381,10 @@
         const cont = $('listaCupones');
         const correo = (perfil && perfil.email) || (yo.email || '');
         let filas = [];
-        const r1 = await sb.from('cupones').select('codigo,valor,tipo,expira_en,usado_en,activo').eq('user_id', yo.id);
+        const r1 = await sb.from('cupones').select('codigo,valor,tipo,tope,expira_en,usado_en,activo').eq('user_id', yo.id);
         if (!r1.error && r1.data) filas = r1.data;
         if (!filas.length && correo) {
-            const r2 = await sb.from('cupones').select('codigo,valor,tipo,expira_en,usado_en,activo').eq('cliente_email', correo);
+            const r2 = await sb.from('cupones').select('codigo,valor,tipo,tope,expira_en,usado_en,activo').eq('cliente_email', correo);
             if (!r2.error && r2.data) filas = r2.data;
         }
         if (!filas.length) {
@@ -400,7 +400,9 @@
             return `<div class="card cupon">
                 <div class="cupon__code">${esc(c.codigo)}</div>
                 <div style="flex:1">
-                    <div class="fav__name">${c.tipo === 'porcentaje' ? Number(c.valor) + '% de descuento' : money(c.valor) + ' de descuento'}</div>
+                    <div class="fav__name">${String(c.tipo || '').includes('porcentaje')
+                        ? Number(c.valor) + '% de descuento' + (c.tope ? ' (tope ' + money(c.tope) + ')' : '')
+                        : money(c.valor) + ' de descuento'}</div>
                     <div class="mini">${cuando} ${estado}</div>
                 </div>
                 ${!usado && !vencido ? `<button class="btn btn--ghost btn--sm" data-copiar="${esc(c.codigo)}">Copiar</button>` : ''}
