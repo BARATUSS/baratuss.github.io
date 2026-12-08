@@ -5122,14 +5122,34 @@ $('gate-login').addEventListener('click', gateIrLogin);
 $('gate-crear-cuenta').addEventListener('click', gateIrRegistro);
 $('gate-invitado').addEventListener('click', gateIrInvitado);
 $('checkout-confirm').addEventListener('click', async () => {
-    const method = document.querySelector('input[name="pay-method"]:checked').value;
-    // 🔐 VERIFICACIÓN DE CLIENTES (24-sep-2026): confirmar WhatsApp ANTES de pagar.
-    if (!(await garantizarVerificacion())) return;   // muestra el bloque y frena
-    if (method === 'tarjeta') {
-        closeCheckoutModal();
-        wompiCheckout();
-    } else {
-        cashCheckout();
+    /* Un toque = un pedido. Sin esto, el doble toque (o el dedo temblando en el
+       teléfono) creaba DOS pedidos: el segundo se borraba solo y su borrado
+       devolvía al inventario una pieza que sí se había vendido en el primero. */
+    if (window.__pedidoEnviando) return;
+    window.__pedidoEnviando = true;
+    const boton = $('checkout-confirm');
+    const textoBoton = boton ? boton.innerHTML : '';
+    if (boton) { boton.disabled = true; boton.innerHTML = '⏳ Registrando tu pedido…'; }
+    const soltar = () => {
+        window.__pedidoEnviando = false;
+        if (boton) { boton.disabled = false; boton.innerHTML = textoBoton; }
+    };
+    try {
+        const method = document.querySelector('input[name="pay-method"]:checked').value;
+        // 🔐 VERIFICACIÓN DE CLIENTES (24-sep-2026): confirmar WhatsApp ANTES de pagar.
+        if (!(await garantizarVerificacion())) { soltar(); return; }   // muestra el bloque y frena
+        if (method === 'tarjeta') {
+            closeCheckoutModal();
+            wompiCheckout();
+        } else {
+            cashCheckout();
+        }
+    } catch (e) {
+        console.log('confirmar pedido:', e);
+    } finally {
+        /* Se suelta solo si la compra no cerró la pantalla (si salió bien, el
+           modal ya se cerró y no hay botón que devolver) */
+        setTimeout(soltar, 1200);
     }
 });
 
