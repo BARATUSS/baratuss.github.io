@@ -5,6 +5,10 @@
 
 body { background: #f7f7f8; }
 
+/* Todas las cajas miden por fuera: un campo o una celda con relleno ya no
+   se sale de su tarjeta cuando tiene que ocupar el 100% del ancho. */
+*, *::before, *::after { box-sizing: border-box; }
+
 /* ---------- NAV SUPERIOR ---------- */
 .nav {
     position: sticky; top: 0; z-index: 40;
@@ -2599,3 +2603,14 @@ body.modo-real .side__modo-btn.is-on { background: #16a34a; border-color: #16a34
     .ng-grid2 { grid-template-columns: 1fr; }
     .card table.table td:last-child { justify-content: flex-start; }
 }
+
+/* Administración general: el contenido de cada tarjeta lleva su margen
+   (antes los campos tocaban el borde porque .panel no tiene relleno). */
+#admGeneral .panel { padding: 14px 18px 16px; }
+#admGeneral .panel > .panel__title { margin-bottom: 10px; }
+#admGeneral .panel > .btn { margin-top: 8px; }
+
+/* Personal: la tabla reparte el ancho y los botones bajan de línea si no caben */
+#view-personal table { width: 100%; table-layout: fixed; }
+#view-personal table th, #view-personal table td { white-space: normal; overflow-wrap: anywhere; }
+#view-personal table td:last-child { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
