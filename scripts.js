@@ -3009,12 +3009,10 @@ function toggleMenorForm() {
     const coMenor = $('contacto-menor-form');
     if (coMayor) coMayor.style.display = esMenor ? 'none' : '';
     if (coMenor) coMenor.style.display = esMenor ? '' : 'none';
-    // 👧 Para menor, el DUI pedido es del responsable (una menor no tiene DUI) y
-    // los teléfonos se confirman con los botones del formulario (sin "medio de verificación").
-    const medio = $('checkout-medio');
-    if (medio) medio.style.display = esMenor ? 'none' : '';
-    const correoVerif = $('checkout-correo-verif-group');
-    if (correoVerif) correoVerif.style.display = esMenor ? 'none' : '';
+    // 👧 Para menor, los teléfonos se confirman con los botones del formulario
+    // (el bloque de verificación por WhatsApp del mayor no aplica).
+    const verifWa = $('checkout-verificacion');
+    if (verifWa) verifWa.style.display = esMenor ? 'none' : '';
 }
 
 function datosMenor() {
@@ -3488,14 +3486,14 @@ async function iniciarVerificacionWhatsApp() {
             if (motivo === 'cooldown') {
                 $('verif-msg').textContent = '⏳ Esperá ' + (d.segundos_reenvio || 30) + ' segundos para pedir otra confirmación.';
             } else if (motivo === 'limite_envios' || motivo === 'limite_ip') {
-                $('verif-msg').innerHTML = '⏳ Pediste muchas confirmaciones seguidas. Podés confirmar con tu correo:<br>' + botonIrACorreo();
+                $('verif-msg').innerHTML = '⏳ Pediste muchas confirmaciones seguidas. Esperá un momento y volvé a intentarlo.';
             } else {
-                $('verif-msg').innerHTML = '😕 No pudimos preparar la confirmación por WhatsApp. Confirmá con tu correo, que <b>siempre llega</b>:<br>' + botonIrACorreo();
+                $('verif-msg').innerHTML = '😕 No pudimos preparar la confirmación por WhatsApp. Esperá un momento y volvé a intentarlo.';
             }
         }
     } catch (_e) {
         if (ventana) ventana.close();
-        $('verif-msg').innerHTML = '😕 Error de conexión. Probá de nuevo o confirmá con tu correo:<br>' + botonIrACorreo();
+        $('verif-msg').innerHTML = '😕 Error de conexión. Probá de nuevo en un momento.';
     } finally {
         btn.disabled = false;
     }
@@ -3538,38 +3536,18 @@ function terminarVerificacionWhatsApp() {
     if (checkoutPasoActual === 2) setTimeout(() => continuarPaso(2), 400);
 }
 
-// ===== MEDIO DE VERIFICACIÓN (24-sep-2026): invitado elige UN solo medio =====
+// ===== MEDIO DE VERIFICACIÓN (09-dic-2026): solo WhatsApp =====
+// El selector "¿por dónde querés confirmar?" y el correo se quitaron: la compra
+// invitada se confirma SIEMPRE por WhatsApp. El correo ya no es medio de verificación.
 function medioVerificacion() {
-    const r = document.querySelector('input[name="verif-medio"]:checked');
-    return r && r.value === 'correo' ? 'correo' : 'whatsapp';
+    return 'whatsapp';
 }
 
 function cambiarMedioVerificacion() {
-    const esCorreo = medioVerificacion() === 'correo';
-    const gCorreo = $('checkout-correo-verif-group');
+    // Ya no hay selección de medio: la compra invitada se confirma siempre por WhatsApp.
+    // Solo dejamos que el bloque de WhatsApp arranque oculto (lo muestra garantizarVerificacion).
     const gWa = $('checkout-verificacion');
-    if (gCorreo) gCorreo.style.display = esCorreo ? '' : 'none';
     if (gWa) gWa.style.display = 'none';
-    if ($('checkout-verificacion-correo')) $('checkout-verificacion-correo').style.display = 'none';
-}
-
-// 📧 Atajo: pasar de WhatsApp a correo (el correo SIEMPRE llega, sin regla de 24 h).
-function botonIrACorreo() {
-    return '<button type="button" onclick="elegirVerificacionCorreo()" '
-        + 'style="display:inline-block;margin:8px 0 0;padding:9px 14px;border:1.5px solid #3a52a8;border-radius:10px;background:#f3f6ff;color:#3a52a8;font-weight:700;font-size:.82rem;cursor:pointer;">'
-        + '📧 Recibir el código por correo</button>';
-}
-
-function elegirVerificacionCorreo() {
-    const radio = document.querySelector('input[name="verif-medio"][value="correo"]');
-    if (radio) radio.checked = true;
-    cambiarMedioVerificacion();
-    const grupo = $('checkout-correo-verif-group');
-    if (grupo) grupo.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    const input = $('checkout-verif-email');
-    if (input) setTimeout(() => input.focus(), 350);
-    // Apenas abre, preguntamos si ese correo ya está confirmado (para no pedir códigos al aire)
-    setTimeout(() => { try { revisarPanelCorreo(); } catch (e) { } }, 400);
 }
 
 async function correoEstaVerificado(correo) {
@@ -4341,10 +4319,6 @@ function pintarCheckoutAbierto() {
     $('checkout-modal').style.display = '';
     // Los bloques de verificación arrancan ocultos (solo salen si hacen falta)
     if ($('checkout-verificacion')) $('checkout-verificacion').style.display = 'none';
-    if ($('checkout-verificacion-correo')) $('checkout-verificacion-correo').style.display = 'none';
-    if ($('checkout-correo-verif-group')) $('checkout-correo-verif-group').style.display = 'none';
-    const medioRadio = document.querySelector('input[name="verif-medio"][value="whatsapp"]');
-    if (medioRadio) medioRadio.checked = true;
 }
 
 function closeCheckoutModal() {
