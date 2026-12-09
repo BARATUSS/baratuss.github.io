@@ -389,7 +389,7 @@ async function cargarMisCupones() {
         const r = await fetch(SUPABASE_URL + '/functions/v1/cupones', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_ANON_KEY, 'Authorization': 'Bearer ' + SUPABASE_ANON_KEY },
-            body: JSON.stringify({ accion: 'listar', telefono: tel, user_id: currentUser?.id || null })
+            body: JSON.stringify({ accion: 'listar', telefono: tel, user_id: (u && u.id) || null })
         });
         const d = await r.json().catch(() => ({}));
         const cupones = (d && d.ok && Array.isArray(d.cupones)) ? d.cupones : [];
@@ -2278,6 +2278,11 @@ function setupPasswordRecovery() {
         if (event === 'PASSWORD_RECOVERY') {
             showNewPasswordForm();
         }
+        /* Si entra o sale de su cuenta, la lista de cupones se repinta: la clienta
+           con sesión nunca ve el mensaje de invitada. */
+        if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'TOKEN_REFRESHED') {
+            try { if (typeof cargarCuponesCheckout === 'function') setTimeout(cargarCuponesCheckout, 120); } catch (_e) {}
+        }
     });
 
     // Fallback: si el link del correo ya trae #access_token=...&type=recovery
@@ -2854,9 +2859,23 @@ function nombreCuponCliente(c) {
 async function cargarCuponesCheckout() {
     const sel = $('cupon-select');
     if (!sel) return;
-    const tel = normalizarTelefono($('checkout-phone')?.value || '') || (currentUser?.profile?.phone || '').trim();
     sel.innerHTML = '<option value="">Sin cupón 🎟️</option>';
     _cuponesCliente = [];
+
+    /* Manda la SESIÓN, no la variable: si la clienta ya inició sesión, es clienta
+       aunque currentUser todavía no se haya cargado (nunca debe verse como invitada). */
+    let u = currentUser || null;
+    try {
+        const c = sb();
+        if (!u && c && c.auth) {
+            const ses = await c.auth.getSession();
+            u = (ses && ses.data && ses.data.session && ses.data.session.user) || null;
+            if (u) currentUser = u;
+        }
+    } catch (_e) { /* sin sesión → invitada */ }
+
+    const tel = normalizarTelefono($('checkout-phone')?.value || '')
+        || ((u && u.profile && u.profile.phone) || (u && (u.phone || (u.user_metadata && u.user_metadata.phone))) || '').trim();
     try {
         const r = await fetch(SUPABASE_URL + '/functions/v1/cupones', {
             method: 'POST',
@@ -2881,13 +2900,13 @@ async function cargarCuponesCheckout() {
         if (!_cuponesCliente.length) {
             const opt = document.createElement('option');
             opt.value = '';
-            opt.textContent = currentUser ? 'No tenés cupones disponibles 🎟️' : 'Entrá a tu cuenta para ver tus cupones 🎟️';
+            opt.textContent = u ? 'No tenés cupones disponibles 🎟️' : 'Entrá a tu cuenta para ver tus cupones 🎟️';
             sel.appendChild(opt);
         }
         /* La etiqueta dice cuántos tiene, para que se note que la lista está ahí */
         const lab = document.querySelector('#cupon-box label');
         if (lab) {
-            if (!currentUser) lab.innerHTML = '🎟️ ¿Tenés un cupón? <span style="font-weight:400;color:#b3a5a2;">(entrá a tu cuenta para ver los tuyos)</span>';
+            if (!u) lab.innerHTML = '🎟️ ¿Tenés un cupón? <span style="font-weight:400;color:#b3a5a2;">(entrá a tu cuenta para ver los tuyos)</span>';
             else if (_cuponesCliente.length) lab.innerHTML = '🎟️ Tus cupones (' + _cuponesCliente.length + ') — elegí uno';
             else lab.innerHTML = '🎟️ No tenés cupones disponibles <span style="font-weight:400;color:#b3a5a2;">(podés usar el de una amiga abajo)</span>';
         }
