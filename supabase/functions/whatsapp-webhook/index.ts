@@ -356,12 +356,12 @@ async function cancelarPorCliente(ref: string, motivo: string, tel: string): Pro
 const SITIO_WEB = 'https://baratuss.github.io';
 const MENU_PRINCIPAL = '👋 ¡Hola! Soy Dudu, asistente de Baratuss. ¿En qué puedo ayudarte?\n\n'
   + '1. 🛍️ Comprar / ver productos\n'
-  + '2. 📦 Entregas y pedidos\n'
+  + '2. 📦 Pedidos y entregas\n'
   + '3. 💳 Pagos y facturación\n'
   + '4. 🔄 Cambios y devoluciones\n'
   + '5. 🎁 Promociones y cupones\n'
   + '6. 👩🏻 Hablar con Cindy\n\n'
-  + 'Responde con el *número de la opción* que necesitas.';
+  + 'Tocá una opción 👇';
 
 const METODOS_PAGO = 'Podés pagar de 3 formas 💳:\n\n'
   + '· *Efectivo* al retirar tu pedido\n'
@@ -382,7 +382,63 @@ const PROMOCIONES_ACTIVAS = '🎁 Promociones vigentes:\n\n'
   + '· Retiro en punto BARATUSS *gratis*\n\n'
   + 'También hay cupones de descuento (10%, 20%, 30% o 45%) que te mandamos por WhatsApp cuando aplican. 💛';
 
-const PUNTOS_ENTREGA = 'Paseo El Carmen · C.C. La Skina · Casa Matriz (Santa Tecla) · Plaza Merliot · Metrocentro (martes tarde)';
+const PUNTOS_ENTREGA_RESPALDO = 'Metrocentro · Plaza Merliot · Casa Matriz (Santa Tecla)';
+const CUENTA_URL = 'https://baratuss.github.io/cuenta.html#pedidos';
+
+/* Los puntos de retiro salen de la base (lugares_entrega), nunca escritos a mano:
+   si mañana se agrega o se quita un punto en el calendario, el bot lo refleja. */
+let _puntosCache: { cuando: number; texto: string } | null = null;
+async function textoPuntosEntrega(): Promise<string> {
+  if (_puntosCache && Date.now() - _puntosCache.cuando < 5 * 60 * 1000) return _puntosCache.texto;
+  let texto = PUNTOS_ENTREGA_RESPALDO;
+  try {
+    const { data } = await supabase.from('lugares_entrega')
+      .select('nombre,ciudad,orden,activo').eq('activo', true).order('orden');
+    const vistos = new Set<string>();
+    const lista: string[] = [];
+    for (const l of ((data || []) as any[])) {
+      const n = String(l.nombre || '').trim();
+      if (!n || vistos.has(n.toLowerCase())) continue;
+      vistos.add(n.toLowerCase());
+      const ciudad = String(l.ciudad || '').trim();
+      const yaDice = ciudad && n.toLowerCase().includes(ciudad.toLowerCase());
+      lista.push(ciudad && !yaDice ? n + ' (' + ciudad + ')' : n);
+    }
+    if (lista.length) texto = lista.join(' · ');
+  } catch (_e) { /* si falla la consulta, queda el respaldo */ }
+  _puntosCache = { cuando: Date.now(), texto };
+  return texto;
+}
+
+/* Invitación fija: el estado del pedido se ve en el perfil, no pidiendo códigos. */
+const VER_EN_PERFIL = '\n\n📦 Podés ver el *estado de tu pedido* cuando quieras en tu perfil → *Mis pedidos*:\n'
+  + CUENTA_URL;
+
+/* Factura: se usa el correo con el que compró, sin pedirle que escriba nada. */
+async function correoDeFactura(tNorm: string): Promise<string> {
+  try {
+    const { data } = await supabase.from('orders').select('customer_email,reference')
+      .ilike('customer_phone', '%' + tNorm.slice(-8) + '%')
+      .order('id', { ascending: false }).limit(1);
+    const correo = String(((data || [])[0] as any)?.customer_email || '').trim();
+    if (correo) {
+      return '🧾 Tu factura se manda a *' + correo + '* cuando te entregamos el pedido.\n\n'
+        + 'Si la necesitás antes (CCF) o querés otro correo, tocá 👇';
+    }
+    return '🧾 Tu factura se manda al correo con el que hiciste la compra, al entregar el pedido.\n\n'
+      + 'Si querés cambiarlo o la necesitás antes, tocá 👇';
+  } catch (_e) {
+    return '🧾 Tu factura se manda al correo de tu compra al entregar el pedido.\n\nTocá 👇';
+  }
+}
+
+/* Cierra el círculo: después de cualquier respuesta el cliente sigue con un toque. */
+async function botonesSeguir(tel: string) {
+  try {
+    await enviarBotonera(tel, '¿Seguimos? Tocá una opción 👇',
+      [{ id: 'menu_0', titulo: '🏠 Menú' }, { id: 'menu_6', titulo: 'Hablar con Cindy' }], 'BARATUSS 💛');
+  } catch (_e) { /* si falla, igual puede tocar el menú */ }
+}
 
 type MenuIntent = 'menu' | 'shop' | 'producto' | 'pedido' | 'entrega' | 'pago' | 'factura' | 'devolucion' | 'promociones' | 'humano' | 'cambio';
 
@@ -512,25 +568,36 @@ async function fraseEstadoPedido(ref: string): Promise<string | null> {
 
 async function estadoPedido(tNorm: string, texto?: string): Promise<string> {
   try {
-    // Si el cliente mandó un código (ej. BAR-…), buscar por ese código.
+    // Si por costumbre el cliente manda un código (ej. BAR-…), se usa ese.
     const m = (texto || '').match(/\b(brt|bar)-[\w-]+/i);
     if (m) {
       const frase = await fraseEstadoPedido(m[0]);
-      if (frase) return frase;
-      return 'No encontré ningún pedido con el código *' + m[0] + '*. Revisá que esté bien escrito 😊';
+      if (frase) return frase + VER_EN_PERFIL;
     }
+    // Código corto (ej. MERQDR: lo último de la referencia), por si escribe desde otro número.
+    const corto = (texto || '').trim().toUpperCase().match(/^[A-Z0-9]{4,8}$/);
+    if (corto) {
+      const { data: porCodigo } = await supabase.from('orders').select('reference')
+        .ilike('reference', '%' + corto[0]).order('id', { ascending: false }).limit(1);
+      const refCorto = String(((porCodigo || [])[0] as any)?.reference || '');
+      if (refCorto) {
+        const fraseCorta = await fraseEstadoPedido(refCorto);
+        if (fraseCorta) return fraseCorta + VER_EN_PERFIL;
+      }
+    }
+    // Si no, se busca el último pedido del número que escribe.
     const { data } = await supabase.from('orders')
       .select('reference')
       .ilike('customer_phone', '%' + tNorm.slice(-8) + '%')
       .order('id', { ascending: false }).limit(1);
     if (data && data.length) {
       const frase = await fraseEstadoPedido((data[0] as any).reference);
-      if (frase) return frase;
+      if (frase) return frase + VER_EN_PERFIL;
     }
-    return 'No encontré pedidos con ese número. Si ya compraste, pasame el *código de tu pedido* '
-      + '(empieza con BAR-…) y te doy el estado al toque 😊';
+    return 'No encontré pedidos con este número 😊' + VER_EN_PERFIL
+      + '\n\nSi acabás de comprar y todavía no aparece, escribinos y lo revisamos.';
   } catch (_e) {
-    return 'Pasame el *código de tu pedido* (empieza con BAR-…) y te doy el estado al toque 😊';
+    return 'El estado de tus pedidos lo ves en tu perfil 👇' + VER_EN_PERFIL;
   }
 }
 
@@ -581,10 +648,7 @@ async function responderMenu(intent: MenuIntent, tel: string, texto: string): Pr
   if (intent === 'humano') {
     return 'Puedes comunicarte directamente con Cindy al:\n\n*' + (await telefonoCindy()) + '*';
   }
-  if (intent === 'factura') {
-    return 'Puedes solicitar tu factura dentro de las primeras *48 horas* después de tu compra.\n\n'
-      + 'Envianos el *correo electrónico* donde deseas recibirla 📧';
-  }
+  if (intent === 'factura') return await correoDeFactura(tNorm);
   if (intent === 'devolucion') {
     return POLITICA_DEVOLUCION + '\n\n¿Querés que te contacte directamente con Cindy? 📞 *'
       + (await telefonoCindy()) + '*';
@@ -593,9 +657,8 @@ async function responderMenu(intent: MenuIntent, tel: string, texto: string): Pr
   if (intent === 'pago') return METODOS_PAGO;
   if (intent === 'entrega') {
     return '¡Hola! 😊 Retiro en punto BARATUSS es *gratis*. También hay envío por agencia C807 por '
-      + '*+$1.00* (solo pagando con tarjeta).\n\nPuntos de retiro: ' + PUNTOS_ENTREGA +
-      '\n\n¿Querés saber el *estado de tu pedido*? Pasame el código (ej. BRT-1024) y te digo al toque. '
-      + '¿Qué te queda más cómodo?';
+      + '*+$1.00* (solo pagando con tarjeta).\n\n📍 *Puntos de retiro:* ' + (await textoPuntosEntrega())
+      + VER_EN_PERFIL;
   }
   if (intent === 'pedido') return await estadoPedido(tNorm, texto);
   if (intent === 'producto') return await infoProducto(texto);
@@ -616,7 +679,7 @@ async function registrarClick(telefono: string, texto: string, intent: string, r
 async function enviarMenuPrincipal(telefono: string): Promise<boolean> {
   const rows = [
     { id: 'menu_1', title: 'Comprar productos', description: 'Ver el catálogo y comprar en línea' },
-    { id: 'menu_2', title: 'Entregas y pedidos', description: 'Puntos de retiro y estado de tu pedido' },
+    { id: 'menu_2', title: 'Pedidos y entregas', description: 'Estado de mi pedido y puntos de retiro' },
     { id: 'menu_3', title: 'Pagos y facturación', description: 'Cómo pagar y solicitar factura' },
     { id: 'menu_4', title: 'Cambios y devoluciones', description: 'Política de cambios y devoluciones' },
     { id: 'menu_5', title: 'Promociones', description: 'Ofertas y cupones vigentes' },
@@ -678,6 +741,8 @@ serve(async (req) => {
       });
     }
 
+    /* Si algo falla adentro, igual se le contesta a quien escribió. */
+    let telEmergencia = '';
     try {
       const body = JSON.parse(raw || '{}');
       let guardados = 0, cruzados = 0, respondidos = 0, errores = 0;
@@ -723,6 +788,7 @@ serve(async (req) => {
 
           for (const msg of value.messages || []) {
             const tel = String(msg.from || '');
+            if (tel) telEmergencia = tel;
             const texto = extraerTexto(msg);
             const ts = msg.timestamp ? new Date(Number(msg.timestamp) * 1000).toISOString() : null;
             const ult8 = tel.slice(-8);
@@ -1008,6 +1074,7 @@ serve(async (req) => {
               const respuesta = await responderMenu(intent, tel, texto);
               const ok = respuesta ? await responderWhatsApp(tel, respuesta) : false;
               if (ok) respondidos++;
+              if (ok && intent !== 'humano' && intent !== 'menu') await botonesSeguir(tel);
               await registrarClick(tel, texto, intent, respuesta || '', 'texto');
               continue;
             }
@@ -1217,9 +1284,10 @@ serve(async (req) => {
               // MEJORA: las consultas SIEMPRE reciben respuesta (no las bloquea un agradecimiento previo)
               if (!respondidoPreg) {
                 const ok = await responderWhatsApp(tel,
-                  'Hola ' + nombre + ' 👋 Tu entrega de BARATUSS está programada para ' + destino +
-                  '. Si necesitás cambiarla, respondé *CAMBIAR* y te ayudamos.');
+                  'Hola ' + nombre + ' 👋 Tu entrega de BARATUSS está programada para ' + destino + '.');
                 if (ok) { notas += '\n📤 PREG-RESP ' + sello; respondidos++; }
+                await enviarBotonera(tel, '¿Necesitás cambiar algo? Tocá una opción 👇',
+                  [{ id: 'cam_reag', titulo: 'Cambiar mi entrega' }, { id: 'menu_6', titulo: 'Hablar con Cindy' }], 'Tu entrega');
               }
               await supabase.from('despachos').update({ notas: notas.trim().slice(-4000), visto: false }).eq('id', (desp as any).id);
               cruzados++;
@@ -1248,6 +1316,10 @@ serve(async (req) => {
               if (enviosMenu === 0 || (vecesPideCambio >= 3 && enviosMenu < 2)) {
                 const okLista = await enviarWALista(tel, nombre);
                 if (okLista) notas += '\n📤 MENU-VENT ' + sello;
+              } else {
+                /* Ya se le mandó el menú de horarios: se le responde igual, con botones. */
+                await enviarBotonera(tel, 'Te vuelvo a mandar las fechas disponibles 👇 Si no te aparecen, tocá una opción.',
+                  [{ id: 'cam_reag', titulo: 'Ver fechas' }, { id: 'menu_6', titulo: 'Hablar con Cindy' }], 'Cambiar entrega');
               }
               await supabase.from('despachos').update({ notas: notas.trim().slice(-4000), visto: false }).eq('id', (desp as any).id);
               cruzados++;
@@ -1273,6 +1345,7 @@ serve(async (req) => {
                 const respuestaMenu = await responderMenu(intentMenu, tel, texto);
                 const okMenu = respuestaMenu ? await responderWhatsApp(tel, respuestaMenu) : false;
                 if (okMenu) respondidos++;
+                if (okMenu && intentMenu !== 'humano' && intentMenu !== 'menu') await botonesSeguir(tel);
                 await registrarClick(tel, texto, intentMenu, respuestaMenu || '', 'texto');
               }
             }
@@ -1284,6 +1357,16 @@ serve(async (req) => {
         status: 200, headers: { 'Content-Type': 'application/json' }
       });
     } catch (e) {
+      // Red de seguridad: ninguna clienta se queda sin respuesta por un error interno.
+      try {
+        if (telEmergencia) {
+          await responderWhatsApp(telEmergencia,
+            '¡Gracias por escribir a BARATUSS! 💛 Estamos revisando tu mensaje, te contestamos en un ratito.'
+            + VER_EN_PERFIL);
+          await avisarTelegram('⚠️ FALLA DEL BOT — se respondió con el mensaje de respaldo\n\nA: +' +
+            telEmergencia + '\nError: ' + String(e));
+        }
+      } catch (_e2) { /* si ni así se puede, queda el aviso de arriba */ }
       // Siempre 200 para que Meta no reintente en bucle
       return new Response(JSON.stringify({ ok: false, error: String(e) }), {
         status: 200, headers: { 'Content-Type': 'application/json' }

@@ -647,5 +647,13 @@
         }
     });
 
+    /* Enlace directo: cuenta.html#pedidos (el bot de WhatsApp manda este link) */
+    (function abrirTabDelEnlace() {
+        const pedido = (location.hash || '').replace('#', '').trim().toLowerCase();
+        if (!pedido) return;
+        const t = document.querySelector('.tab[data-tab="' + pedido + '"]');
+        if (t) setTimeout(() => { try { t.click(); } catch (_e) {} }, 80);
+    })();
+
     init();
 })();
