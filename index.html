@@ -52,6 +52,14 @@
     .checkout-step--done { border-color:#e0f0e6; }
     .checkout-step--done .checkout-step__num { background:#1a7f4b; color:#fff; }
     .checkout-step--done .checkout-step__estado { color:#1a7f4b; font-weight:700; }
+    /* Encuadre: que nada desborde el modal por los lados en pantallas angostas */
+    .checkout-step, .checkout-step__body, #checkout-modal .modal__body { min-width:0; max-width:100%; }
+    .checkout-step input, .checkout-step select, .checkout-step textarea { max-width:100%; }
+    .checkout-option__box > div { min-width:0; flex:1; }
+    .checkout-option__box small, .checkout-option__box strong { overflow-wrap:anywhere; }
+    .checkout-resumen__item { min-width:0; overflow:hidden; }
+    .checkout-resumen__txt { min-width:0; }
+    .checkout-resumen__txt strong { overflow-wrap:anywhere; }
 .horas-cards { display:flex; flex-wrap:wrap; gap:6px; }
     .hora-card { font-size:.78rem; padding:7px 12px; border:1.5px solid #ecd9d5; border-radius:999px; background:#fff; cursor:pointer; color:#3a3230; }
     .hora-card:hover { border-color:#ffb3a8; }
@@ -555,41 +563,33 @@
         </section>
 
 
-        <!-- ================= PASO 3 · 💌 CONTACTO (verificación adentro) ================= -->
-        <section class="checkout-step" id="step-contacto" data-paso="2">
+        <!-- ================= PASO 3 · 👤 IDENTIDAD (solo invitado) ================= -->
+        <section class="checkout-step" id="step-identidad" data-paso="2">
             <button type="button" class="checkout-step__head" onclick="editarPaso(2)">
                 <span class="checkout-step__num">3</span>
-                <span class="checkout-step__titulo">💌 Datos</span>
+                <span class="checkout-step__titulo">👤 Identidad</span>
                 <span class="checkout-step__resumen"></span>
                 <span class="checkout-step__estado">Completar</span>
             </button>
             <div class="checkout-step__body">
                 <div class="checkout-step__intro">
-                    ¿Dónde podemos contactarte?
-                    <small>💗 Te avisamos el día de tu entrega y te mandamos tu comprobante por WhatsApp.</small>
-                </div>
-                <div id="checkout-mayor-form">
-                <div class="form-group">
-                    <label>Tu nombre</label>
-                    <input type="text" id="checkout-name" placeholder="Nombre completo" required>
-                </div>
-                <div class="form-group">
-                    <label>Tu teléfono</label>
-                    <input type="tel" id="checkout-phone" placeholder="7000-0000" required>
-                    <small id="telefono-aviso" style="display:none;margin-top:6px;font-size:.78rem;"></small>
-                    <small style="display:block;margin-top:6px;font-size:.74rem;color:#8a6b66;">
-                        🔒 Usamos tu WhatsApp <b>solo</b> para coordinar tu pedido (nunca para publicidad).
-                    </small>
+                    ¿Quién está comprando? 👤
+                    <small>Lo usamos para verificar tu identidad al entregarte el pedido. 🔒</small>
                 </div>
 
-                <div class="form-group">
-                    <label>Tu DUI 🪪</label>
-                    <input type="text" id="checkout-dui" placeholder="12345678-9" inputmode="numeric" required>
-                    <small style="display:block;margin-top:6px;font-size:.74rem;color:#8a6b66;">🔒 Lo usamos para verificar tu identidad al entregarte el pedido.</small>
-                </div>
-                </div><!-- /checkout-mayor-form -->
+                <div id="identidad-mayor-form">
+                    <div class="form-group">
+                        <label>Nombre completo</label>
+                        <input type="text" id="checkout-name" placeholder="Nombre y apellido" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Tu DUI 🪪</label>
+                        <input type="text" id="checkout-dui" placeholder="12345678-9" inputmode="numeric" required>
+                        <small style="display:block;margin-top:6px;font-size:.74rem;color:#8a6b66;">🔒 Lo usamos para verificar tu identidad al entregarte el pedido.</small>
+                    </div>
+                </div><!-- /identidad-mayor-form -->
 
-                <div id="checkout-menor-form" style="display:none;margin:12px 0;padding:14px;background:#fff7f5;border:1.5px solid #ffd9d2;border-radius:14px;">
+                <div id="identidad-menor-form" style="display:none;margin:0;padding:14px;background:#fff7f5;border:1.5px solid #ffd9d2;border-radius:14px;">
                     <div style="font-weight:700;font-size:.92rem;color:#b9453a;margin-bottom:6px;">👧 Compra de menor de edad</div>
                     <div style="font-weight:600;font-size:.8rem;color:#5a4a47;margin:10px 0 4px;">Datos de la menor</div>
                     <div class="form-group">
@@ -599,12 +599,6 @@
                     <div class="form-group">
                         <label>Fecha de nacimiento</label>
                         <input type="date" id="menor-fecha-nac">
-                    </div>
-                    <div class="form-group">
-                        <label>Teléfono de la menor</label>
-                        <input type="tel" id="menor-telefono" placeholder="7000-0000">
-                        <button type="button" id="menor-verif-wa" class="btn btn--primary" style="width:100%;margin-top:8px;" onclick="verificarWhatsAppMenor()">💬 Confirmar por WhatsApp</button>
-                        <small id="menor-verif-wa-msg" style="display:block;margin-top:6px;font-size:.74rem;color:#8a6b66;"></small>
                     </div>
                     <div style="font-weight:600;font-size:.8rem;color:#5a4a47;margin:10px 0 4px;">Datos del responsable legal</div>
                     <div class="form-group">
@@ -622,6 +616,51 @@
                         </select>
                     </div>
                     <div class="form-group">
+                        <label>DUI del responsable 🪪</label>
+                        <input type="text" id="checkout-dui-responsable" placeholder="12345678-9" inputmode="numeric">
+                        <small style="display:block;margin-top:6px;font-size:.74rem;color:#8a6b66;">🔒 Lo usamos para verificar la identidad del responsable al entregarte el pedido.</small>
+                    </div>
+                </div><!-- /identidad-menor-form -->
+
+                <button type="button" class="btn btn--primary btn--full checkout-step__continue" data-paso="2">Continuar →</button>
+            </div>
+        </section>
+
+        <!-- ================= PASO 4 · 💌 CONTACTO (verificación adentro, solo invitado) ================= -->
+        <section class="checkout-step" id="step-contacto" data-paso="3">
+            <button type="button" class="checkout-step__head" onclick="editarPaso(3)">
+                <span class="checkout-step__num">4</span>
+                <span class="checkout-step__titulo">💌 Contacto</span>
+                <span class="checkout-step__resumen"></span>
+                <span class="checkout-step__estado">Completar</span>
+            </button>
+            <div class="checkout-step__body">
+                <div class="checkout-step__intro">
+                    ¿Dónde podemos contactarte?
+                    <small>💗 Te avisamos el día de tu entrega y te mandamos tu comprobante por WhatsApp.</small>
+                </div>
+
+                <div id="contacto-mayor-form">
+                    <div class="form-group">
+                        <label>Tu teléfono</label>
+                        <input type="tel" id="checkout-phone" placeholder="7000-0000" required>
+                        <small id="telefono-aviso" style="display:none;margin-top:6px;font-size:.78rem;"></small>
+                        <small style="display:block;margin-top:6px;font-size:.74rem;color:#8a6b66;">
+                            🔒 Usamos tu WhatsApp <b>solo</b> para coordinar tu pedido (nunca para publicidad).
+                        </small>
+                    </div>
+                </div><!-- /contacto-mayor-form -->
+
+                <div id="contacto-menor-form" style="display:none;margin:12px 0;padding:14px;background:#fff7f5;border:1.5px solid #ffd9d2;border-radius:14px;">
+                    <div style="font-weight:700;font-size:.92rem;color:#b9453a;margin-bottom:6px;">👧 Compra de menor de edad</div>
+                    <div class="form-group">
+                        <label>Teléfono de la menor</label>
+                        <input type="tel" id="menor-telefono" placeholder="7000-0000">
+                        <button type="button" id="menor-verif-wa" class="btn btn--primary" style="width:100%;margin-top:8px;" onclick="verificarWhatsAppMenor()">💬 Confirmar por WhatsApp</button>
+                        <small id="menor-verif-wa-msg" style="display:block;margin-top:6px;font-size:.74rem;color:#8a6b66;"></small>
+                    </div>
+                    <div style="font-weight:600;font-size:.8rem;color:#5a4a47;margin:10px 0 4px;">Datos del responsable legal</div>
+                    <div class="form-group">
                         <label>Teléfono del responsable</label>
                         <input type="tel" id="responsable-telefono" placeholder="7000-0000">
                         <button type="button" id="responsable-verif-wa" class="btn btn--primary" style="width:100%;margin-top:8px;" onclick="verificarWhatsAppResponsable()">💬 Confirmar por WhatsApp</button>
@@ -631,16 +670,11 @@
                         <label>Correo del responsable (opcional)</label>
                         <input type="email" id="responsable-correo" placeholder="tucorreo@ejemplo.com">
                     </div>
-                    <div class="form-group">
-                        <label>DUI del responsable 🪪</label>
-                        <input type="text" id="checkout-dui-responsable" placeholder="12345678-9" inputmode="numeric">
-                        <small style="display:block;margin-top:6px;font-size:.74rem;color:#8a6b66;">🔒 Lo usamos para verificar la identidad del responsable al entregarte el pedido.</small>
-                    </div>
                     <label style="display:flex;align-items:flex-start;gap:8px;margin-top:8px;cursor:pointer;">
                         <input type="checkbox" id="menor-autorizacion" style="margin-top:3px;">
                         <span style="font-size:.8rem;color:#5a4a47;line-height:1.4;">Soy el responsable legal de la menor y autorizo esta compra. 🔒</span>
                     </label>
-                </div>
+                </div><!-- /contacto-menor-form -->
 
                 <!-- 🚪 MEDIO DE VERIFICACIÓN (24-sep-2026): invitado elige UN solo medio.
                      El correo es el recomendado/por defecto porque SIEMPRE llega (sin regla de 24h). -->
@@ -741,7 +775,7 @@
                     </small>
                 </details>
 
-                <button type="button" class="btn btn--primary btn--full checkout-step__continue" data-paso="2">Continuar →</button>
+                <button type="button" class="btn btn--primary btn--full checkout-step__continue" data-paso="3">Continuar →</button>
             </div>
         </section>
 
@@ -866,16 +900,17 @@
             </div>
         </section>
 
-        <!-- ================= PASO 7 · 🎟️ CUPÓN (CU) ================= -->
-        <section class="checkout-step" id="step-cupon" data-paso="6">
+        <!-- ================= PASO 7 · 🛍️ CONFIRMAR (CCO) ================= -->
+        <section class="checkout-step" id="step-confirmar" data-paso="6">
             <button type="button" class="checkout-step__head" onclick="editarPaso(6)">
                 <span class="checkout-step__num">7</span>
-                <span class="checkout-step__titulo">🎟️ Cupón</span>
+                <span class="checkout-step__titulo">🛍️ Confirmar</span>
                 <span class="checkout-step__resumen"></span>
-                <span class="checkout-step__estado">Opcional</span>
+                <span class="checkout-step__estado">Revisar</span>
             </button>
             <div class="checkout-step__body">
-                <div id="cupon-box" style="margin:0 0 10px;padding:12px 14px;background:#fff7f5;border:1.5px solid #ffd9d2;border-radius:14px;">
+                <!-- 🎟️ CUPÓN: se escribe el código arriba, antes del resumen -->
+                <div id="cupon-box" style="margin:0 0 12px;padding:12px 14px;background:#fff7f5;border:1.5px solid #ffd9d2;border-radius:14px;">
                     <label for="cupon-select" style="display:block;font-size:.82rem;font-weight:600;color:#b9453a;margin-bottom:6px;">
                         🎟️ ¿Tienes un cupón? <span style="font-weight:400;color:#b3a5a2;">(opcional)</span>
                     </label>
@@ -889,9 +924,9 @@
                         </div>
                         <div id="ref-amiga-box" style="display:flex;gap:8px;flex-wrap:wrap;">
                             <input id="ref-amiga-codigo" type="text" autocomplete="off" spellcheck="false" placeholder="EJ. CINDY93"
-                                   style="flex:1;min-width:140px;padding:10px 12px;border:1.5px solid #ffd9d2;border-radius:10px;font-size:.85rem;text-transform:uppercase;outline:none;">
+                                   style="flex:1;min-width:0;padding:10px 12px;border:1.5px solid #ffd9d2;border-radius:10px;font-size:.85rem;text-transform:uppercase;outline:none;">
                             <button type="button" id="ref-amiga-aplicar" onclick="aplicarReferido()"
-                                    style="padding:10px 16px;border:none;border-radius:10px;background:#ff9686;color:#fff;font-weight:700;font-size:.82rem;cursor:pointer;">
+                                    style="padding:10px 16px;border:none;border-radius:10px;background:#ff9686;color:#fff;font-weight:700;font-size:.82rem;cursor:pointer;flex-shrink:0;">
                                 Aplicar
                             </button>
                         </div>
@@ -900,22 +935,7 @@
                         </small>
                     </div>
                 </div>
-                <div style="text-align:right;margin-bottom:4px;">
-                    <a href="#" id="cupon-omitir" style="font-size:.8rem;color:#8a6b66;text-decoration:underline;">Omitir →</a>
-                </div>
-                <button type="button" class="btn btn--primary btn--full checkout-step__continue" data-paso="6">Continuar →</button>
-            </div>
-        </section>
 
-        <!-- ================= PASO 8 · 🛍️ CONFIRMAR (CCO) ================= -->
-        <section class="checkout-step" id="step-confirmar" data-paso="7">
-            <button type="button" class="checkout-step__head" onclick="editarPaso(7)">
-                <span class="checkout-step__num">8</span>
-                <span class="checkout-step__titulo">🛍️ Confirmar</span>
-                <span class="checkout-step__resumen"></span>
-                <span class="checkout-step__estado">Revisar</span>
-            </button>
-            <div class="checkout-step__body">
                 <!-- Resumen compacto (se arma en JS) -->
                 <div id="checkout-resumen-final" class="checkout-resumen-final"></div>
 
@@ -924,14 +944,14 @@
                     <span id="checkout-total">$0.00</span>
                     <span id="checkout-breakdown"></span>
                 </div>
-                <button type="button" class="btn btn--primary btn--full checkout-step__continue" data-paso="7">Continuar →</button>
+                <button type="button" class="btn btn--primary btn--full checkout-step__continue" data-paso="6">Continuar →</button>
             </div>
         </section>
 
-        <!-- ================= PASO 9 · 🧾 FACTURA (FFO) ================= -->
-        <section class="checkout-step" id="step-ffo" data-paso="8">
-            <button type="button" class="checkout-step__head" onclick="editarPaso(8)">
-                <span class="checkout-step__num">9</span>
+        <!-- ================= PASO 8 · 🧾 FACTURA (FFO) ================= -->
+        <section class="checkout-step" id="step-ffo" data-paso="7">
+            <button type="button" class="checkout-step__head" onclick="editarPaso(7)">
+                <span class="checkout-step__num">8</span>
                 <span class="checkout-step__titulo">🧾 Factura</span>
                 <span class="checkout-step__resumen"></span>
                 <span class="checkout-step__estado">Opcional</span>

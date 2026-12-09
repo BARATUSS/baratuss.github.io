@@ -2999,10 +2999,16 @@ function normalizarDUI(v) {
 // 👧 MENOR DE EDAD (30-sep-2026): lee el formulario y devuelve los datos (o null si no es menor).
 function toggleMenorForm() {
     const esMenor = document.querySelector('input[name="menor-edad"]:checked')?.value === 'si';
-    const mayor = $('checkout-mayor-form');
-    const menor = $('checkout-menor-form');
-    if (mayor) mayor.style.display = esMenor ? 'none' : '';
-    if (menor) menor.style.display = esMenor ? '' : 'none';
+    // Identidad (paso 3): nombre + DUI del mayor, o datos de identidad del menor/responsable.
+    const idMayor = $('identidad-mayor-form');
+    const idMenor = $('identidad-menor-form');
+    if (idMayor) idMayor.style.display = esMenor ? 'none' : '';
+    if (idMenor) idMenor.style.display = esMenor ? '' : 'none';
+    // Contacto (paso 4): teléfono del mayor, o teléfonos del menor y su responsable.
+    const coMayor = $('contacto-mayor-form');
+    const coMenor = $('contacto-menor-form');
+    if (coMayor) coMayor.style.display = esMenor ? 'none' : '';
+    if (coMenor) coMenor.style.display = esMenor ? '' : 'none';
     // 👧 Para menor, el DUI pedido es del responsable (una menor no tiene DUI) y
     // los teléfonos se confirman con los botones del formulario (sin "medio de verificación").
     const medio = $('checkout-medio');
@@ -3345,6 +3351,31 @@ function validarDatosCompra() {
         if (!menor.autorizacion) { showToast('👧 El responsable debe autorizar la compra (marcá la casilla)'); return null; }
     }
     return { nombre, tel, dui, preferido: medio, correo, menor };
+}
+
+// 👤 IDENTIDAD (paso 3, solo invitado): valida nombre + DUI (o identidad de la menor + responsable).
+// Es la primera mitad del formulario, separada del teléfono/verificación (paso Contacto).
+function validarIdentidad() {
+    const menor = datosMenor();
+    if (menor) {
+        if (menor.menorNombre.length < 2) { showToast('👧 Escribí el nombre de la menor'); return false; }
+        if (!menor.menorFechaNac) { showToast('👧 Poné la fecha de nacimiento de la menor'); return false; }
+        if (menor.responsableNombre.length < 2) { showToast('👧 Escribí el nombre del responsable legal'); return false; }
+        if (!menor.responsableRelacion) { showToast('👧 Elegí la relación del responsable'); return false; }
+        if (!normalizarDUI($('checkout-dui-responsable').value)) { showToast('🪪 Escribí el DUI del responsable (9 dígitos)'); return false; }
+        return true;
+    }
+    const nombre = ($('checkout-name').value || '').trim();
+    if (!nombre) { showToast('📝 Escribí tu nombre completo'); return false; }
+    if (!normalizarDUI($('checkout-dui').value)) { showToast('🪪 Escribí tu DUI completo (9 dígitos, ej. 12345678-9)'); return false; }
+    return true;
+}
+
+function resumenIdentidad() {
+    const menor = datosMenor();
+    if (menor) return '👤 ' + menor.menorNombre.split(' ')[0] + ' (menor)';
+    const nombre = ($('checkout-name').value || '').trim();
+    return '👤 ' + (nombre.split(' ')[0] || '');
 }
 
 function mostrarAvisoTel(msg, ok) {
@@ -3897,21 +3928,22 @@ function gateIrInvitado() {
     openCheckoutModal();
 }
 
-// ===== CHECKOUT PROGRESIVO (24-sep-2026) · 10 pasos colapsables + puerta FIC =====
+// ===== CHECKOUT PROGRESIVO (24-sep-2026) · pasos colapsables + puerta FIC =====
 /* ============================================================
    PASOS DEL CHECKOUT — se muestran según quién está comprando
    ------------------------------------------------------------
-   CON SESIÓN  → Pago · Entrega · Cupón · Confirmar · Factura
+   CON SESIÓN  → Pago · Entrega · Confirmar · Factura
                  (nombre, teléfono y DUI salen del perfil: no se preguntan)
-   INVITADA    → Pago · Edad · Datos · Entrega · Cupón · Confirmar · Factura
-   Fuera: "Más artículos" (repetía el carrito) y "Contacto" (repetía los datos).
+   INVITADA    → Pago · Edad · Identidad · Contacto · Entrega · Confirmar · Factura
+                 El CUPÓN se escribe directo en el paso Confirmar (ya no es un paso aparte).
+   Fuera: "Más artículos" (repetía el carrito) y el paso "Cupón" (el código va en el resumen).
    ============================================================ */
 const CHECKOUT_PASOS_TODOS = [
     { id: 'step-pago',      icono: '💳', titulo: 'Pago' },
     { id: 'step-fve',       icono: '🎂', titulo: 'Edad',            soloInvitado: true },
-    { id: 'step-contacto',  icono: '💌', titulo: 'Datos',           soloInvitado: true },
+    { id: 'step-identidad', icono: '👤', titulo: 'Identidad',       soloInvitado: true },
+    { id: 'step-contacto',  icono: '💌', titulo: 'Contacto',        soloInvitado: true },
     { id: 'step-entrega',   icono: '📦', titulo: 'Entrega' },
-    { id: 'step-cupon',     icono: '🎟️', titulo: 'Cupón' },
     { id: 'step-confirmar', icono: '🛍️', titulo: 'Confirmar' },
     { id: 'step-ffo',       icono: '🧾', titulo: 'Factura' },
 ];
@@ -3964,7 +3996,7 @@ function refrescarPasos() {
         const resumen = sec.querySelector('.checkout-step__resumen');
         const estado = sec.querySelector('.checkout-step__estado');
         if (resumen) resumen.textContent = (hecho && checkoutResumenes[p.id]) ? checkoutResumenes[p.id] : '';
-        if (estado) estado.textContent = activo ? 'Abierto' : (hecho ? '✓ Listo' : ((p.id === 'step-cupon' || p.id === 'step-ffo' || p.id === '') ? 'Opcional' : (i === 0 ? 'Elegir' : 'Completar')));
+        if (estado) estado.textContent = activo ? 'Abierto' : (hecho ? '✓ Listo' : ((p.id === 'step-ffo' || p.id === '') ? 'Opcional' : (i === 0 ? 'Elegir' : 'Completar')));
 
         /* Botón "← Atrás" en cada paso menos el primero */
         const body = sec.querySelector('.checkout-step__body');
@@ -3986,7 +4018,8 @@ function irAPaso(i) {
     checkoutPasoActual = i;
     refrescarPasos();
     const pasoAhora = CHECKOUT_PASOS[i] || {};
-    if (pasoAhora.id === 'step-cupon' && typeof cargarCuponesCheckout === 'function') setTimeout(cargarCuponesCheckout, 80);
+    if (pasoAhora.id === 'step-confirmar' && typeof cargarCuponesCheckout === 'function') setTimeout(cargarCuponesCheckout, 80);
+    if (pasoAhora.id === 'step-confirmar' && typeof renderResumenFinal === 'function') setTimeout(renderResumenFinal, 0);
     if (pasoAhora.id === 'step-entrega' && typeof renderPuntosCards === 'function') setTimeout(renderPuntosCards, 80);
     const sec = $(CHECKOUT_PASOS[i] && CHECKOUT_PASOS[i].id);
     if (sec) {
@@ -4082,8 +4115,15 @@ function continuarPaso(i) {
         siguiente();
         return;
     }
+    if (paso.id === 'step-identidad') {
+        // Identidad (solo invitado): nombre + DUI (o identidad de la menor + responsable).
+        if (!validarIdentidad()) return;
+        marcarCompletado(i, resumenIdentidad());
+        siguiente();
+        return;
+    }
     if (paso.id === 'step-contacto') {
-        // Datos + verificación (solo cuando no hay sesión)
+        // Contacto + verificación (solo cuando no hay sesión)
         const datos = validarDatosCompra();
         if (!datos) return;
         garantizarVerificacion().then(ok => {
@@ -4106,15 +4146,6 @@ function continuarPaso(i) {
         const punto = puntoElegido();
         marcarCompletado(i, '📦 ' + (dm === 'c807' ? 'Agencia C807 · ' + punto : punto));
         siguiente();
-        cargarCuponesCheckout();
-        updateCheckoutUI();
-        return;
-    }
-    if (paso.id === 'step-cupon') {
-        // CU — cupón: se elige de la lista; si no tiene, pasa sin cupón
-        marcarCompletado(i, codigoEnviado() ? '🎟️ ' + codigoEnviado() : 'Sin cupón');
-        siguiente();
-        renderResumenFinal();
         updateCheckoutUI();
         return;
     }
@@ -4171,8 +4202,6 @@ document.querySelectorAll('.checkout-step__continue').forEach(btn => {
         continuarPaso(idx);
     });
 });
-const _omitirCupon = $('cupon-omitir');
-if (_omitirCupon) _omitirCupon.addEventListener('click', (e) => { e.preventDefault(); continuarPaso(6); });
 
 // ===== PUERTA (FIC) → REANUDAR EN FVE (paso 1) =====
 function reanudarCheckoutTrasPuerta() {
