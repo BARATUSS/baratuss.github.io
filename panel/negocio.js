@@ -290,11 +290,18 @@
         sel: {}, cliFiltro: { q: '', estado: '', solo: '' }, provFiltro: { q: '' },
 
         init() {
-            /* Los clientes salen de los pedidos: si todavía no cargaron,
-               se reconstruyen en cuanto estén. */
-            const guardados = leer(CLI_KEY, null);
-            this.clientes = (guardados && guardados.length > 2) ? guardados : [];
-            if (!this.clientes.length) setTimeout(() => this.reconstruirClientes(), 260);
+            /* EN MODO REAL los clientes son SOLO los de la base. Nunca se lee
+               la caché de ejemplo: si no, los nombres de mentira volvían a
+               aparecer encima de los reales. */
+            const esReal = (typeof REAL !== 'undefined' && REAL.modo && REAL.modo() === 'real');
+            if (esReal) {
+                this.clientes = [];
+                try { localStorage.removeItem(CLI_KEY); } catch (e) { }
+            } else {
+                const guardados = leer(CLI_KEY, null);
+                this.clientes = (guardados && guardados.length > 2) ? guardados : [];
+                if (!this.clientes.length) setTimeout(() => this.reconstruirClientes(), 260);
+            }
             this.proveedores = leer(PROV_KEY, null) || buildProveedores();
             this.usuarios = leer(USR_KEY, null) || buildUsuarios();
             this.asesores = leer(USR_KEY + '_as', null) || buildAsesores();
@@ -312,6 +319,9 @@
         },
 
         reconstruirClientes() {
+            /* En modo real los clientes llegan de la base (REAL): no se
+               inventan ni se rearman desde los pedidos de ejemplo. */
+            if (typeof REAL !== 'undefined' && REAL.modo && REAL.modo() === 'real') { this.clientes = []; return; }
             if ((!Store.orders || !Store.orders.length) && (this._reintentos = (this._reintentos || 0) + 1) < 20) {
                 setTimeout(() => this.reconstruirClientes(), 250);
                 return;

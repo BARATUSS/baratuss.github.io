@@ -2414,7 +2414,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     Store.init();
     Store.initSession();
-    Store.initOrders();
+    /* Los pedidos de ejemplo NO se siembran en modo real: los reales llegan
+       de la base (REAL) y sembrar aquí borraba/mezclaba lo verdadero. */
+    const esReal = (typeof REAL !== 'undefined' && REAL.modo && REAL.modo() === 'real');
+    if (!esReal) Store.initOrders();
     if (typeof Insumos !== 'undefined') { try { Insumos.cargar(); } catch (e) { console.error(e); } }
     fillFilterOptions();
     bind();
