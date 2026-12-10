@@ -14,10 +14,11 @@
     const TIPO = {
         reembolso: { icono: '💸', vista: 'cancelaciones', color: '#b45309' },
         contingencia: { icono: '⚠️', vista: 'contingencias', color: '#b91c1c' },
-        noshow: { icono: '🚫', vista: 'noshow', color: '#92400e' },
+        noshow: { icono: '🚫', vista: 'ruta', color: '#92400e' },
         pedido: { icono: '🛒', vista: 'pedidos', color: '#0f766e' },
         reposicion: { icono: '⏳', vista: 'reposiciones', color: '#6d28d9' },
-        cierre: { icono: '🚩', vista: 'noshow', color: '#b45309' },
+        cierre: { icono: '🚩', vista: 'ruta', color: '#b45309' },
+        cancelado: { icono: '❌', vista: 'cancelaciones', color: '#b91c1c' },
     };
 
     let items = [];
@@ -51,10 +52,11 @@
         if (!window.REAL || !REAL.tabla) return [];
         const desde = ultimaVisita();
         const p = (q) => REAL.tabla(q).catch(() => []);
-        const [reemb, inc, pedidos] = await Promise.all([
+        const [reemb, inc, pedidos, cancel] = await Promise.all([
             p('reembolsos?select=id,order_reference,customer_name,monto,estado,creado_en&estado=in.(pendiente_ejecucion,solicitado,pendiente)&order=creado_en.desc&limit=15'),
             p('incidencias_entrega?select=id,tipo,estado,customer_name,creado_en&estado=in.(abierta,esperando_cliente,esperando_cindy,esperando_reposicion,reembolso_pendiente)&order=id.desc&limit=25'),
             p('orders?select=reference,customer_name,total,created_at,status&created_at=gte.' + encodeURIComponent(desde) + '&order=created_at.desc&limit=15'),
+            p('orders?select=reference,customer_name,total,created_at,updated_at,status&status=eq.cancelado&updated_at=gte.' + encodeURIComponent(desde) + '&order=updated_at.desc&limit=15'),
         ]);
 
         const out = [];
@@ -76,6 +78,16 @@
                 detalle: i.customer_name || 'Cliente', cuando: i.creado_en,
             });
         });
+        /* Cancelaciones: se avisa SIEMPRE (aunque el pedido sea viejo), porque hay
+           que revisar si queda otro pedido de la misma clienta. */
+        (cancel || []).forEach(o => out.push({
+            id: 'cancelado:' + o.reference + ':' + (o.updated_at || ''),
+            tipo: 'cancelado',
+            titulo: 'Canceló su pedido · ' + money(o.total),
+            detalle: (o.customer_name || 'Cliente') + ' · ' + o.reference,
+            cuando: o.updated_at || o.created_at,
+        }));
+
         (pedidos || []).forEach(o => {
             if (['cancelado', 'vencido'].includes(String(o.status))) return;
             out.push({

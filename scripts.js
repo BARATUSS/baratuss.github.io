@@ -2405,6 +2405,9 @@ function setupPasswordRecovery() {
            con sesión nunca ve el mensaje de invitada. */
         if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'TOKEN_REFRESHED') {
             try { if (typeof cargarCuponesCheckout === 'function') setTimeout(cargarCuponesCheckout, 120); } catch (_e) {}
+            /* «Ya tenés una entrega»: la sesión puede llegar DESPUÉS de pintar el
+               checkout; si no se reintenta acá, la clienta con cuenta no la ve. */
+            try { if (typeof sugerirMiEntrega === 'function') setTimeout(sugerirMiEntrega, 200); } catch (_e) {}
         }
     });
 

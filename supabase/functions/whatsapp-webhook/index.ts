@@ -400,14 +400,33 @@ async function cancelarPorCliente(ref: string, motivo: string, tel: string): Pro
     } catch (e) { console.log('reembolso error', String(e)); }
   }
 
+  /* Si esta clienta tiene OTRO pedido activo, se le avisa a la administración
+     que ese otro pedido SIGUE IGUAL: no se mueve su día, hora ni lugar. */
+  const { data: otros } = await supabase.from('orders')
+    .select('reference,delivery_point,status,total')
+    .eq('customer_phone', String((ord as any).customer_phone || ''))
+    .neq('reference', ref)
+    .not('status', 'in', '("cancelado","vencido","entregado","devuelto","reembolsado")')
+    .order('created_at', { ascending: false });
+
+  const listaOtros = (otros || []).map((o: any) =>
+    '• ' + o.reference + ' · ' + String(o.delivery_point || 'sin entrega'));
+
   await avisarTelegram('🚫 CLIENTE CANCELÓ\n\nPedido: ' + ref + '\nCliente: ' + (ord as any).customer_name +
     '\nMotivo: ' + motivo + '\nPieza: devuelta al stock' +
-    (pagadoTarjeta ? '\n💳 PAGÓ CON TARJETA → devolución pendiente de $' + Number((ord as any).total || 0).toFixed(2) : '\n💵 Efectivo: no se devuelve dinero (no había pagado)'));
+    (pagadoTarjeta ? '\n💳 PAGÓ CON TARJETA → devolución pendiente de $' + Number((ord as any).total || 0).toFixed(2) : '\n💵 Efectivo: no se devuelve dinero (no había pagado)') +
+    (listaOtros.length
+      ? '\n\n🔄 SIGUE SU OTRO PEDIDO (no se toca ni se mueve):\n' + listaOtros.join('\n')
+      : '\n\n(No tiene otros pedidos activos)'));
 
   const despues = pagadoTarjeta
     ? 'Tu pedido quedó cancelado y ya preparamos la *devolución a tu tarjeta* (5 a 10 días hábiles).'
     : 'Tu pedido quedó cancelado. No se te cobró nada.';
-  await responderWhatsApp(tel, 'Listo 💛 ' + despues + '\n\nGracias por avisarnos. Te esperamos pronto en Baratuss 🛍️');
+  await responderWhatsApp(tel, 'Listo 💛 ' + despues + '\n\n'
+    + (listaOtros.length
+        ? 'Tu otro pedido sigue *igual*, sin cambios: ' + String((otros as any)[0].delivery_point || '') + ' 📦\n\n'
+        : '')
+    + 'Gracias por avisarnos. Te esperamos pronto en Baratuss 🛍️');
   return { ok: true, tarjeta: pagadoTarjeta };
 }
 
