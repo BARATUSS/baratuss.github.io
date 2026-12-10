@@ -184,6 +184,7 @@ const Devoluciones = {
                 <div class="field">
                     <label>Foto o comprobante</label>
                     <input type="file" id="devFoto" accept="image/*">
+                    <div id="devFotos" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;"></div>
                     <small id="devFotoInfo" style="opacity:.75;"></small>
                 </div>
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
@@ -228,6 +229,7 @@ const Devoluciones = {
         set('devMotivo', 'roto'); set('devDestino', ''); set('devCupon', '');
         document.getElementById('devRefInfo').textContent = '';
         document.getElementById('devFotoInfo').textContent = '';
+        const fts = document.getElementById('devFotos'); if (fts) fts.innerHTML = '';
         document.getElementById('devTitle').textContent = '📦 Registrar devolución de paquete';
         m.classList.add('overlay--on');
     },
@@ -245,6 +247,14 @@ const Devoluciones = {
         set('devDestino', f.destino || ''); set('devNotas', f.notas || '');
         set('devCupon', f.cupon_valor || '');
         document.getElementById('devTitle').textContent = '📦 ' + (f.folio || 'Devolución') + ' · ' + (this.ESTADOS[f.estado] || {}).label;
+        const fotos = document.getElementById('devFotos');
+        if (fotos) {
+            const lista = Array.isArray(f.fotos) ? f.fotos : [];
+            fotos.innerHTML = lista.map((x, i) => {
+                const u = (x && (x.url || x.path)) || '';
+                return u ? `<a href="${this._esc(u)}" target="_blank" rel="noopener" class="btn btn--ghost btn--sm">📷 Foto ${i + 1}</a>` : '';
+            }).join('') || '<small style="opacity:.7;">Sin fotos todavía.</small>';
+        }
         document.getElementById('devRefInfo').textContent = f.entregado_en
             ? 'Entregado el ' + this._fecha(f.entregado_en) + ' · ' + (f.horas_desde_entrega != null ? Number(f.horas_desde_entrega).toFixed(1) + ' h' : '') + (f.dentro_plazo === false ? ' · FUERA DE PLAZO' : '')
             : '';
@@ -292,12 +302,21 @@ const Devoluciones = {
             razon: v('devRazon') || null,
             destino: v('devDestino') || null,
             notas: v('devNotas') || null,
-            entregado_en: pedido && pedido.entregado ? pedido.entregado : null,
-            horas_desde_entrega: horas,
-            dentro_plazo: dentro,
             origen: 'panel',
             actualizado_en: new Date().toISOString()
         };
+
+        /* La entrega y el plazo SOLO se reescriben si se buscó el pedido en esta pantalla;
+           al editar un caso ya guardado se respetan los valores que tenía. */
+        if (pedido) {
+            fila.entregado_en = pedido.entregado || null;
+            fila.horas_desde_entrega = horas;
+            fila.dentro_plazo = dentro;
+        } else if (!this.EDIT) {
+            fila.entregado_en = null;
+            fila.horas_desde_entrega = null;
+            fila.dentro_plazo = null;
+        }
 
         /* foto (si subió una) */
         const file = document.getElementById('devFoto').files[0];
@@ -327,7 +346,8 @@ const Devoluciones = {
             guardada = data;
         }
 
-        if (pct && guardada) await this.crearCupon(guardada, pct);
+        const yaTieneCupon = (this.EDIT && this.EDIT.cupon_codigo) || (guardada && guardada.cupon_codigo);
+        if (pct && guardada && !yaTieneCupon) await this.crearCupon(guardada, pct);
         this.cerrar();
         toast('Devolución guardada');
         await this.cargar();

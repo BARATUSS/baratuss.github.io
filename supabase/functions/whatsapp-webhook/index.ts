@@ -284,8 +284,11 @@ async function diasDisponibles(): Promise<{ fecha: string; lugar: string; desde:
   try {
     const { data, error } = await supabase.rpc('bloques_disponibles', { p_dias: 14 });
     if (!error && Array.isArray(data) && data.length) {
-      /* Nada antes de pasado mañana: la clienta necesita más de 24 horas. */
-      const minimo = new Date(Date.now() - 6 * 3600000 + 2 * 86400000).toISOString().slice(0, 10);
+      /* Nada antes de pasado mañana: la clienta necesita más de 24 horas.
+         La fecha se calcula en hora de El Salvador (con el truco de -6 h, de noche corría un día). */
+      const hoySV = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/El_Salvador' }).format(new Date());
+      const [aaHoy, mmHoy, ddHoy] = hoySV.split('-').map(Number);
+      const minimo = new Date(Date.UTC(aaHoy, mmHoy - 1, ddHoy + 2)).toISOString().slice(0, 10);
       return (data as any[])
         .filter(d => String(d.fecha).slice(0, 10) >= minimo && Number(d.libres) > 0)
         .map(d => ({
@@ -963,7 +966,10 @@ serve(async (req) => {
             /* Si acaba de abrir un caso de devolución de paquete, la próxima frase ES la razón. */
             try {
               const frase = String(texto || '').trim();
-              const esComando = !frase || frase.length < 4 || /^(menu|menú|hola|buenas|gracias|1|2|3|4|5|6|si|sí|no)$/i.test(frase);
+              /* Los botones y las listas NO son la razón: son toques. Solo cuenta lo escrito. */
+              const esToque = String((msg as any).type || '') === 'interactive';
+              const esComando = esToque || !frase || frase.length < 4
+                || /^(menu|menú|hola|buenas|gracias|1|2|3|4|5|6|si|sí|no)$/i.test(frase);
               if (!esComando) {
                 const hace3h = new Date(Date.now() - 3 * 3600000).toISOString();
                 const { data: pendDev } = await supabase.from('devoluciones_paquete')
@@ -1601,6 +1607,16 @@ serve(async (req) => {
                 respondidos++;
                 continue;
               }
+            }
+
+            /* Devolución de paquete pedida con el pedido TODAVÍA sin entregar */
+            if (btnId === 'dev_ini' || btnId.startsWith('dev_m|')) {
+              await responderWhatsApp(tel, 'Todavía no marcamos tu pedido como *entregado* 📦\n\n'
+                + 'La devolución se abre cuando ya lo recibiste (tenés *24 horas* desde ese momento).\n\n'
+                + 'Si creés que hay un error, tocá *Asistencia* y lo revisamos.');
+              await botonesSeguir(tel);
+              respondidos++;
+              continue;
             }
 
             if (clase === 'confirmacion') {
