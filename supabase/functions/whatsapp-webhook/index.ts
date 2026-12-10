@@ -354,7 +354,8 @@ async function cancelarPorCliente(ref: string, motivo: string, tel: string): Pro
   const creado = new Date(String((ord as any).created_at || '')).getTime();
   const horasCompra = isFinite(creado) ? (Date.now() - creado) / 3600000 : 0;
   if (horasCompra > 24) {
-    await responderWhatsApp(tel, 'Pasaron más de *24 horas* desde tu compra, así que por acá ya no lo cancelo solo.\n\n'
+    await responderWhatsApp(tel, 'Pasaron *' + Math.round(horasCompra) + ' horas* desde tu compra 😔\n\n'
+      + 'Solo se puede cancelar dentro de las *24 horas*. Ya sería *extratiempo*, así que por acá no es posible.\n\n'
       + 'Tocá *Asistencia* y una persona lo revisa con vos 💛');
     await enviarBotonera(tel, '¿Seguimos?',
       [{ id: 'menu_6', titulo: '👩🏻 Asistencia' }, { id: 'menu_0', titulo: '🏠 Menú' }], 'Tu pedido');
@@ -420,8 +421,10 @@ const POLITICA_DEVOLUCION = 'Te cuento cómo funcionan los cambios y devolucione
   + '· Si *el error fue nuestro* (producto dañado, incorrecto o no llegó): te lo cambiamos '
   + 'o te devolvemos tu dinero + un cupón de disculpa.\n'
   + '· Si *no te queda la talla*: lo cambiamos por otra talla si hay stock (vos pagás el envío).\n'
-  + '· Tenés *24 horas* después de la entrega para pedir cambio o devolución.\n\n'
-  + 'Si querés gestionarlo, tocá *Asistencia* y te atendemos 👇';
+  + '· Tenés *24 horas* después de la entrega para pedir cambio o devolución.\n'
+  + '· La pieza se deja en el *punto de entrega* más cercano.\n'
+  + '· Si ya pasaron las 24 horas, lamentablemente es *extratiempo* y no se puede.\n\n'
+  + 'Si querés gestionarlo, tocá *Asistencia* o devolvé el paquete 👇';
 
 const PROMOCIONES_ACTIVAS = '🎁 Promociones vigentes:\n\n'
   + '· *10% de bienvenida* en tu primera compra al crear tu cuenta verificada 🎉\n'
@@ -552,6 +555,12 @@ async function responderConBotones(intent: string, tel: string): Promise<boolean
         [{ id: 'sub_hor', titulo: '🕒 Horarios' },
          { id: 'sub_pun', titulo: '📍 Puntos de entrega' },
          { id: 'mi_pedido', titulo: '📦 Mi pedido' }], 'BARATUSS 💛');
+    }
+    if (intent === 'devolucion') {
+      await responderWhatsApp(tel, POLITICA_DEVOLUCION);
+      await enviarBotonera(tel, '¿Qué querés hacer?',
+        [{ id: 'dev_ini', titulo: '📦 Devolver paquete' }, { id: 'menu_6', titulo: '👩🏻 Asistencia' }], 'Cambios y devoluciones');
+      return true;
     }
     if (intent === 'pedido') {
       /* Mi pedido: el estado y, debajo, lo que puede hacer (todo con botones). */
@@ -805,8 +814,7 @@ async function responderMenu(intent: MenuIntent, tel: string, texto: string): Pr
   }
   if (intent === 'factura') return await correoDeFactura(tNorm);
   if (intent === 'devolucion') {
-    return POLITICA_DEVOLUCION + '\n\n¿Querés que te contacte directamente con Cindy? 📞 *'
-      + (await telefonoCindy()) + '*';
+    return POLITICA_DEVOLUCION;
   }
   if (intent === 'promociones') return PROMOCIONES_ACTIVAS;
   if (intent === 'horarios' || intent === 'lugares') return await textoLugaresYdias();
@@ -951,6 +959,32 @@ serve(async (req) => {
             const texto = extraerTexto(msg);
             const ts = msg.timestamp ? new Date(Number(msg.timestamp) * 1000).toISOString() : null;
             const ult8 = tel.slice(-8);
+
+            /* Si acaba de abrir un caso de devolución de paquete, la próxima frase ES la razón. */
+            try {
+              const frase = String(texto || '').trim();
+              const esComando = !frase || frase.length < 4 || /^(menu|menú|hola|buenas|gracias|1|2|3|4|5|6|si|sí|no)$/i.test(frase);
+              if (!esComando) {
+                const hace3h = new Date(Date.now() - 3 * 3600000).toISOString();
+                const { data: pendDev } = await supabase.from('devoluciones_paquete')
+                  .select('id,folio').ilike('cliente_telefono', '%' + ult8 + '%')
+                  .eq('origen', 'bot').gte('creado_en', hace3h)
+                  .like('razon', '(pendiente%').order('creado_en', { ascending: false }).limit(1);
+                const pDev: any = (pendDev || [])[0] || null;
+                if (pDev) {
+                  await supabase.from('devoluciones_paquete').update({
+                    razon: frase.slice(0, 400), actualizado_en: new Date().toISOString()
+                  }).eq('id', pDev.id);
+                  await responderWhatsApp(tel, 'Anotado 💛 Tu caso *' + (pDev.folio || '') + '* ya quedó con lo que me contaste.\n\n'
+                    + 'Te escribimos para coordinar: la pieza la dejás en el *punto de entrega* más cercano.');
+                  await botonesSeguir(tel);
+                  await avisarTelegram('📦 DEVOLUCIÓN: la clienta contó qué pasó\n\nCaso: ' + (pDev.folio || '') +
+                    '\nTexto: ' + frase.slice(0, 300));
+                  respondidos++;
+                  continue;
+                }
+              }
+            } catch (_e) { /* si falla, sigue el flujo normal */ }
 
             // ANTI-ABUSO: máximo 20 mensajes por hora por cliente (protege el sistema)
             try {
@@ -1208,6 +1242,76 @@ serve(async (req) => {
               // Cliente sin pedido activo: se orienta con el menú o se responde su consulta directa.
               // Cada interacción se registra en dudu_menu_log (sin avisar a Telegram por cada click).
               const idSinPedido = msg.interactive?.button_reply?.id || msg.interactive?.list_reply?.id || '';
+              /* ── DEVOLUCIÓN DE PAQUETE: solo dentro de las 24 h de la entrega ── */
+              if (idSinPedido === 'dev_ini' || String(idSinPedido).startsWith('dev_m|')) {
+                const { data: dsDev } = await supabase.from('despachos')
+                  .select('*').ilike('customer_phone', '%' + ult8 + '%')
+                  .eq('estado_logistico', 'entregado')
+                  .order('updated_at', { ascending: false }).limit(1);
+                const dDev: any = (dsDev || [])[0] || null;
+
+                if (idSinPedido === 'dev_ini') {
+                  if (!dDev) {
+                    await responderWhatsApp(tel, 'No encontré un paquete entregado con este número 🤔\n\n'
+                      + 'Si ya te llegó, tocá *Asistencia* y lo revisamos juntas.');
+                    await botonesSeguir(tel);
+                    respondidos++;
+                    continue;
+                  }
+                  const horasDev = (Date.now() - new Date(String(dDev.updated_at)).getTime()) / 3600000;
+                  if (horasDev > 24) {
+                    await responderWhatsApp(tel, 'Pasaron *' + Math.round(horasDev) + ' horas* desde tu entrega 😔\n\n'
+                      + 'El plazo para cambios y devoluciones es de *24 horas*, así que ya sería *extratiempo* y por acá no se puede gestionar.\n\n'
+                      + 'Si querés, tocá *Asistencia* y lo conversamos.');
+                    await botonesSeguir(tel);
+                    respondidos++;
+                    continue;
+                  }
+                  await enviarListaOpciones(tel, 'Devolver un paquete',
+                    'Estás dentro del plazo (' + Math.round(horasDev) + ' h desde tu entrega) 💛 ¿Qué pasó? 👇',
+                    [{ id: 'dev_m|roto', title: 'Llegó roto / quebrado', description: 'Se rompió en el camino' },
+                     { id: 'dev_m|manchado', title: 'Manchado o defecto', description: 'Mancha, costura, cierre…' },
+                     { id: 'dev_m|talla_color', title: 'Otra talla o color', description: 'No era la que pediste' },
+                     { id: 'dev_m|falto_pieza', title: 'Faltó una pieza', description: 'El paquete vino incompleto' },
+                     { id: 'dev_m|no_era', title: 'No era lo que pedí', description: 'Producto equivocado' }], 'Ver motivos');
+                  respondidos++;
+                  continue;
+                }
+
+                /* eligió el motivo: se registra el caso (folio DEV-xxxx) */
+                const motivoDev = String(idSinPedido).split('|')[1] || 'no_era';
+                const horasDev2 = dDev && dDev.updated_at
+                  ? (Date.now() - new Date(String(dDev.updated_at)).getTime()) / 3600000 : null;
+                let folioDev = '';
+                try {
+                  const { data: insDev } = await supabase.from('devoluciones_paquete').insert({
+                    order_reference: dDev ? (dDev.order_reference || null) : null,
+                    cliente_nombre: dDev ? (dDev.customer_name || null) : null,
+                    cliente_telefono: dDev ? (dDev.customer_phone || null) : ('+' + tel),
+                    producto: dDev ? (dDev.nombre_capturado || null) : null,
+                    talla: dDev ? (dDev.talla || null) : null,
+                    motivo: motivoDev,
+                    razon: '(pendiente: lo cuenta por WhatsApp)',
+                    origen: 'bot', estado: 'solicitada',
+                    entregado_en: dDev ? (dDev.updated_at || null) : null,
+                    horas_desde_entrega: horasDev2,
+                    dentro_plazo: horasDev2 == null ? null : horasDev2 <= 24,
+                  }).select().maybeSingle();
+                  folioDev = String((insDev && (insDev as any).folio) || '');
+                } catch (_e) { /* si falla, se avisa abajo */ }
+
+                const nombreDev = String((dDev && dDev.customer_name) || '').split(' ')[0] || 'linda';
+                await responderWhatsApp(tel, 'Listo ' + nombreDev + ' 💛 Quedó registrado tu caso *' + (folioDev || 'nuevo') + '*.\n\n'
+                  + 'Contame en *una frase* qué pasó (o mandame la foto por acá) y lo agrego al caso.\n\n'
+                  + 'La pieza la vas a dejar en el *punto de entrega* más cercano.');
+                await avisarTelegram('📦 DEVOLUCIÓN DE PAQUETE (WhatsApp)\n\nCaso: ' + (folioDev || '—') +
+                  '\nCliente: ' + ((dDev && dDev.customer_name) || '—') + ' +' + tel +
+                  '\nPedido: ' + ((dDev && dDev.order_reference) || '—') +
+                  '\nMotivo: ' + motivoDev + '\n(Espera la razón y la foto)');
+                respondidos++;
+                continue;
+              }
+
               if (idSinPedido === 'cam_reag' || idSinPedido === 'cam_canc') {
                 await responderWhatsApp(tel, 'No encontré un pedido activo con este número 😊' + VER_EN_PERFIL);
                 await botonesSeguir(tel);

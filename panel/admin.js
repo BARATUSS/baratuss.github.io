@@ -56,10 +56,10 @@ function toast(msg, isErr) {
    NAVEGACIÓN
    ============================================================ */
 const VISTAS = ['resumen', 'calendario', 'inventario', 'pedidos', 'clientes', 'proveedores',
-    'contingencias', 'reposiciones', 'movimientos', 'ventas', 'rendimiento', 'insumos', 'compras', 'alertas', 'catresumen', 'resultados', 'promociones', 'analisis', 'cancelaciones', 'admin', 'usuarios', 'asesores', 'personal', 'confirmados', 'noshow', 'ruta'];
+    'contingencias', 'reposiciones', 'movimientos', 'ventas', 'rendimiento', 'insumos', 'compras', 'alertas', 'catresumen', 'resultados', 'promociones', 'analisis', 'cancelaciones', 'devoluciones', 'admin', 'usuarios', 'asesores', 'personal', 'confirmados', 'noshow', 'ruta'];
 
 const TITULOS = {
-    resumen: 'Hoy', cancelaciones: 'Cancelaciones', catresumen: 'Catálogo', alertas: 'Alertas de stock', ventas: 'Ventas', calendario: 'Calendario', inventario: 'Inventario',
+    resumen: 'Hoy', cancelaciones: 'Cancelaciones', devoluciones: 'Devoluciones', catresumen: 'Catálogo', alertas: 'Alertas de stock', ventas: 'Ventas', calendario: 'Calendario', inventario: 'Inventario',
     pedidos: 'Pedidos', clientes: 'Clientes', proveedores: 'Proveedores',
     contingencias: 'Contingencias', reposiciones: 'En espera de reposición', movimientos: 'Entradas y salidas', insumos: 'Insumos', compras: 'Compras y facturas',
     rendimiento: 'Rendimiento', ventas: 'Ventas',
@@ -70,7 +70,7 @@ const TITULOS = {
 
 /* Qué vistas viven dentro de cada menú desplegable */
 const GRUPOS = {
-    operacion: ['resumen', 'pedidos', 'confirmados', 'ventas', 'ruta', 'calendario', 'contingencias', 'reposiciones', 'cancelaciones'],
+    operacion: ['resumen', 'pedidos', 'confirmados', 'ventas', 'ruta', 'calendario', 'contingencias', 'reposiciones', 'cancelaciones', 'devoluciones'],
     catalogo: ['catresumen', 'inventario', 'compras', 'alertas', 'movimientos', 'insumos', 'rendimiento'],
     comercial: ['analisis', 'promociones', 'clientes', 'personal'],
     admin: ['admin', 'usuarios', 'asesores']
@@ -149,6 +149,7 @@ function renderCurrent() {
     if (VIEW === 'insumos' && typeof Insumos !== 'undefined') Insumos.render();
     if (VIEW === 'compras' && window.Compras) Compras.montar();
     if (VIEW === 'cancelaciones' && typeof Cancelaciones !== 'undefined') Cancelaciones.render();
+    if (VIEW === 'devoluciones' && typeof Devoluciones !== 'undefined') Devoluciones.cargar();
     if (VIEW === 'pedidos') renderPedidos();
     if (VIEW === 'contingencias') renderContingencias();
     if (VIEW === 'calendario' && window.Entregadores) Entregadores.cargar();
@@ -2425,6 +2426,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (typeof Operacion !== 'undefined') Operacion.init();
     if (typeof Catalogo !== 'undefined') Catalogo.init();
     if (typeof Cancelaciones !== 'undefined') Cancelaciones.init();
+    if (typeof Devoluciones !== 'undefined') Devoluciones.init();
     cargarMenu();
     pintarGrupos();
     renderSession();
