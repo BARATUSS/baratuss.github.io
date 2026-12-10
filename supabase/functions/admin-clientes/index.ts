@@ -51,7 +51,7 @@ Deno.serve(async (req) => {
     if (eAuth2) return json({ ok: false, error: eAuth2.message }, 400);
 
     const { data: perfiles } = await admin.from('profiles')
-      .select('id,name,email,phone,city,is_admin,codigo_referido,created_at');
+      .select('id,name,email,phone,city,dui,is_admin,codigo_referido,created_at');
     const porId: Record<string, any> = {};
     (perfiles || []).forEach((p: any) => { porId[p.id] = p; });
 
@@ -80,6 +80,7 @@ Deno.serve(async (req) => {
         email,
         telefono: p.phone || (u.user_metadata && u.user_metadata.phone) || '',
         ciudad: p.city || '',
+        dui: p.dui || '',
         codigo: p.codigo_referido || '',
         admin: !!p.is_admin || ADMINS_FIJOS.includes(String(email).toLowerCase()),
         alta: u.created_at || p.created_at,

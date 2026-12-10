@@ -50,10 +50,21 @@
         const cont = $('cliCuentas');
         if (!cont) return;
 
+        /* Busca por nombre, correo, DUI, teléfono o código de amiga.
+           Los números se comparan sin guiones y sin el 503. */
+        const sinFormato = (s) => String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9áéíóúñü]/g, '');
+        const soloDig = (s) => String(s == null ? '' : s).replace(/\D+/g, '').replace(/^0+/, '');
+        const qDig = soloDig(q);
+        const qTxt = sinFormato(q);
         const lista = cuentas.filter(c => {
             if (!q) return true;
-            const t = (c.nombre + ' ' + c.email + ' ' + c.telefono + ' ' + c.codigo).toLowerCase();
-            return t.includes(q.toLowerCase());
+            const texto = sinFormato([c.nombre, c.email, c.dui, c.telefono, c.codigo, c.ciudad].filter(Boolean).join(' '));
+            if (qTxt && texto.includes(qTxt)) return true;
+            if (qDig.length >= 3) {
+                const nums = soloDig([c.telefono, c.dui, c.codigo].filter(Boolean).join(' '));
+                if (nums.includes(qDig) || nums.replace(/^503/, '').includes(qDig)) return true;
+            }
+            return false;
         });
 
         cont.innerHTML = `
@@ -65,7 +76,7 @@
                     </p>
                 </div>
                 <div style="display:flex;gap:8px;align-items:center">
-                    <input id="ctaBuscar" type="text" placeholder="Buscar cuenta…" value="${esc(q)}"
+                    <input id="ctaBuscar" type="text" placeholder="Nombre, DUI, teléfono…" value="${esc(q)}"
                         style="padding:9px 12px;border:1.5px solid var(--gray-200);border-radius:10px;font-size:.82rem;min-width:190px">
                     <button class="btn btn--ghost btn--sm" id="ctaRefrescar">↻</button>
                 </div>

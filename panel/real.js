@@ -232,7 +232,7 @@ const REAL = {
             this.tabla('despachos?select=*&limit=2000').catch(() => []),
             this.tabla('inventory_movements?select=*&order=creado_en.desc&limit=2000').catch(() => []),
             this.tabla('proveedores?select=*&limit=500').catch(() => []),
-            this.tabla('profiles?select=id,name,email,phone,is_admin,city&limit=500').catch(() => []),
+            this.tabla('profiles?select=id,name,email,phone,dui,is_admin,city,created_at&limit=500').catch(() => []),
             this.tabla('config_operativa?select=clave,valor&limit=200').catch(() => []),
             this.tabla('ventas?select=*&order=fecha_compra.desc&limit=2000').catch(() => []),
             this.tabla('insumos?select=*&order=id.asc').catch(() => []),
@@ -458,6 +458,36 @@ const REAL = {
             const f = o.created_at;
             if (f && (!c.ultima || f > c.ultima)) c.ultima = f;
         });
+        /* Las CUENTAS también son clientes: se suman a la tabla aunque todavía
+           no tengan pedidos, con su DUI y su correo (así se pueden buscar). */
+        const soloDig = (x) => String(x == null ? '' : x).replace(/\D+/g, '');
+        (datos.profiles || []).forEach(p => {
+            if (p.is_admin) return;                     /* la administración no es cliente */
+            const tel = String(p.phone || '').trim();
+            const clave = soloDig(tel).replace(/^503/, '');
+            let c = null;
+            if (clave.length >= 7) {
+                c = [...mapa.values()].find(x => soloDig(x.telefono).replace(/^503/, '') === clave) || null;
+            }
+            if (!c && p.email) {
+                c = [...mapa.values()].find(x => String(x.email || '').toLowerCase() === String(p.email).toLowerCase()) || null;
+            }
+            if (!c) {
+                c = {
+                    id: 'cli-' + (tel || p.id),
+                    nombre: p.name || 'Cliente', email: p.email || '', telefono: tel, dui: p.dui || '',
+                    nacimiento: null, ciudad: p.city || '', depto: '', direccion: '',
+                    creado: p.created_at || new Date().toISOString(), estado: 'activo', notas: '',
+                    whatsapp: !!tel, correo: !!p.email, pedidos: 0, gastado: 0, ultima: null, bloqueado: false
+                };
+                mapa.set(tel || ('pf-' + p.id), c);
+            }
+            c.email = c.email || p.email || '';
+            c.dui = c.dui || p.dui || '';
+            c.ciudad = c.ciudad || p.city || '';
+            c.correo = !!c.email;
+        });
+
         N.clientes = [...mapa.values()];
 
         /* Proveedores de la tabla real (hoy está vacía: 0 registrados) */

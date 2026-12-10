@@ -504,8 +504,25 @@
         const f = N.cliFiltro;
         let lista = N.clientes.slice();
         if (f.q) {
-            const q = f.q.toLowerCase();
-            lista = lista.filter(c => (c.nombre + ' ' + c.email + ' ' + c.telefono + ' ' + c.ciudad).toLowerCase().includes(q));
+            /* Busca por nombre, correo, DUI, teléfono o ciudad.
+               Los números se comparan SIN guiones y SIN el 503, así «7652-7809»,
+               «76527809» y «+503 7652 7809» encuentran a la misma persona. */
+            const sinFormato = (s) => String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9áéíóúñü]/g, '');
+            const soloDig = (s) => String(s == null ? '' : s).replace(/\D+/g, '').replace(/^0+/, '');
+            const qDig = soloDig(f.q);
+            const qTxt = sinFormato(f.q);
+            lista = lista.filter(c => {
+                const texto = sinFormato([c.nombre, c.email, c.dui, c.telefono, c.ciudad, c.depto, c.referencia]
+                    .filter(Boolean).join(' '));
+                if (qTxt && texto.includes(qTxt)) return true;
+                if (qDig.length >= 3) {
+                    const nums = soloDig([c.telefono, c.dui, c.codigo_referido].filter(Boolean).join(' '));
+                    if (nums.includes(qDig)) return true;
+                    /* teléfono guardado con 503 adelante */
+                    if (nums.replace(/^503/, '').includes(qDig)) return true;
+                }
+                return false;
+            });
         }
         if (f.estado) lista = lista.filter(c => c.estado === f.estado);
         if (f.solo === 'con') lista = lista.filter(c => c.pedidos > 0);
