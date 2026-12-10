@@ -277,27 +277,59 @@ async function enviarListaOpciones(tel: string, cabecera: string, cuerpo: string
   } catch (_e) { return false; }
 }
 
-/* Días y horas que hay en el calendario, para reagendar sin inventar nada */
-async function diasDisponibles(): Promise<{ fecha: string; lugar: string; desde: string; hasta: string }[]> {
+/* Días disponibles para reagendar: salen de la MISMA función que usa la tienda
+   (bloques_disponibles), así se respeta el calendario, la regla de las 24 horas,
+   las 2 semanas y que un día ya fijado por otra sede no se ofrezca. */
+async function diasDisponibles(): Promise<{ fecha: string; lugar: string; desde: string; hasta: string; libres: number }[]> {
+  try {
+    const { data, error } = await supabase.rpc('bloques_disponibles', { p_dias: 14 });
+    if (!error && Array.isArray(data) && data.length) {
+      /* Nada antes de pasado mañana: la clienta necesita más de 24 horas. */
+      const minimo = new Date(Date.now() - 6 * 3600000 + 2 * 86400000).toISOString().slice(0, 10);
+      return (data as any[])
+        .filter(d => String(d.fecha).slice(0, 10) >= minimo && Number(d.libres) > 0)
+        .map(d => ({
+          fecha: String(d.fecha).slice(0, 10), lugar: String(d.lugar),
+          desde: String(d.desde).slice(0, 5), hasta: String(d.hasta).slice(0, 5), libres: Number(d.libres)
+        }))
+        .slice(0, 8);
+    }
+  } catch (_e) { /* respaldo abajo */ }
+
+  /* Respaldo (si la función falla): solo horarios de la tabla, 2 semanas. */
   const { data } = await supabase.from('lugares_entrega')
     .select('nombre, dia, hora_desde, hora_hasta, activo, orden').eq('activo', true).order('orden', { ascending: true });
   const lugares = (data || []) as any[];
   if (!lugares.length) return [];
   const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
-  const hoy = new Date(Date.now() - 6 * 3600000);   // hora El Salvador
-  const out: { fecha: string; lugar: string; desde: string; hasta: string }[] = [];
-  for (let i = 1; i <= 21 && out.length < 10; i++) {
+  const hoy = new Date(Date.now() - 6 * 3600000);
+  const out: { fecha: string; lugar: string; desde: string; hasta: string; libres: number }[] = [];
+  for (let i = 2; i <= 14 && out.length < 8; i++) {
     const d = new Date(hoy.getTime() + i * 86400000);
     const nombreDia = DIAS[d.getDay()];
     const iso = d.toISOString().slice(0, 10);
     for (const l of lugares) {
-      if (String(l.dia || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '') ===
-          nombreDia.normalize('NFD').replace(/[\u0300-\u036f]/g, '')) {
-        out.push({ fecha: iso, lugar: String(l.nombre), desde: String(l.hora_desde || '').slice(0, 5), hasta: String(l.hora_hasta || '').slice(0, 5) });
+      const norm = (x: string) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      if (norm(l.dia) === norm(nombreDia)) {
+        out.push({ fecha: iso, lugar: String(l.nombre),
+          desde: String(l.hora_desde || '').slice(0, 5), hasta: String(l.hora_hasta || '').slice(0, 5), libres: 1 });
       }
     }
   }
-  return out.slice(0, 10);
+  return out.slice(0, 8);
+}
+
+/* Horas de un día que de verdad tienen lugar (2 clientas por turno de 30 min). */
+async function horasConLugar(fecha: string, lugar: string, desde: string, hasta: string): Promise<string[]> {
+  const horas = horasDe(desde, hasta);
+  if (!horas.length) return [];
+  const res = await Promise.all(horas.map(async h => {
+    try {
+      const { data } = await supabase.rpc('revisar_turno', { p_fecha: fecha, p_lugar: lugar, p_hora: h });
+      return { h, ok: !!(data && data.ok) };
+    } catch (_e) { return { h, ok: false }; }
+  }));
+  return res.filter(r => r.ok).map(r => r.h);
 }
 
 function horasDe(desde: string, hasta: string): string[] {
@@ -313,9 +345,24 @@ function horasDe(desde: string, hasta: string): string[] {
 }
 
 /* Deja el pedido como cancelado y libera la pieza. Devolución SOLO si pagó con tarjeta. */
-async function cancelarPorCliente(ref: string, motivo: string, tel: string): Promise<{ ok: boolean; tarjeta: boolean }> {
+async function cancelarPorCliente(ref: string, motivo: string, tel: string): Promise<{ ok: boolean; tarjeta: boolean; fuera?: boolean }> {
   const { data: ord } = await supabase.from('orders').select('*').eq('reference', ref).maybeSingle();
   if (!ord) return { ok: false, tarjeta: false };
+
+  /* Cancelar por WhatsApp SOLO dentro de las primeras 24 horas de la compra.
+     Después de eso lo maneja la administración a mano (panel → Cancelaciones). */
+  const creado = new Date(String((ord as any).created_at || '')).getTime();
+  const horasCompra = isFinite(creado) ? (Date.now() - creado) / 3600000 : 0;
+  if (horasCompra > 24) {
+    await responderWhatsApp(tel, 'Pasaron más de *24 horas* desde tu compra, así que por acá ya no lo cancelo solo.\n\n'
+      + 'Tocá *Asistencia* y una persona lo revisa con vos 💛');
+    await enviarBotonera(tel, '¿Seguimos?',
+      [{ id: 'menu_6', titulo: '👩🏻 Asistencia' }, { id: 'menu_0', titulo: '🏠 Menú' }], 'Tu pedido');
+    await avisarTelegram('⏰ CANCELACIÓN FUERA DE PLAZO\n\nPedido: ' + ref +
+      '\nCliente: ' + (ord as any).customer_name + '\nMotivo: ' + motivo +
+      '\n(No se canceló: pasaron más de 24 h — se gestiona a mano)');
+    return { ok: false, tarjeta: false, fuera: true };
+  }
   const metodos = String((ord as any).payment_method || (ord as any).payment_status || '').toLowerCase();
   const pagadoTarjeta = /tarjeta|card|wompi|stripe/.test(metodos) || /pagado|aprobado|completado/.test(String((ord as any).payment_status || '').toLowerCase());
 
@@ -436,7 +483,7 @@ async function correoDeFactura(tNorm: string): Promise<string> {
 /* Cierra el círculo: después de cualquier respuesta el cliente sigue con un toque. */
 /* Lugares y días: se arma con la tabla (nombre + día + horas), nunca a mano. */
 async function textoLugaresYdias(): Promise<string> {
-  const base = '📍 *Puntos de retiro BARATUSS* (retirar es gratis)\n\n';
+  const base = '🕒 *Horarios de entrega*\n\n';
   const pie = '\n\n🛵 Agencia C807: *+$1.00*, solo pagando con tarjeta.';
   try {
     const { data } = await supabase.from('lugares_entrega')
@@ -470,6 +517,17 @@ async function textoLugaresYdias(): Promise<string> {
     + '· *Casa Matriz* (Santa Tecla)\n   miércoles 19:00–21:00' + pie;
 }
 
+/* Puntos de entrega: los 3 de siempre, con ciudad y cómo llegar. */
+async function textoPuntosEntregaCompleto(): Promise<string> {
+  const lista = await textoPuntosEntrega();
+  return '📍 *Puntos de entrega BARATUSS*\n\n'
+    + lista + '\n\n'
+    + '🏠 Retirar en el punto es *gratis*.\n'
+    + '🛵 Agencia C807: *+$1.00*, solo pagando con tarjeta.\n\n'
+    + '🏡 Casa Matriz (Santa Tecla): res. Los Cipreses 3, pje 13, pol A-4, casa #9\n'
+    + 'https://maps.app.goo.gl/6z5hyqTYdJ7uGnDd8';
+}
+
 /* Facturas: cuándo se entrega y dónde verlas (Mis facturas del perfil). */
 async function textoFacturas(tNorm: string): Promise<string> {
   let correo = '';
@@ -491,7 +549,19 @@ async function responderConBotones(intent: string, tel: string): Promise<boolean
   try {
     if (intent === 'entrega') {
       return await enviarBotonera(tel, 'Pedidos y entregas 📦 ¿Qué necesitás?',
-        [{ id: 'sub_lug', titulo: '📍 Lugares y días' }, { id: 'sub_ped', titulo: '📦 Opciones de pedido' }], 'BARATUSS 💛');
+        [{ id: 'sub_hor', titulo: '🕒 Horarios' },
+         { id: 'sub_pun', titulo: '📍 Puntos de entrega' },
+         { id: 'mi_pedido', titulo: '📦 Mi pedido' }], 'BARATUSS 💛');
+    }
+    if (intent === 'pedido') {
+      /* Mi pedido: el estado y, debajo, lo que puede hacer (todo con botones). */
+      const t8 = String(tel).replace(/\D/g, '');
+      const frase = await estadoPedido(t8, '');
+      await responderWhatsApp(tel, frase);
+      await enviarBotonera(tel, '¿Querés cambiar algo de tu pedido?',
+        [{ id: 'cam_reag', titulo: '📅 Cambiar día/hora' },
+         { id: 'cam_canc', titulo: '❌ Cancelar' }], 'Tu pedido');
+      return true;
     }
     if (intent === 'pago') {
       return await enviarBotonera(tel, 'Pagos y facturación 💳 ¿Qué querés ver?',
@@ -515,7 +585,7 @@ async function botonesSeguir(tel: string) {
 }
 
 type MenuIntent = 'menu' | 'shop' | 'producto' | 'pedido' | 'entrega' | 'pago' | 'factura' | 'devolucion' | 'promociones' | 'humano' | 'cambio'
-  | 'lugares' | 'opciones' | 'formas_pago' | 'facturas';
+  | 'lugares' | 'opciones' | 'formas_pago' | 'facturas' | 'horarios' | 'puntos';
 
 function _incluye(t: string, palabras: string[]): boolean {
   return palabras.some(p => t.includes(p));
@@ -537,6 +607,8 @@ function clasificarMenu(texto: string, idBoton = ''): MenuIntent {
   }
 
   // Botones de los submenús
+  if (idBoton === 'sub_hor') return 'horarios';
+  if (idBoton === 'sub_pun') return 'puntos';
   if (idBoton === 'sub_lug') return 'lugares';
   if (idBoton === 'sub_ped') return 'opciones';
   if (idBoton === 'mi_pedido') return 'pedido';
@@ -737,7 +809,8 @@ async function responderMenu(intent: MenuIntent, tel: string, texto: string): Pr
       + (await telefonoCindy()) + '*';
   }
   if (intent === 'promociones') return PROMOCIONES_ACTIVAS;
-  if (intent === 'lugares') return await textoLugaresYdias();
+  if (intent === 'horarios' || intent === 'lugares') return await textoLugaresYdias();
+  if (intent === 'puntos') return await textoPuntosEntregaCompleto();
   if (intent === 'formas_pago') return METODOS_PAGO;
   if (intent === 'facturas') return await textoFacturas(tNorm);
   if (intent === 'pago') return METODOS_PAGO;
@@ -1313,7 +1386,24 @@ serve(async (req) => {
 
               if (btnId.startsWith('rg_d|')) {
                 const [, fecha, lugar, desde, hasta] = btnId.split('|');
-                const horas = horasDe(desde, hasta);
+                /* Solo las horas que todavía tienen lugar (2 clientas por turno). */
+                const horas = await horasConLugar(fecha, lugar, desde, hasta);
+                if (!horas.length) {
+                  const dias2 = await diasDisponibles();
+                  const filas2 = dias2.map(d => {
+                    const f = new Date(d.fecha + 'T12:00:00');
+                    const etq = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'][f.getDay()] + ' ' + f.getDate() + '/' + (f.getMonth() + 1);
+                    return { id: ('rg_d|' + d.fecha + '|' + d.lugar + '|' + d.desde + '|' + d.hasta).slice(0, 200), title: (etq + ' · ' + d.lugar).slice(0, 24), description: d.desde + ' a ' + d.hasta };
+                  });
+                  if (filas2.length) {
+                    await responderWhatsApp(tel, 'Ese día ya se llenó 😔 Te muestro las otras fechas con lugar.');
+                    await enviarListaOpciones(tel, 'Reagendar entrega', 'Elegí otro día 👇', filas2, 'Ver días');
+                  } else {
+                    await responderWhatsApp(tel, 'No quedan horarios con lugar en el calendario 🙏 Tocá *Asistencia* y te ayudamos.');
+                  }
+                  respondidos++;
+                  continue;
+                }
                 const filas = horas.map(h => ({ id: ('rg_h|' + fecha + '|' + lugar + '|' + desde + '|' + hasta + '|' + h).slice(0, 200), title: h }));
                 await enviarListaOpciones(tel, 'Elegí la hora', 'Día ' + fecha + ' en ' + lugar + '. Turnos de 30 minutos 👇', filas, 'Ver horas');
                 n2 += '\n📅 REAG-DIA ' + sello + ': ' + fecha + ' ' + lugar;
@@ -1324,6 +1414,42 @@ serve(async (req) => {
 
               if (btnId.startsWith('rg_h|')) {
                 const [, fecha, lugar, desde, hasta, hora] = btnId.split('|');
+                /* Se toma el turno de verdad: si se llenó mientras elegía, no se pisa a nadie. */
+                let turnoOk = true, turnoDet: any = null;
+                try {
+                  const { data: rT } = await supabase.rpc('tomar_turno', {
+                    p_reference: refP, p_fecha: fecha, p_lugar: lugar, p_hora: hora
+                  });
+                  turnoDet = rT || null;
+                  turnoOk = !!(rT && rT.ok);
+                } catch (_e) { turnoOk = false; }
+                if (!turnoOk) {
+                  const motivoT = String(turnoDet && turnoDet.motivo || '');
+                  const txtT = motivoT === 'turno_lleno' ? 'Ese horario se acaba de llenar 😔'
+                    : motivoT === 'bloque_ocupado' ? 'Ese día ya está agendado en ' + String(turnoDet && turnoDet.lugar || 'otro punto') + ' 😔'
+                    : motivoT === 'sede_repetida' ? 'Ese día ya hay una entrega en ' + lugar + ' 😔'
+                    : 'Ese horario ya no está disponible 😔';
+                  await responderWhatsApp(tel, txtT + ' Te muestro las fechas que quedan 👇');
+                  const dias3 = await diasDisponibles();
+                  if (dias3.length) {
+                    const filas3 = dias3.map(d => {
+                      const f = new Date(d.fecha + 'T12:00:00');
+                      const etq = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'][f.getDay()] + ' ' + f.getDate() + '/' + (f.getMonth() + 1);
+                      return { id: ('rg_d|' + d.fecha + '|' + d.lugar + '|' + d.desde + '|' + d.hasta).slice(0, 200), title: (etq + ' · ' + d.lugar).slice(0, 24), description: d.desde + ' a ' + d.hasta };
+                    });
+                    await enviarListaOpciones(tel, 'Reagendar entrega', 'Elegí otro día 👇', filas3, 'Ver días');
+                  } else {
+                    await responderWhatsApp(tel, 'No quedan horarios con lugar 🙏 Tocá *Asistencia* y lo vemos juntos.');
+                  }
+                  respondidos++;
+                  continue;
+                }
+                /* Se suelta el turno viejo (otra fecha u otra hora) para no dejar el lugar ocupado. */
+                try {
+                  await supabase.from('turnos_reservas').delete().eq('reference', refP)
+                    .or('fecha.neq.' + fecha + ',hora.neq.' + hora);
+                  await supabase.from('bloques_dia').delete().eq('reference', refP).neq('fecha', fecha);
+                } catch (_e) { /* si falla, queda el turno nuevo igual */ }
                 const f = new Date(fecha + 'T12:00:00');
                 const nombres = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
                 const destinoNuevo = nombres[f.getDay()].slice(0, 3) + ' — ' + lugar + ' (' + desde + '-' + hasta + ') · ' + hora;
@@ -1353,7 +1479,8 @@ serve(async (req) => {
                   canc_precio: 'el precio / el costo de envío',
                   canc_otra: 'otra razón',
                 };
-                await cancelarPorCliente(refP, motivos[btnId] || 'sin motivo', tel);
+                const resC = await cancelarPorCliente(refP, motivos[btnId] || 'sin motivo', tel);
+                if (!resC.ok) { respondidos++; continue; }
                 n2 += '\n🚫 CANCELADO ' + sello + ': ' + (motivos[btnId] || '');
                 await supabase.from('despachos').update({ notas: n2.trim().slice(-4000), visto: false }).eq('id', (desp as any).id);
                 respondidos++;
