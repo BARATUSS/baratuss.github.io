@@ -403,13 +403,17 @@ Deno.serve(async (req) => {
   // Si solo querían cotizar (mostrar el desglose), no se crea nada
   if (cotizar) return json({ ok: true, cotizacion: true, ...desglose });
 
-  // 🔐 ENFORZAMIENTO (24-sep-2026): con la verificación activa, hay que verificar
-  // AL MENOS un medio: el teléfono (WhatsApp) O el correo (invitado que eligió correo).
-  if (verifActiva && !telVerificado && !correoVerif) {
+  // 🔐 ENFORZAMIENTO (10-dic-2026) — REGLA DE ORO:
+  // de estas confirmaciones dependen los mensajes, así que se exigen LAS DOS:
+  // el WhatsApp y el correo. Sin las dos, no hay pedido.
+  if (verifActiva && (!telVerificado || !correoVerif)) {
+    const falta = !telVerificado && !correoVerif ? 'tu WhatsApp y tu correo'
+      : (!telVerificado ? 'tu WhatsApp' : 'tu correo');
     return json({
       ok: false,
-      error: 'Antes de confirmar tu pedido, confirmá tu WhatsApp o tu correo 💗 (te mandamos un código de 6 números)',
+      error: 'Antes de confirmar tu pedido necesitamos confirmar ' + falta + ' 💗 (te mandamos un código de 6 números)',
       motivo: 'verificacion_requerida',
+      falta: { telefono: !telVerificado, correo: !correoVerif },
     }, 409);
   }
 
@@ -512,7 +516,21 @@ Deno.serve(async (req) => {
     pedido.factura_giro    = fac.giro ? String(fac.giro) : null;
     pedido.factura_direccion = fac.direccion ? String(fac.direccion) : null;
   }
-  if (b.user_id) pedido.user_id = String(b.user_id);
+  /* La cuenta del pedido sale de la SESIÓN, no de lo que mande el navegador.
+     Y si la cuenta no tiene correo y WhatsApp verificados, no hay pedido. */
+  const duenioSesion = await usuarioDeToken(String(b.sesion_token || '').trim());
+  if (duenioSesion) {
+    const { data: yaVerificada } = await supabase.rpc('cuenta_verificada', { p_uid: duenioSesion });
+    if (yaVerificada !== true) {
+      await liberarTurno(referencia);
+      return json({
+        ok: false,
+        error: 'Tu cuenta todavía no está verificada: confirmá tu correo y tu WhatsApp y volvé a intentar 💗',
+        motivo: 'cuenta_sin_verificar',
+      }, 409);
+    }
+    pedido.user_id = duenioSesion;
+  }
 
   const { error: errIns } = await supabase.from('orders').insert(pedido);
   if (errIns) {

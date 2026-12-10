@@ -93,7 +93,8 @@
                         ${lista.length ? lista.map(c => `
                             <tr>
                                 <td><b>${esc(c.nombre || '(sin nombre)')}</b>
-                                    ${c.admin ? '<span class="lock-chip">🔒 admin</span>' : ''}</td>
+                                    ${c.admin ? '<span class="lock-chip">🔒 admin</span>' : ''}
+                                    ${(!c.admin && c.verificacion === 'pendiente') ? '<span class="lock-chip" style="background:#fff4e5;color:#a15c00;border-color:#f3d5a6">⚠ sin verificar</span>' : ''}</td>
                                 <td>${esc(c.email)}<div class="ng-mini">${esc(c.telefono || '—')}</div></td>
                                 <td><span style="font-weight:700;letter-spacing:.06em">${esc(c.codigo || '—')}</span></td>
                                 <td class="num">${c.pedidos || '—'}</td>
