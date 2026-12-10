@@ -2365,11 +2365,14 @@ function bind() {
     });
     $('shipConfirm').addEventListener('click', confirmShip);
 
-    /* Modal: devolución */
-    $('devClose').addEventListener('click', closeDevolucion);
-    $('devCancel').addEventListener('click', closeDevolucion);
-    $('devConfirm').addEventListener('click', confirmDevolucion);
-    $('devModal').addEventListener('click', (e) => { if (e.target === $('devModal')) closeDevolucion(); });
+    /* El modal viejo de devolución ya no existe: la pestaña Devoluciones arma
+       el suyo (devoluciones.js). Si por algo quedara, se engancha sin romper. */
+    if ($('devClose') && $('devCancel') && $('devConfirm') && $('devModal')) {
+        $('devClose').addEventListener('click', closeDevolucion);
+        $('devCancel').addEventListener('click', closeDevolucion);
+        $('devConfirm').addEventListener('click', confirmDevolucion);
+        $('devModal').addEventListener('click', (e) => { if (e.target === $('devModal')) closeDevolucion(); });
+    }
 
     /* Modal: cancelar */
     $('cancelClose').addEventListener('click', closeCancel);
