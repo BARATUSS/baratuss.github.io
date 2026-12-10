@@ -421,6 +421,7 @@ function renderInventario() {
                         ${Store.can('product.edit') ? `<button class="btn btn--ghost btn--sm" data-edit="${p.id}" title="Editar ficha del producto">✎</button>` : ''}
                         <button class="btn btn--ghost btn--sm" data-in="${p.id}" title="Registrar entrada">↓</button>
                         <button class="btn btn--ghost btn--sm" data-out="${p.id}" title="Registrar salida">↑</button>
+                        <button class="btn btn--ghost btn--sm" data-etq="${p.id}" title="Imprimir etiqueta con código de barras">🏷</button>
                     </div>
                 </td>
             </tr>`;
@@ -2007,6 +2008,24 @@ function bind() {
         const editBtn = e.target.closest('[data-edit]');
         const inBtn = e.target.closest('[data-in]');
         const outBtn = e.target.closest('[data-out]');
+        const etqBtn = e.target.closest('[data-etq]');
+
+        if (etqBtn) {
+            e.stopPropagation();
+            const prod = Store.data.products.find(x => String(x.id) === String(etqBtn.dataset.etq));
+            if (prod) {
+                const precio = Math.round((Number(prod.sale_price || 0) * 1.16955 + 0.25) * 20) / 20;
+                const copias = Number(prompt('¿Cuántas etiquetas de «' + prod.name + '»?', '1') || 1);
+                if (copias > 0) {
+                    const chica = confirm('¿Etiqueta chica (50×30, solo código de barras)?\nAceptar = chica · Cancelar = grande (100×100)');
+                    Etiqueta.etiqueta({
+                        id: prod.id, nombre: prod.name, sku: prod.sku, precio,
+                        tallas: arr(prod.variants).map(v => v.size).filter(Boolean)
+                    }, { copias, tamano: chica ? 'chica' : 'grande' });
+                }
+            }
+            return;
+        }
 
         if (editBtn) {
             e.stopPropagation();
