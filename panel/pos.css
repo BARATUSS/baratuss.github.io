@@ -1,26 +1,42 @@
 /* ============================================================
-   Punto de venta — pensado para cobrar rápido, con el mouse o
-   con el lector de códigos (que escribe como un teclado).
+   Punto de venta — mismo lenguaje visual que el resto del panel.
+   Cobrar rápido: buscar / escanear → carrito → cobrar.
    ============================================================ */
 
 .pos {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 360px;
-    gap: 16px;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 18px;
     align-items: start;
+    max-width: 100%;
 }
 
-@media (max-width: 980px) {
+.pos > * { min-width: 0; }
+
+@media (max-width: 1040px) {
     .pos { grid-template-columns: 1fr; }
+    .pos-side { position: static; }
 }
 
 .pos-card {
-    background: #fff;
-    border: 1px solid #eee;
-    border-radius: 16px;
-    padding: 16px;
+    background: var(--white);
+    border: 1px solid var(--gray-200);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-sm);
+    padding: 16px 18px;
 }
 
+.pos-side {
+    background: var(--white);
+    border: 1px solid var(--gray-200);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-sm);
+    padding: 16px;
+    position: sticky;
+    top: 14px;
+}
+
+/* ── Encabezado ───────────────────────────────────────────── */
 .pos-top {
     display: flex;
     align-items: center;
@@ -29,14 +45,17 @@
     margin-bottom: 12px;
 }
 
-.pos-top h1 {
-    font-size: 20px;
+.pos-top h2 {
+    font-size: 1.05rem;
     margin: 0;
+    font-weight: 800;
+    color: var(--gray-800);
 }
 
 .pos-caja-chip {
-    font-size: 12px;
-    padding: 4px 10px;
+    font-size: .7rem;
+    font-weight: 800;
+    padding: 5px 11px;
     border-radius: 999px;
     background: #eaf7ee;
     color: #1d7a3d;
@@ -44,233 +63,294 @@
     white-space: nowrap;
 }
 
-.pos-buscar {
-    width: 100%;
-    box-sizing: border-box;
-    font-size: 17px;
-    padding: 14px 16px;
-    border-radius: 12px;
-    border: 2px solid #ffd9d2;
-    outline: none;
-    transition: border-color .15s;
+/* ── Buscador ─────────────────────────────────────────────── */
+.pos-busca-fila {
+    display: flex;
+    gap: 10px;
+    align-items: stretch;
 }
 
-.pos-buscar:focus { border-color: #ff9686; }
+.pos-buscar {
+    flex: 1;
+    min-width: 0;
+    font-family: inherit;
+    font-size: .95rem;
+    font-weight: 600;
+    padding: 12px 14px;
+    border-radius: var(--radius-sm);
+    border: 1.5px solid var(--gray-200);
+    background: var(--white);
+    color: var(--gray-800);
+    outline: none;
+    transition: border-color var(--transition), box-shadow var(--transition);
+}
+
+.pos-buscar::placeholder { color: var(--gray-400); font-weight: 500; }
+.pos-buscar:focus { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(255,150,134,.14); }
+
+.pos-btn-scan {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 0 16px;
+    border-radius: var(--radius-sm);
+    border: 1.5px solid var(--accent);
+    background: #fff6f4;
+    color: var(--accent-dark);
+    font-family: inherit;
+    font-size: .82rem;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all var(--transition);
+}
+
+.pos-btn-scan:hover { background: var(--accent); color: #fff; }
 
 .pos-hint {
-    font-size: 12px;
-    color: #8b8b8b;
+    font-size: .74rem;
+    color: var(--gray-400);
     margin: 8px 2px 0;
+    line-height: 1.45;
 }
 
+/* ── Resultados ───────────────────────────────────────────── */
 .pos-res {
     display: grid;
-    gap: 8px;
+    gap: 6px;
     margin-top: 12px;
-    max-height: 260px;
+    max-height: 232px;
     overflow: auto;
 }
 
 .pos-res-item {
     display: grid;
-    grid-template-columns: 44px minmax(0, 1fr) auto auto 34px;
+    grid-template-columns: 38px minmax(0, 1fr) auto auto 30px;
     gap: 10px;
     align-items: center;
-    padding: 8px;
-    border: 1px solid #f1f1f1;
-    border-radius: 12px;
+    padding: 7px 8px;
+    border: 1px solid var(--gray-200);
+    border-radius: var(--radius-sm);
     cursor: pointer;
-    background: #fff;
+    background: var(--white);
+    transition: border-color var(--transition), background var(--transition);
 }
 
-.pos-res-item:hover { border-color: #ffcfc6; background: #fffaf9; }
-.pos-res-item[data-sin="1"] { opacity: .55; cursor: not-allowed; }
+.pos-res-item:hover { border-color: var(--accent-light); background: #fffaf9; }
+.pos-res-item[data-sin="1"] { opacity: .5; cursor: not-allowed; }
 
 .pos-res-foto {
-    width: 44px; height: 44px;
-    border-radius: 10px;
+    width: 38px; height: 38px;
+    border-radius: 9px;
     object-fit: cover;
-    background: #f3f3f3;
+    background: var(--gray-100);
     display: grid;
     place-items: center;
-    font-size: 18px;
-    color: #bbb;
+    font-size: 16px;
+    color: var(--gray-400);
 }
 
-.pos-res-nom { font-weight: 600; font-size: 14px; line-height: 1.2; }
-.pos-res-sku { font-size: 12px; color: #999; }
-.pos-res-precio { font-weight: 700; font-size: 14px; white-space: nowrap; }
-.pos-res-stock { font-size: 11px; color: #1d7a3d; white-space: nowrap; }
+.pos-res-nom { font-weight: 700; font-size: .84rem; line-height: 1.25; color: var(--gray-800); }
+.pos-res-sku { font-size: .72rem; color: var(--gray-400); margin-top: 1px; }
+.pos-res-precio { font-weight: 800; font-size: .86rem; white-space: nowrap; }
+.pos-res-stock { font-size: .7rem; font-weight: 700; color: #1d7a3d; white-space: nowrap; }
 .pos-res-stock[data-cero="1"] { color: #c0392b; }
 
-.pos-carrito { margin-top: 18px; }
+.pos-etq {
+    border: 1px solid var(--gray-200);
+    background: var(--white);
+    border-radius: 8px;
+    width: 28px; height: 28px;
+    cursor: pointer;
+    font-size: 13px;
+    line-height: 1;
+    transition: all var(--transition);
+}
+
+.pos-etq:hover { border-color: var(--accent); background: #fff6f4; }
+
+/* ── Carrito ──────────────────────────────────────────────── */
+.pos-carrito { margin-top: 16px; }
+
+.pos-label {
+    font-size: .68rem;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    color: var(--gray-400);
+    font-weight: 800;
+    margin-bottom: 7px;
+}
 
 .pos-linea {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto auto 28px;
+    grid-template-columns: minmax(0, 1fr) auto auto auto 26px;
     gap: 8px;
     align-items: center;
-    padding: 10px 0;
-    border-bottom: 1px dashed #eee;
+    padding: 9px 0;
+    border-bottom: 1px dashed var(--gray-200);
 }
 
 .pos-linea:last-child { border-bottom: 0; }
-.pos-linea-nom { font-weight: 600; font-size: 14px; }
-.pos-linea-sub { font-size: 12px; color: #999; }
+.pos-linea-nom { font-weight: 700; font-size: .84rem; color: var(--gray-800); }
+.pos-linea-sub { font-size: .72rem; color: var(--gray-400); margin-top: 1px; }
 
-.pos-qty {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-}
+.pos-qty { display: inline-flex; align-items: center; gap: 3px; }
 
 .pos-qty button {
-    width: 28px; height: 28px;
-    border-radius: 8px;
-    border: 1px solid #eee;
-    background: #fff;
-    font-size: 16px;
+    width: 26px; height: 26px;
+    border-radius: 7px;
+    border: 1px solid var(--gray-200);
+    background: var(--white);
+    font-size: 14px;
     cursor: pointer;
     line-height: 1;
+    transition: all var(--transition);
 }
 
-.pos-qty span { min-width: 20px; text-align: center; font-weight: 600; }
-.pos-linea-total { font-weight: 700; font-size: 14px; min-width: 62px; text-align: right; }
+.pos-qty button:hover { border-color: var(--accent); color: var(--accent-dark); }
+.pos-qty span { min-width: 18px; text-align: center; font-weight: 800; font-size: .84rem; }
+.pos-linea-total { font-weight: 800; font-size: .84rem; min-width: 58px; text-align: right; }
 
 .pos-quitar {
     border: 0; background: transparent; cursor: pointer;
-    color: #c0392b; font-size: 16px; line-height: 1;
+    color: var(--gray-400); font-size: 14px; line-height: 1;
 }
 
+.pos-quitar:hover { color: #c0392b; }
+
 .pos-talla {
-    font-size: 12px;
-    padding: 4px 6px;
-    border-radius: 8px;
-    border: 1px solid #ffd9d2;
-    background: #fff;
+    font-size: .72rem;
+    padding: 5px 6px;
+    border-radius: 7px;
+    border: 1px solid var(--gray-200);
+    background: var(--white);
+    font-family: inherit;
 }
 
 .pos-vacio {
     text-align: center;
-    color: #aaa;
-    padding: 26px 10px;
-    font-size: 13px;
+    color: var(--gray-400);
+    padding: 22px 10px;
+    font-size: .78rem;
+    line-height: 1.6;
 }
 
-/* ── Panel de cobro ── */
-.pos-side { position: sticky; top: 12px; }
-
+/* ── Panel de cobro ───────────────────────────────────────── */
 .pos-block { margin-bottom: 14px; }
-.pos-label { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #999; margin-bottom: 6px; }
+.pos-block:last-child { margin-bottom: 0; }
 
 .pos-cliente {
     width: 100%;
-    box-sizing: border-box;
-    padding: 10px 12px;
-    border-radius: 10px;
-    border: 1px solid #eee;
-    font-size: 14px;
+    font-family: inherit;
+    font-size: .86rem;
+    padding: 9px 11px;
+    border-radius: var(--radius-sm);
+    border: 1.5px solid var(--gray-200);
+    background: var(--white);
+    color: var(--gray-800);
+    outline: none;
+    transition: border-color var(--transition);
 }
+
+.pos-cliente:focus { border-color: var(--accent); }
 
 .pos-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 
 .pos-chip {
-    padding: 8px 14px;
+    padding: 7px 13px;
     border-radius: 999px;
-    border: 1px solid #eee;
-    background: #fff;
-    font-size: 13px;
+    border: 1.5px solid var(--gray-200);
+    background: var(--white);
+    font-family: inherit;
+    font-size: .78rem;
+    font-weight: 700;
+    color: var(--gray-600);
     cursor: pointer;
-    font-weight: 600;
+    transition: all var(--transition);
 }
 
-.pos-chip--on { background: #ff9686; border-color: #ff9686; color: #fff; }
+.pos-chip:hover { border-color: var(--accent-light); color: var(--accent-dark); }
+.pos-chip--on { background: var(--accent); border-color: var(--accent); color: #fff; }
 
 .pos-total-row {
     display: flex;
     justify-content: space-between;
-    font-size: 14px;
+    font-size: .82rem;
     padding: 3px 0;
-    color: #555;
+    color: var(--gray-600);
 }
 
+.pos-total-row b { color: var(--gray-800); }
+
 .pos-total-row--big {
-    font-size: 22px;
+    font-size: 1.5rem;
     font-weight: 800;
-    color: #111;
-    margin-top: 8px;
+    color: var(--gray-800);
+    margin-top: 6px;
     padding-top: 10px;
-    border-top: 1px solid #eee;
+    border-top: 1px solid var(--gray-200);
 }
 
 .pos-cobrar {
     width: 100%;
-    padding: 16px;
-    border-radius: 14px;
+    padding: 14px;
+    border-radius: var(--radius-sm);
     border: 0;
-    background: #ff9686;
+    background: var(--accent);
     color: #fff;
-    font-size: 17px;
+    font-family: inherit;
+    font-size: 1rem;
     font-weight: 800;
     cursor: pointer;
     margin-top: 12px;
+    transition: background var(--transition);
 }
 
-.pos-cobrar:disabled { opacity: .55; cursor: not-allowed; }
-.pos-cobrar--ok { background: #1d7a3d; }
+.pos-cobrar:hover:not(:disabled) { background: var(--accent-dark); }
+.pos-cobrar:disabled { opacity: .45; cursor: not-allowed; }
 
-.pos-msg { font-size: 13px; margin-top: 10px; }
+.pos-msg { font-size: .78rem; margin-top: 9px; line-height: 1.45; }
 .pos-msg--error { color: #c0392b; }
 .pos-msg--ok { color: #1d7a3d; }
 
-/* ── Comprobante ── */
+/* ── Comprobante ──────────────────────────────────────────── */
 .pos-ticket {
     display: none;
     margin-top: 18px;
-    background: #fff;
-    border: 1px dashed #ccc;
-    border-radius: 14px;
+    background: var(--white);
+    border: 1px dashed var(--gray-400);
+    border-radius: var(--radius);
     padding: 18px;
     max-width: 380px;
 }
 
 .pos-ticket--on { display: block; }
-.pos-ticket h2 { margin: 0 0 4px; font-size: 18px; }
-.pos-ticket .pos-tk-sub { font-size: 12px; color: #888; margin-bottom: 12px; }
-.pos-ticket table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.pos-ticket td { padding: 4px 0; border-bottom: 1px dotted #eee; }
-.pos-ticket .pos-tk-total { font-size: 18px; font-weight: 800; text-align: right; padding-top: 8px; }
-.pos-tk-acciones { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+.pos-ticket h2 { margin: 0 0 3px; font-size: 1rem; }
+.pos-ticket .pos-tk-sub { font-size: .74rem; color: var(--gray-400); margin-bottom: 12px; }
+.pos-ticket table { width: 100%; border-collapse: collapse; font-size: .8rem; }
+.pos-ticket td { padding: 4px 0; border-bottom: 1px dotted var(--gray-200); }
+.pos-ticket .pos-tk-total { font-size: 1.35rem; font-weight: 800; text-align: right; padding-top: 8px; }
+.pos-tk-acciones { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; align-items: center; }
 
 .pos-qr {
     margin-top: 12px;
     display: flex;
     gap: 12px;
     align-items: center;
-    font-size: 11px;
-    color: #888;
+    font-size: .7rem;
+    color: var(--gray-400);
+    line-height: 1.5;
 }
 
-.pos-qr img { width: 92px; height: 92px; }
+.pos-qr svg { width: 84px; height: 84px; flex: none; }
 
-.pos-etq {
-    border: 1px solid #eee;
-    background: #fff;
-    border-radius: 8px;
-    width: 30px; height: 30px;
-    cursor: pointer;
-    font-size: 14px;
-    line-height: 1;
-}
-
-.pos-etq:hover { border-color: #ff9686; background: #fff6f4; }
-
+/* ── Modales (cierre de caja y cámara) ────────────────────── */
 .pos-modal {
     display: none;
     position: fixed;
     inset: 0;
-    background: rgba(0,0,0,.35);
-    z-index: 200;
+    background: rgba(20,20,20,.42);
+    z-index: 300;
     align-items: center;
     justify-content: center;
     padding: 16px;
@@ -279,12 +359,31 @@
 .pos-modal--on { display: flex; }
 
 .pos-modal-box {
-    background: #fff;
-    border-radius: 16px;
+    background: var(--white);
+    border-radius: var(--radius);
     padding: 20px;
-    width: 340px;
+    width: 350px;
     max-width: 100%;
-    box-shadow: 0 18px 50px rgba(0,0,0,.25);
+    box-shadow: 0 20px 55px rgba(0,0,0,.25);
 }
 
-.pos-modal-box h3 { margin: 0 0 6px; font-size: 17px; }
+.pos-modal-box h3 { margin: 0 0 6px; font-size: 1rem; }
+
+.pos-scan-caja {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    background: #111;
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+}
+
+.pos-scan-caja video { width: 100%; height: 100%; object-fit: cover; }
+
+.pos-scan-guia {
+    position: absolute;
+    inset: 22% 12%;
+    border: 2px solid rgba(255,255,255,.85);
+    border-radius: 10px;
+    box-shadow: 0 0 0 999px rgba(0,0,0,.25);
+}

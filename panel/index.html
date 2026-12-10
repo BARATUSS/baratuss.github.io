@@ -30,7 +30,7 @@
 <title>Panel — Baratuss</title>
 <link rel="stylesheet" href="styles.css?v=20261130b">
 <link rel="stylesheet" href="admin.css?v=20261210limpio">
-    <link rel="stylesheet" href="pos.css?v=20261210c">
+    <link rel="stylesheet" href="pos.css?v=20261210d">
     <link rel="stylesheet" href="compras.css?v=20261203lug">
 </head>
 <body>
@@ -282,23 +282,26 @@
          ============================================================ -->
     <section class="view" id="view-pos">
         <div class="pos">
-            <div class="card pos-card">
+            <div class="pos-card">
                 <div class="pos-top">
-                    <h1>🧾 Punto de venta</h1>
+                    <h2>Buscar la pieza</h2>
                     <span class="pos-caja-chip" id="posCajaChip">Caja de hoy</span>
                 </div>
-                <input id="posBuscar" class="pos-buscar" autocomplete="off"
-                       placeholder="Escaneá el código o escribí el nombre / SKU…">
-                <div class="pos-hint">El lector de códigos escribe acá: apuntá y dispará. Si el SKU coincide, se agrega solo.</div>
+                <div class="pos-busca-fila">
+                    <input id="posBuscar" class="pos-buscar" autocomplete="off"
+                           placeholder="Nombre, SKU o escaneá el código…">
+                    <button class="pos-btn-scan" id="posScan" type="button" title="Escanear con la cámara">📷 Escanear</button>
+                </div>
+                <div class="pos-hint">Escribí el nombre o el SKU, o apuntá con la cámara al código. Si el código coincide, la pieza entra sola al carrito.</div>
                 <div class="pos-res" id="posResultados"></div>
 
                 <div class="pos-carrito">
-                    <div class="pos-label" style="margin-top:14px">Lo que se lleva</div>
+                    <div class="pos-label">Lo que se lleva</div>
                     <div id="posCarrito"></div>
                 </div>
             </div>
 
-            <aside class="card pos-side">
+            <aside class="pos-side">
                 <div class="pos-block">
                     <div class="pos-label">Clienta</div>
                     <input id="posCliente" class="pos-cliente" placeholder="Consumidor final (opcional)">
@@ -355,6 +358,21 @@
                 <div class="pos-tk-acciones" style="margin-top:14px">
                     <button class="pos-cobrar" id="posCierreOk" type="button" style="margin:0">Cerrar caja e imprimir</button>
                     <button class="btn btn--xs" id="posCierreCancelar" type="button">Cancelar</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="pos-modal" id="posScanModal">
+            <div class="pos-modal-box" style="width:420px">
+                <h3>📷 Escanear código</h3>
+                <p class="pos-hint" style="margin:0 0 10px">Apuntá al código de barras de la etiqueta. Se llena solo y la pieza entra al carrito.</p>
+                <div class="pos-scan-caja" id="posScanCaja">
+                    <video id="posScanVideo" autoplay playsinline muted></video>
+                    <div class="pos-scan-guia"></div>
+                </div>
+                <div class="pos-msg" id="posScanMsg"></div>
+                <div class="pos-tk-acciones" style="margin-top:12px">
+                    <button class="btn btn--xs" id="posScanCerrar" type="button">Cerrar</button>
                 </div>
             </div>
         </div>
@@ -1593,6 +1611,6 @@
     <script src="vendor/jsbarcode.min.js"></script>
     <script src="vendor/qrcode.js"></script>
     <script src="etiqueta.js?v=20261210a"></script>
-    <script src="pos.js?v=20261210b"></script>
+    <script src="pos.js?v=20261210d"></script>
 </body>
 </html>

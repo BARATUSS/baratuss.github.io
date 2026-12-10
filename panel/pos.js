@@ -15,6 +15,7 @@ const Pos = (() => {
     let cliente = null;     // {nombre, telefono, referencia}
     let cobrando = false;
     let ultimoTicket = null;
+    let streamScan = null, detector = null, scanning = false;
 
     const $ = (id) => document.getElementById(id);
     const money = (n) => '$' + Number(n || 0).toFixed(2);
@@ -336,6 +337,73 @@ const Pos = (() => {
         pintarCarrito();
     }
 
+    // ────────────────────────── ESCANEAR CON CÁMARA ──────────────────────────
+    async function abrirEscaner() {
+        const modal = $('posScanModal');
+        const video = $('posScanVideo');
+        const msg = $('posScanMsg');
+        if (!modal || !video) return;
+
+        msg.className = 'pos-msg';
+        msg.textContent = '';
+        modal.classList.add('pos-modal--on');
+
+        const sinLector = !('BarcodeDetector' in window);
+        if (sinLector) {
+            msg.className = 'pos-msg pos-msg--error';
+            msg.textContent = 'Este navegador no sabe leer códigos con la cámara. Probá en Chrome o Edge, o escribí el nombre o el SKU.';
+        }
+
+        try {
+            streamScan = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } } });
+            video.srcObject = streamScan;
+            await video.play();
+
+            if (!sinLector) {
+                detector = new window.BarcodeDetector({
+                    formats: ['code_39', 'code_128', 'qr_code', 'ean_13', 'upc_a', 'itf']
+                });
+                scanning = true;
+                cicloEscaneo();
+            }
+        } catch (e) {
+            msg.className = 'pos-msg pos-msg--error';
+            msg.textContent = 'No se pudo abrir la cámara: ' + (e && e.message ? e.message : e);
+        }
+    }
+
+    async function cicloEscaneo() {
+        if (!scanning) return;
+        const video = $('posScanVideo');
+        try {
+            const codigos = await detector.detect(video);
+            if (codigos && codigos.length) {
+                const leido = String(codigos[0].rawValue || '').trim();
+                cerrarEscaner();
+                if (leido) {
+                    const q = $('posBuscar');
+                    q.value = leido;
+                    await buscar(leido);
+                    q.value = '';
+                }
+                return;
+            }
+        } catch (_e) { /* sigue intentando */ }
+        setTimeout(cicloEscaneo, 300);
+    }
+
+    function cerrarEscaner() {
+        scanning = false;
+        if (streamScan) {
+            streamScan.getTracks().forEach(t => { try { t.stop(); } catch (_e) { } });
+            streamScan = null;
+        }
+        const v = $('posScanVideo');
+        if (v) { try { v.srcObject = null; } catch (_e) { } }
+        const m = $('posScanModal');
+        if (m) m.classList.remove('pos-modal--on');
+    }
+
     // ────────────────────────── INIT ──────────────────────────
     function bind() {
         const q = $('posBuscar');
@@ -423,6 +491,8 @@ const Pos = (() => {
 
         if ($('posRecibido')) $('posRecibido').addEventListener('input', pintarCambio);
         if ($('posCobrar')) $('posCobrar').onclick = cobrar;
+        if ($('posScan')) $('posScan').onclick = abrirEscaner;
+        if ($('posScanCerrar')) $('posScanCerrar').onclick = cerrarEscaner;
         if ($('posCierreOk')) $('posCierreOk').onclick = cerrarCaja;
         if ($('posCierreCancelar')) $('posCierreCancelar').onclick = () => $('posCierreModal').classList.remove('pos-modal--on');
     }
