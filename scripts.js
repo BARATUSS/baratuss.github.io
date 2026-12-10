@@ -1555,28 +1555,53 @@ function renderHorasPuntos() {
     marcarHorasLlenas();
 }
 
-/* Las horas con los turnos llenos no se muestran (2 clientas por turno) */
+/* Las horas SIN CUPO quedan grises y no se pueden tocar (2 clientas por turno).
+   Así la clienta nunca escoge una hora que el servidor le va a rechazar. */
 async function marcarHorasLlenas() {
     const sel = $('checkout-point');
     const cont = $('horas-cards');
+    const campo = $('checkout-hora');
     if (!sel || !cont || !sel.value) return;
-    const valor = sel.value;
-    const esSab = /s[áa]b/i.test(valor);
-    const esMie = /mi[eé]/i.test(valor);
-    if (!esSab && !esMie) return;
-    const lugar = (valor.split('—')[1] || '').split('(')[0].trim();
-    const fecha = sel.dataset.fecha || fechaISO(proximaFechaDia(esSab ? 6 : 3));
+    const lugar = (String(sel.value).split('—')[1] || '').split('(')[0].trim();
+    const fecha = sel.dataset.fecha || '';
     const sb = getSupabase();
-    if (!sb || !lugar) return;
-    let llenas = new Set();
+    if (!sb || !lugar || !fecha) return;
+
+    let porHora = {};
     try {
         const { data } = await sb.rpc('turnos_disponibles', { p_fecha: fecha, p_lugar: lugar });
-        (data || []).forEach(h => { if (Number(h.libres) === 0) llenas.add(String(h.hora).slice(0, 5)); });
-    } catch (e) { /* si falla, se muestran todas y el servidor decide */ }
+        (data || []).forEach(h => { porHora[String(h.hora).slice(0, 5)] = Number(h.libres); });
+    } catch (e) {
+        return; /* si la consulta falla, se muestran todas y el servidor decide al confirmar */
+    }
+
+    let libres = 0;
     cont.querySelectorAll('.hora-card').forEach(b => {
         const v = String(b.dataset.valor || '').slice(0, 5);
-        b.style.display = llenas.has(v) ? 'none' : '';
+        const n = porHora[v];
+        const lleno = n !== undefined && n <= 0;
+        b.classList.toggle('hora-card--no', lleno);
+        b.disabled = lleno;
+        b.setAttribute('aria-disabled', lleno ? 'true' : 'false');
+        if (lleno) {
+            b.title = 'Sin cupo';
+            b.classList.remove('hora-card--activo');
+            if (campo && String(campo.value || '').slice(0, 5) === v) campo.value = '';
+        } else {
+            b.title = '';
+            libres++;
+        }
     });
+
+    const aviso = $('horas-aviso');
+    if (aviso) {
+        const mensaje = libres === 0
+            ? '😔 Ese día ya no tiene horas libres. Elegí otra fecha.'
+            : '';
+        aviso.textContent = mensaje;
+        aviso.style.display = mensaje ? '' : 'none';
+    }
+    if (typeof updateCheckoutUI === 'function') updateCheckoutUI();
 }
 
 async function elegirHora(btn) {

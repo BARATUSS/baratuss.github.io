@@ -62,6 +62,8 @@
     .checkout-resumen__txt strong { overflow-wrap:anywhere; }
 .horas-cards { display:flex; flex-wrap:wrap; gap:6px; }
     .hora-card { font-size:.78rem; padding:7px 12px; border:1.5px solid #ecd9d5; border-radius:999px; background:#fff; cursor:pointer; color:#3a3230; }
+    .hora-card:disabled, .hora-card.hora-card--no { background:#f3f0ef; border-color:#e3dedc; color:#a9a29f; cursor:not-allowed; text-decoration:line-through; opacity:.75; }
+    .horas-aviso { margin:8px 0 0; font-size:.8rem; color:#b3261e; font-weight:600; }
     .hora-card:hover { border-color:#ffb3a8; }
     .hora-card--activo { border-color:#ff9686; background:#ffece8; font-weight:700; color:#b9453a; }
         .checkout-step__intro { font-weight:600; font-size:.92rem; color:#3a3230; margin-bottom:12px; }
@@ -801,6 +803,7 @@
                     <div class="form-group" id="checkout-hora-group" style="display:none;margin-top:14px;">
                         <label>Elegí la hora <small style="opacity:.7;">(turnos de 30 minutos)</small></label>
                         <div id="horas-cards" class="horas-cards"></div>
+                        <p id="horas-aviso" class="horas-aviso" style="display:none;"></p>
                         <input type="hidden" id="checkout-hora" value="">
                     </div>
                     <select id="checkout-point"  style="display:none;">
@@ -1433,7 +1436,7 @@
 
 <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="scripts.js?v=20261208cupones"></script>
+<script src="scripts.js?v=20261209gris"></script>
 <script src="registro-pasos.js?v=20261205salir"></script>
 </body>
 </html>
