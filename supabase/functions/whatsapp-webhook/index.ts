@@ -1414,6 +1414,15 @@ serve(async (req) => {
 
               if (btnId.startsWith('rg_h|')) {
                 const [, fecha, lugar, desde, hasta, hora] = btnId.split('|');
+                /* La base permite UN turno por pedido: se suelta el viejo antes de tomar el nuevo. */
+                let viejoT: any = null;
+                try {
+                  const { data: viejos } = await supabase.from('turnos_reservas')
+                    .select('fecha,lugar,hora').eq('reference', refP).limit(1);
+                  viejoT = (viejos && viejos[0]) || null;
+                  await supabase.from('turnos_reservas').delete().eq('reference', refP);
+                  await supabase.from('bloques_dia').delete().eq('reference', refP);
+                } catch (_e) { /* sigue igual */ }
                 /* Se toma el turno de verdad: si se llenó mientras elegía, no se pisa a nadie. */
                 let turnoOk = true, turnoDet: any = null;
                 try {
@@ -1424,6 +1433,14 @@ serve(async (req) => {
                   turnoOk = !!(rT && rT.ok);
                 } catch (_e) { turnoOk = false; }
                 if (!turnoOk) {
+                  if (viejoT) {
+                    try {
+                      await supabase.rpc('tomar_turno', {
+                        p_reference: refP, p_fecha: String(viejoT.fecha).slice(0, 10),
+                        p_lugar: String(viejoT.lugar), p_hora: String(viejoT.hora).slice(0, 5)
+                      });
+                    } catch (_e) { /* si tampoco se puede, queda sin turno y lo ve Cindy */ }
+                  }
                   const motivoT = String(turnoDet && turnoDet.motivo || '');
                   const txtT = motivoT === 'turno_lleno' ? 'Ese horario se acaba de llenar 😔'
                     : motivoT === 'bloque_ocupado' ? 'Ese día ya está agendado en ' + String(turnoDet && turnoDet.lugar || 'otro punto') + ' 😔'
@@ -1444,12 +1461,6 @@ serve(async (req) => {
                   respondidos++;
                   continue;
                 }
-                /* Se suelta el turno viejo (otra fecha u otra hora) para no dejar el lugar ocupado. */
-                try {
-                  await supabase.from('turnos_reservas').delete().eq('reference', refP)
-                    .or('fecha.neq.' + fecha + ',hora.neq.' + hora);
-                  await supabase.from('bloques_dia').delete().eq('reference', refP).neq('fecha', fecha);
-                } catch (_e) { /* si falla, queda el turno nuevo igual */ }
                 const f = new Date(fecha + 'T12:00:00');
                 const nombres = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
                 const destinoNuevo = nombres[f.getDay()].slice(0, 3) + ' — ' + lugar + ' (' + desde + '-' + hasta + ') · ' + hora;
