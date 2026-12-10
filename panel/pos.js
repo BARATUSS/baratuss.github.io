@@ -143,6 +143,7 @@ const Pos = (() => {
                     </div>
                     <div class="pos-res-precio">${money(precioFinal(p.precio))}</div>
                     <div class="pos-res-stock" data-cero="${p.stock <= 0 ? 1 : 0}">${p.stock > 0 ? p.stock + ' disp.' : 'agotado'}</div>
+                    <button class="pos-etq" type="button" data-etq="${i}" title="Imprimir etiqueta">🏷</button>
                 </div>`;
             }).join('');
             caja._lista = lista;
@@ -231,20 +232,36 @@ const Pos = (() => {
             </table>
             <div class="pos-tk-total">${money(d.total)}</div>
             <div class="pos-qr">
-                <img src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(d.reference || '')}" alt="QR">
-                <div>Este QR identifica la venta ${esc(d.reference || '')}.<br>Escanealo si necesitás la devolución.</div>
+                ${Etiqueta.qrSVG(d.reference, 180)}
+                <div>Ese cuadrito es el <b>QR de la venta</b>: guarda el número <b>${esc(d.reference)}</b>.<br>
+                Al escanearlo, el lector lo escribe igual que si lo teclees.</div>
             </div>
             <div class="pos-tk-acciones">
-                <button class="btn btn--dark btn--xs" type="button" id="posImprimir">🖨 Imprimir</button>
+                <button class="btn btn--dark btn--xs" type="button" id="posImprimir">🖨 Imprimir ticket</button>
+                <button class="btn btn--xs" type="button" id="posEtiquetas">🏷 Etiquetas</button>
                 <button class="btn btn--xs" type="button" id="posNueva">Nueva venta</button>
             </div>`;
 
         const imp = $('posImprimir');
-        if (imp) imp.onclick = () => {
-            const v = window.open('', '_blank', 'width=420,height=640');
-            v.document.write(`<pre style="font:13px/1.5 monospace">${caja.innerText}</pre>`);
-            v.document.close(); v.print();
+        if (imp) imp.onclick = () => Etiqueta.ticket(d);
+
+        const etq = $('posEtiquetas');
+        if (etq) etq.onclick = () => {
+            const items = d.items || [];
+            const chica = confirm('¿Etiquetas chicas (50×30, solo código)?\nAceptar = chica · Cancelar = grande (100×100)');
+            let i = 0;
+            const siguiente = () => {
+                if (i >= items.length) return;
+                const it = items[i++];
+                Etiqueta.etiqueta({
+                    id: it.id, nombre: it.name, sku: it.sku || '', precio: Number(it.precio),
+                    tallas: it.talla ? [it.talla] : []
+                }, { copias: 1, tamano: chica ? 'chica' : 'grande' });
+                setTimeout(siguiente, 1400);   // una por una, para no atropellar la impresora
+            };
+            siguiente();
         };
+
         const nv = $('posNueva');
         if (nv) nv.onclick = () => {
             caja.className = 'pos-ticket';
@@ -259,15 +276,53 @@ const Pos = (() => {
         if (!(await token())) { caja.innerHTML = ''; return; }
         try {
             const d = await api({ accion: 'caja' });
-            const t = d.totales || {};
-            const hoy = (d.movimientos || []).length;
+            const cerrada = d.cierre && d.cierre.id;
             caja.innerHTML = `
-                <div class="pos-label">Caja de hoy</div>
-                <div class="pos-total-row"><span>Efectivo</span><b>${money(t.efectivo || 0)}</b></div>
-                <div class="pos-total-row"><span>Transferencia</span><b>${money(t.transferencia || 0)}</b></div>
-                <div class="pos-total-row"><span>Ventas hoy</span><b>${hoy}</b></div>`;
+                <div class="pos-label">Caja de hoy ${cerrada ? '· CERRADA' : ''}</div>
+                <div class="pos-total-row"><span>Efectivo</span><b>${money(d.efectivo)}</b></div>
+                <div class="pos-total-row"><span>Transferencia</span><b>${money(d.transferencia)}</b></div>
+                <div class="pos-total-row"><span>Ventas</span><b>${d.ventas || 0}</b></div>
+                ${cerrada
+                    ? `<div class="pos-total-row" style="color:#1d7a3d"><span>Cierre</span><b>${money(d.cierre.contado)} · ${Number(d.cierre.diferencia) === 0 ? 'cuadra' : (Number(d.cierre.diferencia) > 0 ? 'sobra ' + money(d.cierre.diferencia) : 'falta ' + money(Math.abs(d.cierre.diferencia)))}</b></div>
+                       <button class="btn btn--xs" type="button" id="posVerCierre" style="margin-top:8px">Ver cierre</button>`
+                    : `<button class="btn btn--dark btn--xs" type="button" id="posCerrarCaja" style="margin-top:8px">Cerrar caja del día</button>`}`;
+
+            const bc = $('posCerrarCaja');
+            if (bc) bc.onclick = () => abrirCierre(d);
+            const vc = $('posVerCierre');
+            if (vc) vc.onclick = () => Etiqueta.cierre(d.cierre);
         } catch (e) {
             caja.innerHTML = `<div class="pos-msg pos-msg--error">${esc(e.message)}</div>`;
+        }
+    }
+
+    function abrirCierre(d) {
+        const m = $('posCierreModal');
+        if (!m) return;
+        m.classList.add('pos-modal--on');
+        $('posCierreEsp').textContent = money(d.efectivo);
+        $('posCierreContado').value = '';
+        $('posCierreNotas').value = '';
+        $('posCierreMsg').textContent = '';
+        setTimeout(() => $('posCierreContado').focus(), 100);
+    }
+
+    async function cerrarCaja() {
+        const contado = Number(($('posCierreContado') || {}).value);
+        if (!isFinite(contado) || contado < 0) { $('posCierreMsg').textContent = 'Escribí cuánto contaste.'; return; }
+        const btn = $('posCierreOk');
+        btn.disabled = true;
+        try {
+            const d = await api({ accion: 'cerrar-caja', contado, notas: ($('posCierreNotas') || {}).value });
+            if (!d || d.ok === false) throw new Error((d && d.error) || 'No se pudo cerrar');
+            $('posCierreModal').classList.remove('pos-modal--on');
+            aviso('✅ Caja cerrada. ' + (Number(d.diferencia) === 0 ? 'Cuadra exacto.' : (Number(d.diferencia) > 0 ? 'Sobra ' + money(d.diferencia) : 'Falta ' + money(Math.abs(d.diferencia)))), 'ok');
+            Etiqueta.cierre(d);
+            cargarCaja();
+        } catch (e) {
+            $('posCierreMsg').textContent = 'No se cerró: ' + e.message;
+        } finally {
+            btn.disabled = false;
         }
     }
 
@@ -300,6 +355,18 @@ const Pos = (() => {
         });
 
         $('posResultados').addEventListener('click', (e) => {
+            const etq = e.target.closest('[data-etq]');
+            if (etq) {
+                e.stopPropagation();
+                const lista = $('posResultados')._lista || [];
+                const p = lista[Number(etq.dataset.etq)];
+                if (!p) return;
+                const copias = Number(prompt('¿Cuántas etiquetas? (chica = 50×30 mm, grande = 100×100 mm)\nEscribí el número y elegí el tamaño abajo.', '1') || 1);
+                if (!copias) return;
+                const chica = confirm('¿Etiqueta chica (50×30, solo código de barras)?\nAceptar = chica · Cancelar = grande (100×100)');
+                Etiqueta.etiqueta(p, { copias, tamano: chica ? 'chica' : 'grande' });
+                return;
+            }
             const it = e.target.closest('.pos-res-item');
             if (!it) return;
             if (it.dataset.sin === '1') { aviso('Ese producto no está disponible.', 'error'); return; }
@@ -356,6 +423,8 @@ const Pos = (() => {
 
         if ($('posRecibido')) $('posRecibido').addEventListener('input', pintarCambio);
         if ($('posCobrar')) $('posCobrar').onclick = cobrar;
+        if ($('posCierreOk')) $('posCierreOk').onclick = cerrarCaja;
+        if ($('posCierreCancelar')) $('posCierreCancelar').onclick = () => $('posCierreModal').classList.remove('pos-modal--on');
     }
 
     function init() {

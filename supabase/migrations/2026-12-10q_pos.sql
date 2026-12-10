@@ -141,7 +141,7 @@ begin
   for v_it in select * from jsonb_array_elements(p_items) loop
     v_cant := greatest(1, coalesce((v_it ->> 'qty')::int, 1));
 
-    select id, name, stock, sale_price, cost_price, sizes, reservado_hasta
+    select id, sku, name, stock, sale_price, cost_price, sizes, reservado_hasta
       into v_p
       from public.inventory
      where id = (v_it ->> 'id')::int
@@ -169,7 +169,7 @@ begin
     v_sub    := v_sub + v_precio * v_cant;
     v_costo  := v_costo + coalesce(v_p.cost_price, 0) * v_cant;
     v_lineas := v_lineas || jsonb_build_object(
-      'id', v_p.id, 'name', v_p.name, 'qty', v_cant,
+      'id', v_p.id, 'name', v_p.name, 'qty', v_cant, 'sku', coalesce(v_p.sku, ''),
       'precio', v_precio, 'talla', nullif(v_it ->> 'talla', '')
     );
   end loop;

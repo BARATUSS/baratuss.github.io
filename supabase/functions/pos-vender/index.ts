@@ -104,15 +104,24 @@ Deno.serve(async (req) => {
 
   // ───────────── CAJA DEL DÍA ─────────────
   if (accion === 'caja') {
-    const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/El_Salvador' });
+    const { data: res, error } = await admin.rpc('caja_resumen', {});
+    if (error) return json({ ok: false, error: error.message }, 500);
+    const fecha = String(res?.fecha || '');
     const { data: movs } = await admin.from('caja_movimientos')
-      .select('*').eq('fecha', hoy).order('creado_en', { ascending: false }).limit(60);
-    const totales: Record<string, number> = {};
-    for (const m of movs || []) {
-      const k = (m.tipo === 'ingreso' ? '' : '-') + (m.metodo || m.tipo);
-      totales[k] = (totales[k] || 0) + Number(m.monto || 0);
-    }
-    return json({ ok: true, fecha: hoy, movimientos: movs || [], totales });
+      .select('id,tipo,metodo,monto,order_reference,motivo,creado_en')
+      .eq('fecha', fecha).order('creado_en', { ascending: false }).limit(80);
+    return json({ ok: true, ...(res || {}), movimientos: movs || [] });
+  }
+
+  // ───────────── CERRAR CAJA ─────────────
+  if (accion === 'cerrar-caja') {
+    const { data, error } = await admin.rpc('caja_cerrar', {
+      p_contado: Number(cuerpo.contado),
+      p_notas: cuerpo.notas ?? null,
+      p_por: operador
+    });
+    if (error) return json({ ok: false, error: error.message }, 500);
+    return json(data);
   }
 
   // ───────────── BUSCAR CLIENTA (opcional) ─────────────
