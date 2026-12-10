@@ -60,6 +60,12 @@
     .checkout-resumen__item { min-width:0; overflow:hidden; }
     .checkout-resumen__txt { min-width:0; }
     .checkout-resumen__txt strong { overflow-wrap:anywhere; }
+.mi-entrega-card { border:1.5px solid #ffc9bf; background:#fff7f5; border-radius:14px; padding:12px 14px; margin-bottom:10px; font-size:.86rem; line-height:1.45; }
+    .mi-entrega-card strong { display:block; margin-bottom:3px; }
+    .mi-entrega-card .mi-entrega-btns { display:flex; gap:8px; margin-top:9px; flex-wrap:wrap; }
+    .mi-entrega-card .mi-entrega-btns button { flex:1 1 140px; padding:9px 12px; border-radius:10px; border:1.5px solid #ff9686; background:#fff; color:#c2412f; font-weight:700; font-size:.82rem; cursor:pointer; }
+    .mi-entrega-card .mi-entrega-btns button.mi-si { background:#ff9686; color:#fff; }
+    .mi-entrega-card.mi-aviso { border-color:#f0b46a; background:#fff8ec; color:#7a4a00; }
 .horas-cards { display:flex; flex-wrap:wrap; gap:6px; }
     .hora-card { font-size:.78rem; padding:7px 12px; border:1.5px solid #ecd9d5; border-radius:999px; background:#fff; cursor:pointer; color:#3a3230; }
     .hora-card:disabled, .hora-card.hora-card--no { background:#f3f0ef; border-color:#e3dedc; color:#a9a29f; cursor:not-allowed; text-decoration:line-through; opacity:.75; }
@@ -797,6 +803,7 @@
                     <label for="checkout-point">Elegí día y punto de entrega (gratis):</label>
                     <!-- Tarjetas dinámicas de día/punto. El <select> de abajo queda OCULTO como fuente de
                          datos (misma lógica de siempre: cashCheckout/wompiCheckout leen su .value). -->
+                    <div id="mi-entrega-card" class="mi-entrega-card" style="display:none"></div>
                     <div id="puntos-cards" class="puntos-cards"></div>
 
                     <!-- HORA EXACTA dentro del día elegido (turnos de 30 minutos) -->
@@ -1436,7 +1443,7 @@
 
 <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="scripts.js?v=20261209gris"></script>
+<script src="scripts.js?v=20261210juntar"></script>
 <script src="registro-pasos.js?v=20261205salir"></script>
 </body>
 </html>

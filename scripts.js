@@ -1402,6 +1402,96 @@ async function marcarBloquesOcupados() {
     });
 }
 
+/* ============================================================
+   «YA TENÉS UNA ENTREGA» — juntar dos pedidos en un solo viaje
+   ------------------------------------------------------------
+   Solo se ofrece si faltan MÁS DE 24 HORAS (si no, no alcanza a
+   prepararse la pieza nueva). Si ella prefiere otra fecha, se
+   oculta la tarjeta y siguen los horarios normales.
+   ============================================================ */
+async function sugerirMiEntrega() {
+    const caja = $('mi-entrega-card');
+    if (!caja) return;
+    window.__miEntrega = null;
+    caja.style.display = 'none';
+    caja.className = 'mi-entrega-card';
+    caja.innerHTML = '';
+    const sb = getSupabase();
+    if (!sb) return;
+    let mi = null;
+    try {
+        const { data, error } = await sb.rpc('mi_proxima_entrega');
+        if (error) return;
+        mi = data || null;
+    } catch (e) { return; }
+    if (!mi || !mi.fecha || !mi.lugar || !mi.hora) return;
+
+    const fecha = String(mi.fecha).slice(0, 10);
+    const horas = Number(mi.horas);
+    const d = new Date(fecha + 'T12:00:00');
+    const lindo = d.toLocaleDateString('es-SV', { weekday: 'long', day: 'numeric', month: 'long' });
+
+    /* Menos de 24 h: se avisa y NO se ofrece juntarla */
+    if (isFinite(horas) && horas <= 24) {
+        caja.className = 'mi-entrega-card mi-aviso';
+        caja.innerHTML = '<strong>⏰ Tu próxima entrega es muy pronto</strong>' +
+            'Es el ' + lindo + ' y faltan menos de 24 horas, así que esta pieza no alcanza ' +
+            'a ir con esa. Elegí otra fecha abajo 👇';
+        caja.style.display = '';
+        return;
+    }
+
+    /* Solo si esa fecha está entre las que el calendario ofrece hoy */
+    if (!PUNTOS_POR_FECHA[fecha]) return;
+
+    window.__miEntrega = { fecha: fecha, lugar: String(mi.lugar), hora: String(mi.hora).slice(0, 5) };
+    const h12 = (function (h) {
+        const [H, M] = String(h).split(':').map(Number);
+        const suf = H >= 12 ? 'PM' : 'AM';
+        const hh = H % 12 === 0 ? 12 : H % 12;
+        return hh + ':' + String(M || 0).padStart(2, '0') + ' ' + suf;
+    })(window.__miEntrega.hora);
+
+    caja.innerHTML = '<strong>📦 Ya tenés una entrega el ' + lindo + '</strong>' +
+        'Va a <b>' + window.__miEntrega.lugar + '</b> a las <b>' + h12 + '</b>. ' +
+        '¿Querés que esta pieza vaya en la misma entrega?' +
+        '<div class="mi-entrega-btns">' +
+        '<button type="button" class="mi-si" onclick="juntarConMiEntrega()">Sí, ahí mismo</button>' +
+        '<button type="button" onclick="elegirOtraFecha()">Elegir otra fecha</button>' +
+        '</div>';
+    caja.style.display = '';
+}
+
+/* «No, quiero otra fecha» → se oculta y quedan los horarios normales */
+function elegirOtraFecha() {
+    const caja = $('mi-entrega-card');
+    if (caja) caja.style.display = 'none';
+    window.__miEntrega = null;
+}
+
+/* Copia su entrega: mismo día, mismo punto y misma hora */
+function juntarConMiEntrega() {
+    const mi = window.__miEntrega;
+    if (!mi) return;
+    const caja = $('mi-entrega-card');
+    if (caja) {
+        caja.innerHTML = '<strong>✅ Va en tu entrega de esa fecha</strong>' +
+            'Mismo punto (<b>' + mi.lugar + '</b>) y misma hora (<b>' + mi.hora + '</b>).';
+    }
+    const dia = document.querySelector('#puntos-cards .dia-card[data-fecha="' + mi.fecha + '"]');
+    if (dia) elegirDia(dia);
+    const puntos = [...document.querySelectorAll('#puntos-lugares .punto-card')];
+    const p = puntos.find(b => String(b.dataset.valor || '').toLowerCase().indexOf(mi.lugar.toLowerCase()) !== -1);
+    if (p) elegirPunto(p);
+    window.__juntando = true;
+    setTimeout(() => {
+        const cards = [...document.querySelectorAll('#horas-cards .hora-card')];
+        const h = cards.find(b => String(b.dataset.valor || '').slice(0, 5) === mi.hora);
+        if (h) { h.disabled = false; h.classList.remove('hora-card--no'); elegirHora(h); }
+        window.__juntando = false;
+    }, 260);
+}
+
 async function renderPuntosCards() {
     const sel = $('checkout-point');
     const cont = $('puntos-cards');
@@ -1461,6 +1551,7 @@ async function renderPuntosCards() {
             </button>`).join('')}
         </div>
         <div id="puntos-lugares" class="puntos-lugares" style="display:none"></div>`;
+    if (typeof sugerirMiEntrega === 'function') sugerirMiEntrega();
 }
 
 /* 2️⃣ LUGARES del día elegido → 3️⃣ las horas salen solas al elegir el lugar */
@@ -1576,10 +1667,13 @@ async function marcarHorasLlenas() {
     }
 
     let libres = 0;
+    const mia = window.__miEntrega;
+    const suHora = mia && String(mia.fecha) === String(fecha) ? String(mia.hora).slice(0, 5) : null;
     cont.querySelectorAll('.hora-card').forEach(b => {
         const v = String(b.dataset.valor || '').slice(0, 5);
         const n = porHora[v];
-        const lleno = n !== undefined && n <= 0;
+        /* Su propia hora (la de la entrega que ya tiene) nunca se bloquea */
+        const lleno = n !== undefined && n <= 0 && v !== suHora;
         b.classList.toggle('hora-card--no', lleno);
         b.disabled = lleno;
         b.setAttribute('aria-disabled', lleno ? 'true' : 'false');
@@ -1619,6 +1713,10 @@ async function elegirHora(btn) {
     const fecha = sel.dataset.fecha;
     const sb = getSupabase();
     if (!sb || !lugar || !fecha) return;
+    /* Si es la hora de la entrega que ya tiene, se comparte: no se valida contra el cupo. */
+    const mi0 = window.__miEntrega;
+    if (mi0 && String(mi0.fecha) === String(fecha) && String(mi0.hora).slice(0, 5) === hora
+        && String(mi0.lugar).toLowerCase() === String(lugar).toLowerCase()) return;
     try {
         const { data } = await sb.rpc('revisar_turno', { p_fecha: fecha, p_lugar: lugar, p_hora: hora });
         const r = data || {};
