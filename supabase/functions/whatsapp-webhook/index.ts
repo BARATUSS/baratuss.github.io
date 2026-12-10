@@ -348,7 +348,7 @@ function horasDe(desde: string, hasta: string): string[] {
 }
 
 /* Deja el pedido como cancelado y libera la pieza. Devolución SOLO si pagó con tarjeta. */
-async function cancelarPorCliente(ref: string, motivo: string, tel: string): Promise<{ ok: boolean; tarjeta: boolean; fuera?: boolean }> {
+async function cancelarPorCliente(ref: string, motivo: string, tel: string): Promise<{ ok: boolean; tarjeta: boolean; fuera?: boolean; tarde?: boolean }> {
   const { data: ord } = await supabase.from('orders').select('*').eq('reference', ref).maybeSingle();
   if (!ord) return { ok: false, tarjeta: false };
 
@@ -367,6 +367,16 @@ async function cancelarPorCliente(ref: string, motivo: string, tel: string): Pro
       '\n(No se canceló: pasaron más de 24 h — se gestiona a mano)');
     return { ok: false, tarjeta: false, fuera: true };
   }
+  /* Un pedido ya entregado NO se cancela: eso es una devolución de paquete. */
+  const estadoOrden = String((ord as any).status || '').toLowerCase();
+  if (/entregado|completado|cerrado/.test(estadoOrden)) {
+    /* (responde aquí mismo y avisa al que llama que NO hay que agregar otro mensaje) */
+    await responderWhatsApp(tel, 'Tu pedido ya figura como *entregado* 💛\n\n'
+      + 'Para eso usá la opción *devolver un paquete* (tenés 24 horas desde la entrega).');
+    await botonesSeguir(tel);
+    return { ok: false, tarjeta: false, tarde: true };
+  }
+
   const metodos = String((ord as any).payment_method || (ord as any).payment_status || '').toLowerCase();
   const pagadoTarjeta = /tarjeta|card|wompi|stripe/.test(metodos) || /pagado|aprobado|completado/.test(String((ord as any).payment_status || '').toLowerCase());
 
@@ -1601,7 +1611,17 @@ serve(async (req) => {
                   canc_otra: 'otra razón',
                 };
                 const resC = await cancelarPorCliente(refP, motivos[btnId] || 'sin motivo', tel);
-                if (!resC.ok) { respondidos++; continue; }
+                if (!resC.ok) {
+                  /* fuera de plazo o ya entregado: cancelarPorCliente ya respondió.
+                     si no respondió (no encontró el pedido), se contesta igual. */
+                  if (!resC.fuera && !resC.tarde) {
+                    await responderWhatsApp(tel, 'No encontré un pedido activo con este número 🤔\n\n'
+                      + 'Tocá *Asistencia* si necesitás ayuda.');
+                    await botonesSeguir(tel);
+                  }
+                  respondidos++;
+                  continue;
+                }
                 n2 += '\n🚫 CANCELADO ' + sello + ': ' + (motivos[btnId] || '');
                 await supabase.from('despachos').update({ notas: n2.trim().slice(-4000), visto: false }).eq('id', (desp as any).id);
                 respondidos++;
