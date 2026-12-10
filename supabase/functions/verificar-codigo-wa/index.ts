@@ -23,6 +23,17 @@ serve(async (req) => {
     if (!tel || tel.length !== 11) return json({ ok: false, motivo: 'telefono_invalido' }, 400);
     if (codigo.length !== 6) return json({ ok: false, motivo: 'codigo_invalido' }, 400);
 
+    /* ¿De qué CUENTA es esta verificación? Manda la sesión (token), no el cuerpo. */
+    let clienteId = String(b.cliente_id || '').trim() || null;
+    try {
+      const auth = req.headers.get('Authorization') || '';
+      const tok = auth.replace(/^Bearer\s+/i, '').trim();
+      if (tok) {
+        const { data: usr } = await supabase.auth.getUser(tok);
+        if (usr && usr.user && usr.user.id) clienteId = usr.user.id;
+      }
+    } catch (_e) { /* sin sesión: queda el cliente_id del cuerpo */ }
+
     const ahora = Date.now();
 
     // 1) Buscar el código activo (no consumido, no vencido, no quemado)
@@ -55,17 +66,34 @@ serve(async (req) => {
     const { data: existente } = await supabase.from('verif_datos')
       .select('id').eq('tipo', 'telefono').eq('dato', tel).is('revocado_en', null).maybeSingle();
     if (existente) {
-      await supabase.from('verif_datos').update({ canal: 'whatsapp', verificado_en: nowISO }).eq('id', existente.id);
+      await supabase.from('verif_datos').update({
+        canal: 'whatsapp', verificado_en: nowISO,
+        cliente_id: clienteId || undefined,
+      }).eq('id', existente.id);
     } else {
       const { error: errIns } = await supabase.from('verif_datos').insert({
         tipo: 'telefono', dato: tel, canal: 'whatsapp', verificado_en: nowISO,
-        cliente_id: String(b.cliente_id || '') || null,
+        cliente_id: clienteId,
       });
       if (errIns && errIns.code === '23505') return json({ ok: false, motivo: 'ya_registrado' });
       if (errIns) return json({ ok: false, motivo: 'error_db' }, 500);
     }
 
-    return json({ ok: true, estado: 'verificado', telefono: tel });
+    /* REGLA DE ORO: la cuenta queda con el teléfono verificado.
+       Con correo + teléfono pasa a 'completa'; si falta uno, sigue 'pendiente'. */
+    let estadoVerif: string | null = null;
+    if (clienteId) {
+      await supabase.from('profiles').update({
+        telefono_verificado: true,
+        telefono_verificado_en: nowISO,
+      }).eq('id', clienteId);
+      try {
+        const { data: est } = await supabase.rpc('recalcular_verificacion', { p_uid: clienteId });
+        estadoVerif = (est as string) || null;
+      } catch (_e) { }
+    }
+
+    return json({ ok: true, estado: 'verificado', telefono: tel, verificacion: estadoVerif });
   } catch (e) {
     console.log('ERROR verificar-codigo-wa', String(e));
     return json({ ok: false, motivo: 'error', detalle: String(e).slice(0, 200) }, 500);
