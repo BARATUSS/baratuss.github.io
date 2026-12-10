@@ -360,7 +360,7 @@ const MENU_PRINCIPAL = '👋 ¡Hola! Soy Dudu, asistente de Baratuss. ¿En qué 
   + '3. 💳 Pagos y facturación\n'
   + '4. 🔄 Cambios y devoluciones\n'
   + '5. 🎁 Promociones y cupones\n'
-  + '6. 👩🏻 Hablar con Cindy\n\n'
+  + '6. 👩🏻 Asistencia personalizada\n\n'
   + 'Tocá una opción 👇';
 
 const METODOS_PAGO = 'Podés pagar de 3 formas 💳:\n\n'
@@ -373,7 +373,8 @@ const POLITICA_DEVOLUCION = 'Te cuento cómo funcionan los cambios y devolucione
   + '· Si *el error fue nuestro* (producto dañado, incorrecto o no llegó): te lo cambiamos '
   + 'o te devolvemos tu dinero + un cupón de disculpa.\n'
   + '· Si *no te queda la talla*: lo cambiamos por otra talla si hay stock (vos pagás el envío).\n'
-  + '· Tenés hasta *3 días* después de la entrega para pedir cambio o devolución.';
+  + '· Tenés *24 horas* después de la entrega para pedir cambio o devolución.\n\n'
+  + 'Si querés gestionarlo, tocá *Asistencia* y te atendemos 👇';
 
 const PROMOCIONES_ACTIVAS = '🎁 Promociones vigentes:\n\n'
   + '· *10% de bienvenida* en tu primera compra al crear tu cuenta verificada 🎉\n'
@@ -433,14 +434,88 @@ async function correoDeFactura(tNorm: string): Promise<string> {
 }
 
 /* Cierra el círculo: después de cualquier respuesta el cliente sigue con un toque. */
+/* Lugares y días: se arma con la tabla (nombre + día + horas), nunca a mano. */
+async function textoLugaresYdias(): Promise<string> {
+  const base = '📍 *Puntos de retiro BARATUSS* (retirar es gratis)\n\n';
+  const pie = '\n\n🛵 Agencia C807: *+$1.00*, solo pagando con tarjeta.';
+  try {
+    const { data } = await supabase.from('lugares_entrega')
+      .select('nombre,ciudad,dia,hora_desde,hora_hasta,orden,activo').eq('activo', true).order('orden');
+    const porLugar: { [k: string]: { nombre: string; ciudad: string; dias: string[] } } = {};
+    for (const l of ((data || []) as any[])) {
+      const n = String(l.nombre || '').trim();
+      if (!n) continue;
+      const k = n.toLowerCase();
+      if (!porLugar[k]) porLugar[k] = { nombre: n, ciudad: String(l.ciudad || '').trim(), dias: [] };
+      /* En la base los días van sin tilde y las horas con cero adelante: se muestran lindos. */
+      const lindaHora = (h: string) => String(h || '').slice(0, 5).replace(/^0/, '');
+      const DIAS: { [k: string]: string } = { lunes: 'lunes', martes: 'martes', miercoles: 'miércoles',
+        jueves: 'jueves', viernes: 'viernes', sabado: 'sábado', domingo: 'domingo' };
+      const h1 = lindaHora(String(l.hora_desde || ''));
+      const h2 = lindaHora(String(l.hora_hasta || ''));
+      const diaBase = String(l.dia || '').trim().toLowerCase();
+      const dia = DIAS[diaBase] || diaBase;
+      if (dia && h1) porLugar[k].dias.push(dia + ' ' + h1 + '–' + h2);
+    }
+    const lineas: string[] = [];
+    Object.keys(porLugar).forEach(k => {
+      const v = porLugar[k];
+      const ciudad = v.ciudad ? ' (' + v.ciudad + ')' : '';
+      lineas.push('· *' + v.nombre + '*' + ciudad + '\n   ' + (v.dias.join(' · ') || 'consultar días'));
+    });
+    if (lineas.length) return base + lineas.join('\n') + pie;
+  } catch (_e) { /* respaldo */ }
+  return base + '· *Metrocentro* (San Salvador)\n   miércoles 9:00–12:00 · sábado 9:00–11:00\n'
+    + '· *Plaza Merliot* (Santa Tecla)\n   miércoles 14:00–16:00 · sábado 12:30–14:00\n'
+    + '· *Casa Matriz* (Santa Tecla)\n   miércoles 19:00–21:00' + pie;
+}
+
+/* Facturas: cuándo se entrega y dónde verlas (Mis facturas del perfil). */
+async function textoFacturas(tNorm: string): Promise<string> {
+  let correo = '';
+  try {
+    const { data } = await supabase.from('orders').select('customer_email')
+      .ilike('customer_phone', '%' + tNorm.slice(-8) + '%')
+      .order('id', { ascending: false }).limit(1);
+    correo = String(((data || [])[0] as any)?.customer_email || '').trim();
+  } catch (_e) { /* sin correo */ }
+  return '🧾 *Facturas*\n\n'
+    + 'La factura se entrega cuando se completa la entrega de tu pedido.\n'
+    + (correo ? 'Te la mandamos a *' + correo + '*.\n' : '')
+    + '\nPodés ver todas tus facturas en tu perfil → *Mis facturas*:\n'
+    + 'https://baratuss.github.io/cuenta.html#facturas';
+}
+
+/* Submenús de segundo nivel: se mandan como botones, no como párrafo. */
+async function responderConBotones(intent: string, tel: string): Promise<boolean> {
+  try {
+    if (intent === 'entrega') {
+      return await enviarBotonera(tel, 'Pedidos y entregas 📦 ¿Qué necesitás?',
+        [{ id: 'sub_lug', titulo: '📍 Lugares y días' }, { id: 'sub_ped', titulo: '📦 Opciones de pedido' }], 'BARATUSS 💛');
+    }
+    if (intent === 'pago') {
+      return await enviarBotonera(tel, 'Pagos y facturación 💳 ¿Qué querés ver?',
+        [{ id: 'pag_formas', titulo: '💳 Formas de pago' }, { id: 'pag_fact', titulo: '🧾 Facturas' }], 'BARATUSS 💛');
+    }
+    if (intent === 'opciones') {
+      return await enviarBotonera(tel, 'Opciones de pedido 📦 ¿Qué querés hacer?',
+        [{ id: 'mi_pedido', titulo: '📦 Mi pedido' },
+         { id: 'cam_reag', titulo: '📅 Cambiar día/hora' },
+         { id: 'cam_canc', titulo: '❌ Cancelar' }], 'BARATUSS 💛');
+    }
+  } catch (_e) { /* si falla, el cliente recibe el texto normal */ }
+  return false;
+}
+
 async function botonesSeguir(tel: string) {
   try {
-    await enviarBotonera(tel, '¿Seguimos? Tocá una opción 👇',
-      [{ id: 'menu_0', titulo: '🏠 Menú' }, { id: 'menu_6', titulo: 'Hablar con Cindy' }], 'BARATUSS 💛');
+    await enviarBotonera(tel, '¿Seguimos? Si necesitás *asistencia personalizada*, tocá Asistencia 👇',
+      [{ id: 'menu_0', titulo: '🏠 Menú' }, { id: 'menu_6', titulo: '👩🏻 Asistencia' }], 'BARATUSS 💛');
   } catch (_e) { /* si falla, igual puede tocar el menú */ }
 }
 
-type MenuIntent = 'menu' | 'shop' | 'producto' | 'pedido' | 'entrega' | 'pago' | 'factura' | 'devolucion' | 'promociones' | 'humano' | 'cambio';
+type MenuIntent = 'menu' | 'shop' | 'producto' | 'pedido' | 'entrega' | 'pago' | 'factura' | 'devolucion' | 'promociones' | 'humano' | 'cambio'
+  | 'lugares' | 'opciones' | 'formas_pago' | 'facturas';
 
 function _incluye(t: string, palabras: string[]): boolean {
   return palabras.some(p => t.includes(p));
@@ -460,6 +535,13 @@ function clasificarMenu(texto: string, idBoton = ''): MenuIntent {
     if (n === '6') return 'humano';
     return 'menu';
   }
+
+  // Botones de los submenús
+  if (idBoton === 'sub_lug') return 'lugares';
+  if (idBoton === 'sub_ped') return 'opciones';
+  if (idBoton === 'mi_pedido') return 'pedido';
+  if (idBoton === 'pag_formas') return 'formas_pago';
+  if (idBoton === 'pag_fact') return 'facturas';
 
   // Volver al menú
   if (t === '0' || t === 'menu' || t === 'menú' || t === 'menú principal') return 'menu';
@@ -646,7 +728,8 @@ async function responderMenu(intent: MenuIntent, tel: string, texto: string): Pr
     return '¡Claro! 🛍️ Podés ver todo nuestro catálogo y comprar en línea acá:\n\n' + SITIO_WEB;
   }
   if (intent === 'humano') {
-    return 'Puedes comunicarte directamente con Cindy al:\n\n*' + (await telefonoCindy()) + '*';
+    return '*Asistencia personalizada* 👩🏻\n\nTe atendemos al:\n\n*' + (await telefonoCindy()) + '*\n\n'
+      + 'Escribinos por acá y te responde una persona de Baratuss.';
   }
   if (intent === 'factura') return await correoDeFactura(tNorm);
   if (intent === 'devolucion') {
@@ -654,6 +737,9 @@ async function responderMenu(intent: MenuIntent, tel: string, texto: string): Pr
       + (await telefonoCindy()) + '*';
   }
   if (intent === 'promociones') return PROMOCIONES_ACTIVAS;
+  if (intent === 'lugares') return await textoLugaresYdias();
+  if (intent === 'formas_pago') return METODOS_PAGO;
+  if (intent === 'facturas') return await textoFacturas(tNorm);
   if (intent === 'pago') return METODOS_PAGO;
   if (intent === 'entrega') {
     return '¡Hola! 😊 Retiro en punto BARATUSS es *gratis*. También hay envío por agencia C807 por '
@@ -683,7 +769,7 @@ async function enviarMenuPrincipal(telefono: string): Promise<boolean> {
     { id: 'menu_3', title: 'Pagos y facturación', description: 'Cómo pagar y solicitar factura' },
     { id: 'menu_4', title: 'Cambios y devoluciones', description: 'Política de cambios y devoluciones' },
     { id: 'menu_5', title: 'Promociones', description: 'Ofertas y cupones vigentes' },
-    { id: 'menu_6', title: 'Hablar con Cindy', description: 'Atención directa con Cindy' }
+    { id: 'menu_6', title: 'Asistencia personalizada', description: 'Te atiende una persona de Baratuss' }
   ];
   try {
     const r = await fetch('https://graph.facebook.com/v21.0/' + PHONE_ID + '/messages', {
@@ -1049,11 +1135,24 @@ serve(async (req) => {
               // Cliente sin pedido activo: se orienta con el menú o se responde su consulta directa.
               // Cada interacción se registra en dudu_menu_log (sin avisar a Telegram por cada click).
               const idSinPedido = msg.interactive?.button_reply?.id || msg.interactive?.list_reply?.id || '';
+              if (idSinPedido === 'cam_reag' || idSinPedido === 'cam_canc') {
+                await responderWhatsApp(tel, 'No encontré un pedido activo con este número 😊' + VER_EN_PERFIL);
+                await botonesSeguir(tel);
+                respondidos++;
+                continue;
+              }
               if (String(idSinPedido).startsWith('cont_')) {
                 await responderWhatsApp(t8, '¡Recibido! 💛 Ya lo estoy revisando — te confirmo en un ratito.');
                 continue;
               }
               const intent = clasificarMenu(texto, idSinPedido);
+
+              // Submenús de segundo nivel (Pedidos y entregas · Pagos y facturación)
+              if (await responderConBotones(intent, tel)) {
+                respondidos++;
+                await registrarClick(tel, texto, intent, 'submenú', 'botones');
+                continue;
+              }
 
               // 'cambio' (cambio de ENTREGA) mantiene el flujo de ventanas ya existente
               if (intent === 'cambio') {
@@ -1341,6 +1440,9 @@ serve(async (req) => {
                 if (!okLista) await responderWhatsApp(tel, MENU_PRINCIPAL);
                 if (okLista) respondidos++;
                 await registrarClick(tel, texto, intentMenu, 'menú principal', 'menu');
+              } else if (await responderConBotones(intentMenu, tel)) {
+                respondidos++;
+                await registrarClick(tel, texto, intentMenu, 'submenú', 'botones');
               } else {
                 const respuestaMenu = await responderMenu(intentMenu, tel, texto);
                 const okMenu = respuestaMenu ? await responderWhatsApp(tel, respuestaMenu) : false;
