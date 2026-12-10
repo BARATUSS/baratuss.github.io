@@ -1418,9 +1418,17 @@ async function sugerirMiEntrega() {
     caja.innerHTML = '';
     const sb = getSupabase();
     if (!sb) return;
+    /* Sirve con sesión Y sin sesión: si no hay sesión se usa el teléfono (y el
+       correo si está) que la clienta escribió en el checkout. */
+    const elTel = $('checkout-phone'), elMail = $('checkout-email');
+    const tel = elTel ? String(elTel.value || '').trim() : '';
+    const correo = elMail ? String(elMail.value || '').trim() : '';
     let mi = null;
     try {
-        const { data, error } = await sb.rpc('mi_proxima_entrega');
+        const { data, error } = await sb.rpc('mi_proxima_entrega', {
+            p_tel: tel || null,
+            p_correo: correo || null,
+        });
         if (error) return;
         mi = data || null;
     } catch (e) { return; }
@@ -1491,6 +1499,25 @@ function juntarConMiEntrega() {
         window.__juntando = false;
     }, 260);
 }
+
+/* Al escribir su teléfono/correo, se vuelve a preguntar si ya tiene entrega */
+(function () {
+    let t = null;
+    const reintentar = () => { clearTimeout(t); t = setTimeout(() => { try { sugerirMiEntrega(); } catch (e) {} }, 500); };
+    const enganchar = () => {
+        ['checkout-phone', 'checkout-email'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el && !el.dataset.miEntregaOn) {
+                el.dataset.miEntregaOn = '1';
+                el.addEventListener('change', reintentar);
+                el.addEventListener('blur', reintentar);
+            }
+        });
+    };
+    document.addEventListener('DOMContentLoaded', enganchar);
+    setTimeout(enganchar, 1500);
+    window.__reintentarMiEntrega = reintentar;
+})();
 
 async function renderPuntosCards() {
     const sel = $('checkout-point');
@@ -2138,7 +2165,9 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
     
     if (result.error) {
         const err = String(result.error);
-        if (/already registered|already exists|ya registrado|User already/i.test(err)) {
+        if (/cuenta_sin_confirmar/i.test(err)) {
+            regFalla('Antes de crear la cuenta tenés que confirmar tu correo y tu WhatsApp (mirá los recuadros de arriba). Si no llega el código, tocá «Reenviar».');
+        } else if (/already registered|already exists|ya registrado|User already/i.test(err)) {
             regFalla('Ese correo ya tiene cuenta. Entrá con «Iniciar sesión» o probá con otro correo.');
         } else if (/password/i.test(err) && /6|weak|short/i.test(err)) {
             regFalla('La contraseña es muy corta: usá 6 caracteres o más.');
