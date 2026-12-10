@@ -30,6 +30,7 @@
 <title>Panel — Baratuss</title>
 <link rel="stylesheet" href="styles.css?v=20261130b">
 <link rel="stylesheet" href="admin.css?v=20261210limpio">
+    <link rel="stylesheet" href="pos.css?v=20261210a">
     <link rel="stylesheet" href="compras.css?v=20261203lug">
 </head>
 <body>
@@ -54,6 +55,7 @@
             </button>
             <div class="side__grpbody">
                 <button class="side__item" data-view="resumen"><i>📊</i><span>Resumen</span></button>
+                <button class="side__item" data-view="pos"><i>🧾</i><span>Punto de venta</span></button>
                 <button class="side__item" data-view="pedidos"><i>🧾</i><span>Pedidos</span><span class="badge-dot" id="navOrdersBadge" style="display:none;">0</span></button>
                 <button class="side__item" data-view="confirmados"><i>✅</i><span>Confirmados</span></button>
                 <button class="side__item" data-view="ventas"><i>💰</i><span>Ventas</span></button>
@@ -278,6 +280,72 @@
     <!-- ============================================================
          VISTA 3 — PEDIDOS
          ============================================================ -->
+    <section class="view" id="view-pos">
+        <div class="pos">
+            <div class="card pos-card">
+                <div class="pos-top">
+                    <h1>🧾 Punto de venta</h1>
+                    <span class="pos-caja-chip" id="posCajaChip">Caja de hoy</span>
+                </div>
+                <input id="posBuscar" class="pos-buscar" autocomplete="off"
+                       placeholder="Escaneá el código o escribí el nombre / SKU…">
+                <div class="pos-hint">El lector de códigos escribe acá: apuntá y dispará. Si el SKU coincide, se agrega solo.</div>
+                <div class="pos-res" id="posResultados"></div>
+
+                <div class="pos-carrito">
+                    <div class="pos-label" style="margin-top:14px">Lo que se lleva</div>
+                    <div id="posCarrito"></div>
+                </div>
+            </div>
+
+            <aside class="card pos-side">
+                <div class="pos-block">
+                    <div class="pos-label">Clienta</div>
+                    <input id="posCliente" class="pos-cliente" placeholder="Consumidor final (opcional)">
+                </div>
+
+                <div class="pos-block">
+                    <div class="pos-label">Forma de pago</div>
+                    <div class="pos-chips">
+                        <button type="button" class="pos-chip pos-chip--on" data-pago="efectivo">Efectivo</button>
+                        <button type="button" class="pos-chip" data-pago="transferencia">Transferencia</button>
+                    </div>
+                    <div id="posEfectivo" style="margin-top:8px">
+                        <input id="posRecibido" class="pos-cliente" type="number" step="0.01" min="0" placeholder="Recibí $">
+                    </div>
+                    <div id="posTransfer" style="margin-top:8px; display:none">
+                        <input id="posReferencia" class="pos-cliente" placeholder="Referencia / comprobante (opcional)">
+                    </div>
+                    <div id="posCambio"></div>
+                </div>
+
+                <div class="pos-block">
+                    <div class="pos-label">Descuento</div>
+                    <div class="pos-chips">
+                        <button type="button" class="pos-chip pos-chip--on" data-desc="0">Sin descuento</button>
+                        <button type="button" class="pos-chip" data-desc="5">5%</button>
+                        <button type="button" class="pos-chip" data-desc="10">10%</button>
+                    </div>
+                    <div id="posDescCaja" style="display:none; margin-top:8px">
+                        <input id="posMotivo" class="pos-cliente" placeholder="Motivo del descuento">
+                    </div>
+                </div>
+
+                <div class="pos-block">
+                    <div class="pos-total-row"><span>Subtotal</span><span id="posSubtotal">$0.00</span></div>
+                    <div class="pos-total-row"><span>Descuento</span><span id="posDescuento">$0.00</span></div>
+                    <div class="pos-total-row pos-total-row--big"><span>Total</span><span id="posTotal">$0.00</span></div>
+                    <button class="pos-cobrar" id="posCobrar" type="button" disabled>Cobrar $0.00</button>
+                    <div class="pos-msg" id="posMsg"></div>
+                </div>
+
+                <div class="pos-block" id="posCaja" style="border-top:1px solid #eee; padding-top:12px"></div>
+            </aside>
+        </div>
+
+        <div class="pos-ticket" id="posTicket"></div>
+    </section>
+
     <section class="view" id="view-pedidos">
         <div class="page-head">
             <div>
@@ -1482,7 +1550,7 @@
     <script src="store.js?v=20261201pago"></script>
     <script src="real.js?v=20261210cli"></script>
 <script src="contingencias.js?v=20261201repo2"></script>
-<script src="admin.js?v=20261210real2"></script>
+<script src="admin.js?v=20261210pos"></script>
 <script src="promos.js?v=20261203real"></script>
 <script src="analisis.js?v=20261201repo2"></script>
 <script src="operacion.js?v=20261201turno"></script>
@@ -1506,5 +1574,6 @@
 <script src="ruta.js?v=20261205sinpunto"></script>
 <script src="notificaciones.js?v=20261210cancel"></script>
 <script src="confirmados.js?v=20261201a"></script>
+    <script src="pos.js?v=20261210a"></script>
 </body>
 </html>

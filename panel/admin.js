@@ -55,11 +55,11 @@ function toast(msg, isErr) {
 /* ============================================================
    NAVEGACIÓN
    ============================================================ */
-const VISTAS = ['resumen', 'calendario', 'inventario', 'pedidos', 'clientes',
+const VISTAS = ['resumen', 'pos', 'calendario', 'inventario', 'pedidos', 'clientes',
     'contingencias', 'reposiciones', 'movimientos', 'ventas', 'rendimiento', 'insumos', 'compras', 'alertas', 'catresumen', 'promociones', 'analisis', 'cancelaciones', 'devoluciones', 'admin', 'usuarios', 'asesores', 'personal', 'confirmados', 'ruta'];
 
 const TITULOS = {
-    resumen: 'Hoy', cancelaciones: 'Cancelaciones', devoluciones: 'Devoluciones', catresumen: 'Catálogo', alertas: 'Alertas de stock', ventas: 'Ventas', calendario: 'Calendario', inventario: 'Inventario',
+    pos: 'Punto de venta', resumen: 'Hoy', cancelaciones: 'Cancelaciones', devoluciones: 'Devoluciones', catresumen: 'Catálogo', alertas: 'Alertas de stock', ventas: 'Ventas', calendario: 'Calendario', inventario: 'Inventario',
     pedidos: 'Pedidos', clientes: 'Clientes', proveedores: 'Proveedores',
     contingencias: 'Contingencias', reposiciones: 'En espera de reposición', movimientos: 'Entradas y salidas', insumos: 'Insumos', compras: 'Compras y facturas',
     rendimiento: 'Rendimiento', ventas: 'Ventas',
@@ -2428,6 +2428,7 @@ document.addEventListener('DOMContentLoaded', () => {
     /* Cada pestaña arranca aislada: si una falla, NO puede tumbar el resto
        (antes un error acá dejaba el panel sin poder iniciar sesión). */
     const arrancar = (nombre, fn) => { try { fn(); } catch (e) { console.error('[init] ' + nombre, e); } };
+    if (typeof Pos !== 'undefined') arrancar('Pos', () => Pos.init());
     if (typeof Analisis !== 'undefined') arrancar('Analisis', () => Analisis.init());
     if (typeof Operacion !== 'undefined') arrancar('Operacion', () => Operacion.init());
     if (typeof Catalogo !== 'undefined') arrancar('Catalogo', () => Catalogo.init());
