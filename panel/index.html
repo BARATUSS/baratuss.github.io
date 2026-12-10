@@ -1178,56 +1178,6 @@
     </div>
 </div>
 
-<!-- ================= MODAL: REGISTRAR DEVOLUCIÓN ================= -->
-<div class="overlay" id="devModal">
-    <div class="modal modal--confirm">
-        <div class="modal__head">
-            <div class="modal__title">↩ Registrar devolución</div>
-            <button class="iconbtn" id="devClose" style="border:none;background:transparent;">×</button>
-        </div>
-        <div class="modal__body">
-            <div class="warn-box">
-                <div class="warn-box__title">Solo sobre pedidos ya entregados</div>
-                <div class="warn-box__list" id="devWhat"></div>
-            </div>
-            <div class="field" style="margin-top:14px;">
-                <label>Motivo</label>
-                <select id="devMotivo">
-                    <option value="no_le_quedo">No le quedó / talla equivocada</option>
-                    <option value="no_le_gusto">No le gustó</option>
-                    <option value="llego_danado">Llegó dañado</option>
-                    <option value="otro_producto">Llegó otro producto</option>
-                    <option value="otro">Otro</option>
-                </select>
-            </div>
-            <div class="field">
-                <label>Qué pasa con la pieza</label>
-                <select id="devDestino">
-                    <option value="stock">Vuelve a stock</option>
-                    <option value="liquidacion">A liquidación</option>
-                    <option value="merma">A merma</option>
-                </select>
-            </div>
-            <div class="field">
-                <label>Cómo se resuelve el dinero</label>
-                <select id="devResolucion">
-                    <option value="reembolso">Reembolso al medio de pago</option>
-                    <option value="credito">Nota de crédito</option>
-                    <option value="cambio">Cambio por otra pieza</option>
-                </select>
-            </div>
-            <div class="field" style="margin-bottom:0;">
-                <label>Monto a devolver</label>
-                <input type="number" step="0.01" min="0" id="devMonto" value="0">
-            </div>
-        </div>
-        <div class="modal__foot">
-            <button class="btn btn--ghost" id="devCancel">Cancelar</button>
-            <button class="btn btn--primary" id="devConfirm">Registrar</button>
-        </div>
-    </div>
-</div>
-
 <!-- ================= MODAL: CANCELAR PEDIDO ================= -->
 <div class="overlay" id="ctgQuick">
     <div class="modal modal--wide">
@@ -1532,7 +1482,7 @@
     <script src="store.js?v=20261201pago"></script>
     <script src="real.js?v=20261210cli"></script>
 <script src="contingencias.js?v=20261201repo2"></script>
-<script src="admin.js?v=20261210limpio"></script>
+<script src="admin.js?v=20261210init"></script>
 <script src="promos.js?v=20261203real"></script>
 <script src="analisis.js?v=20261201repo2"></script>
 <script src="operacion.js?v=20261201turno"></script>
@@ -1541,7 +1491,7 @@
     <script src="compras.js?v=20261204buscar"></script>
     <script src="ventas.js?v=20261205venta"></script>
 <script src="cancelaciones.js?v=20261201repo2"></script>
-<script src="devoluciones.js?v=20261209dev2"></script>
+<script src="devoluciones.js?v=20261210modal"></script>
 <script src="calendario.js?v=20261203dia"></script>
 <script src="lugares.js?v=20261201repo2"></script>
 <script src="espera.js?v=20261201repo2"></script>

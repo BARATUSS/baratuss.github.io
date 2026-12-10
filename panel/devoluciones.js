@@ -143,6 +143,9 @@ const Devoluciones = {
     /* ---------- modal ---------- */
     _modal() {
         let m = document.getElementById('devModal');
+        /* Si quedó un modal viejo (sin el pie de guardar), se rehace: si no,
+           los botones no existen y la pestaña se rompe. */
+        if (m && !m.querySelector('#devGuardar')) { m.remove(); m = null; }
         if (m) return m;
         m = document.createElement('div');
         m.className = 'overlay';
@@ -415,11 +418,12 @@ const Devoluciones = {
         });
 
         const m = this._modal();
+        const on = (sel, fn) => { const el = m.querySelector(sel); if (el) el.addEventListener('click', fn); };
         m.addEventListener('click', e => { if (e.target === m) this.cerrar(); });
-        m.querySelector('#devClose').addEventListener('click', () => this.cerrar());
-        m.querySelector('#devCancel').addEventListener('click', () => this.cerrar());
-        m.querySelector('#devGuardar').addEventListener('click', () => this.guardar());
-        m.querySelector('#devBuscar').addEventListener('click', () => this.buscarPedido());
+        on('#devClose', () => this.cerrar());
+        on('#devCancel', () => this.cerrar());
+        on('#devGuardar', () => this.guardar());
+        on('#devBuscar', () => this.buscarPedido());
     }
 };
 

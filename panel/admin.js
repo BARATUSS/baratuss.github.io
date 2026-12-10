@@ -2419,11 +2419,14 @@ document.addEventListener('DOMContentLoaded', () => {
         b.addEventListener('click', () => abrirGrupo(b.dataset.grpToggle));
     });
 
-    if (typeof Analisis !== 'undefined') Analisis.init();
-    if (typeof Operacion !== 'undefined') Operacion.init();
-    if (typeof Catalogo !== 'undefined') Catalogo.init();
-    if (typeof Cancelaciones !== 'undefined') Cancelaciones.init();
-    if (typeof Devoluciones !== 'undefined') Devoluciones.init();
+    /* Cada pestaña arranca aislada: si una falla, NO puede tumbar el resto
+       (antes un error acá dejaba el panel sin poder iniciar sesión). */
+    const arrancar = (nombre, fn) => { try { fn(); } catch (e) { console.error('[init] ' + nombre, e); } };
+    if (typeof Analisis !== 'undefined') arrancar('Analisis', () => Analisis.init());
+    if (typeof Operacion !== 'undefined') arrancar('Operacion', () => Operacion.init());
+    if (typeof Catalogo !== 'undefined') arrancar('Catalogo', () => Catalogo.init());
+    if (typeof Cancelaciones !== 'undefined') arrancar('Cancelaciones', () => Cancelaciones.init());
+    if (typeof Devoluciones !== 'undefined') arrancar('Devoluciones', () => Devoluciones.init());
     cargarMenu();
     pintarGrupos();
     renderSession();
