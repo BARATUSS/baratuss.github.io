@@ -962,7 +962,7 @@ const REAL = {
             utilidad: Number(v.utilidad_neta) || 0, items: v.items
         }));
 
-        return { products, movements, orders, stops, contingencias, cupones, devoluciones, proveedores, usuarios, config, ventasTabla };
+        return { products, movements, orders, stops, contingencias, cupones, reembolsos: devoluciones, proveedores, usuarios, config, ventasTabla };
     }
 };
 

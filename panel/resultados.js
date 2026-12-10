@@ -102,6 +102,8 @@
 
     /* ---------- render ---------- */
     function render() {
+        /* La pantalla de Resultados se retiró del panel (la reemplaza Análisis). */
+        if (!document.getElementById('resRoot')) return;
         const cont = gid('resRoot');
         if (!cont) return;
 

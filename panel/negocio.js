@@ -759,6 +759,8 @@
        6. PROVEEDORES
        ============================================================ */
     function renderProveedores() {
+        /* La pantalla vieja de Proveedores se retiró: ahora vive en Compras. */
+        if (!gid('provKpis')) return;
         const k = N.kpisProveedores();
         gid('provKpis').innerHTML = `
             <div class="kpi"><div class="kpi__label">Proveedores activos</div><div class="kpi__value">${k.activos}</div><div class="kpi__sub">de ${k.total} registrados</div></div>

@@ -2614,3 +2614,13 @@ body.modo-real .side__modo-btn.is-on { background: #16a34a; border-color: #16a34
 #view-personal table { width: 100%; table-layout: fixed; }
 #view-personal table th, #view-personal table td { white-space: normal; overflow-wrap: anywhere; }
 #view-personal table td:last-child { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+
+
+/* Aviso de modo muestra: en este modo NADA se guarda en la base. */
+.modo-muestra-aviso {
+    background: #fff4e5; border: 1.5px solid #f0b46a; color: #7a4a00;
+    padding: 10px 14px; border-radius: 12px; margin: 10px 16px;
+    font-size: .84rem; line-height: 1.45;
+}
+.modo-muestra-aviso b { display: block; margin-bottom: 2px; }
+body.modo-muestra .topbar2__hint { color: #b3261e; font-weight: 700; }

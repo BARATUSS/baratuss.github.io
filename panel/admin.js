@@ -55,8 +55,8 @@ function toast(msg, isErr) {
 /* ============================================================
    NAVEGACIÓN
    ============================================================ */
-const VISTAS = ['resumen', 'calendario', 'inventario', 'pedidos', 'clientes', 'proveedores',
-    'contingencias', 'reposiciones', 'movimientos', 'ventas', 'rendimiento', 'insumos', 'compras', 'alertas', 'catresumen', 'resultados', 'promociones', 'analisis', 'cancelaciones', 'devoluciones', 'admin', 'usuarios', 'asesores', 'personal', 'confirmados', 'noshow', 'ruta'];
+const VISTAS = ['resumen', 'calendario', 'inventario', 'pedidos', 'clientes',
+    'contingencias', 'reposiciones', 'movimientos', 'ventas', 'rendimiento', 'insumos', 'compras', 'alertas', 'catresumen', 'promociones', 'analisis', 'cancelaciones', 'devoluciones', 'admin', 'usuarios', 'asesores', 'personal', 'confirmados', 'ruta'];
 
 const TITULOS = {
     resumen: 'Hoy', cancelaciones: 'Cancelaciones', devoluciones: 'Devoluciones', catresumen: 'Catálogo', alertas: 'Alertas de stock', ventas: 'Ventas', calendario: 'Calendario', inventario: 'Inventario',
@@ -65,7 +65,7 @@ const TITULOS = {
     rendimiento: 'Rendimiento', ventas: 'Ventas',
     ranking: 'Más vendidos', admin: 'Administración general',
     usuarios: 'Usuarios y permisos', asesores: 'Asesores de venta', personal: 'Personal', confirmados: 'Confirmados',
-    resultados: 'Resultados', promociones: 'Promociones', analisis: 'Análisis', noshow: 'Cerrar punto', ruta: 'Ruta del día'
+    promociones: 'Promociones', analisis: 'Análisis', ruta: 'Ruta del día'
 };
 
 /* Qué vistas viven dentro de cada menú desplegable */
@@ -155,19 +155,16 @@ function renderCurrent() {
     if (VIEW === 'calendario' && window.Entregadores) Entregadores.cargar();
     if (VIEW === 'personal' && window.Personal) Personal.cargar();
     if (VIEW === 'confirmados' && window.Confirmados) Confirmados.cargar();
-    if (VIEW === 'noshow' && window.NoShow) NoShow.montar();
     if (VIEW === 'ruta' && window.Ruta) Ruta.cargar();
     if (VIEW === 'reposiciones' && typeof window.Reposicion !== 'undefined') Reposicion.cargar();
     if (VIEW === 'movimientos') renderMovimientos();
     if (VIEW === 'clientes' && typeof renderClientes === 'function') renderClientes();
     if (VIEW === 'clientes' && typeof renderCuentas === 'function') renderCuentas();
-    if (VIEW === 'proveedores' && typeof renderProveedores === 'function') renderProveedores();
     if (VIEW === 'admin' && typeof renderAdmin === 'function') renderAdmin();
     if (VIEW === 'usuarios' && typeof renderUsuarios === 'function') renderUsuarios();
     if (VIEW === 'asesores' && typeof renderAsesores === 'function') renderAsesores();
     if (VIEW === 'calendario' && typeof renderCalendario === 'function') renderCalendario();
     if (VIEW === 'analisis' && typeof Analisis !== 'undefined') Analisis.render();
-    if (VIEW === 'resultados' && typeof renderResultados === 'function') renderResultados();
     if (VIEW === 'promociones' && typeof renderPromociones === 'function') renderPromociones();
 }
 
@@ -1620,7 +1617,7 @@ function openDevolucion(id) {
     const o = Store.order(id);
     if (!o) return;
     if (o.state !== 'entregado') { toast('Solo se devuelve un pedido entregado', true); return; }
-    if ((Store.devoluciones || []).some(d => d.pedido_id === o.id)) { toast('Ese pedido ya tiene una devolución', true); return; }
+    if ((Store.reembolsos || []).some(d => d.pedido_id === o.id)) { toast('Ese pedido ya tiene una devolución', true); return; }
     DEV_ID = id;
     $('devWhat').innerHTML = `
         <div style="margin-bottom:6px;"><b>${esc(o.reference)}</b> — ${esc(o.customer_name)}</div>
@@ -1884,7 +1881,7 @@ function renderOrderActions(o) {
         if (!cerrado) {
             piezas.push(`<button class="btn btn--ghost btn--sm" data-cancelord="${o.id}">✕ Cancelar pedido</button>`);
         }
-        if (o.state === 'entregado' && !(Store.devoluciones || []).some(d => d.pedido_id === o.id)) {
+        if (o.state === 'entregado' && !(Store.reembolsos || []).some(d => d.pedido_id === o.id)) {
             piezas.push(`<button class="btn btn--ghost btn--sm" data-devord="${o.id}">↩ Devolución</button>`);
         }
         piezas.push('<div class="topbar__spacer"></div>');
@@ -2449,6 +2446,15 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         });
     })();
+
+    /* ---------- MODO MUESTRA: avisar fuerte que no se guarda nada ---------- */
+    if (typeof REAL === 'undefined' || REAL.modo() !== 'real') {
+        document.body.classList.add('modo-muestra');
+        const avisoM = document.getElementById('modoMuestraAviso');
+        if (avisoM) avisoM.hidden = false;
+        const thM = document.getElementById('topHint');
+        if (thM) thM.textContent = 'MODO MUESTRA · no se guarda';
+    }
 
     /* ---------- MODO REAL: leer Supabase en vez de la muestra ---------- */
     if (typeof REAL !== 'undefined' && REAL.modo() === 'real') {

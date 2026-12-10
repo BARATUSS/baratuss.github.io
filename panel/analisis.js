@@ -157,7 +157,7 @@ const Analisis = {
         });
 
         /* --- devoluciones del período --- */
-        (Store.devoluciones || []).forEach(d => {
+        (Store.reembolsos || []).forEach(d => {
             if (!enRango(d.fecha)) return;
             r.devoluciones++;
             r.devMonto += Number(d.monto) || 0;

@@ -828,7 +828,7 @@ const Store = {
         this.stops = datos.stops || [];
         this.contingencias = datos.contingencias || [];
         this.cupones = datos.cupones || [];
-        this.devoluciones = datos.devoluciones || [];
+        this.reembolsos = datos.reembolsos || [];
         this.proveedores = datos.proveedores || [];
         this.usuarios = datos.usuarios || [];
         this.configReal = datos.config || {};
@@ -850,7 +850,14 @@ const Store = {
     /* Empuja un cambio a Supabase cuando el panel trabaja con datos reales.
        Si falla, se avisa: nunca se dice "guardado" sin confirmación del servidor. */
     _empujarReal(fn, aviso) {
-        if (this.modo !== 'real' || typeof REAL === 'undefined') return;
+        if (typeof REAL === 'undefined') return;
+        /* En modo muestra el cambio NO llega a la base: se avisa, no se calla. */
+        if (this.modo !== 'real') {
+            if (typeof toast === 'function') {
+                toast('⚠ Estás en MODO MUESTRA: «' + (aviso || 'cambio') + '» NO se guardó. Pasá a Real y repetilo.', true);
+            }
+            return;
+        }
         Promise.resolve().then(fn)
             .then(() => { if (typeof toast === 'function') toast('✓ Guardado en Supabase' + (aviso ? ' · ' + aviso : '')); })
             .catch(e => {
@@ -1413,7 +1420,9 @@ const Store = {
         cambio:    'Cambio por otra pieza'
     },
 
-    devoluciones: [],
+    /* REEMBOLSOS = devoluciones de DINERO de un pedido cancelado.
+       No confundir con «Devoluciones de paquete» (tabla devoluciones_paquete). */
+    reembolsos: [],
 
     initDevoluciones(forzar) {
         if (!forzar) {
@@ -1421,11 +1430,11 @@ const Store = {
                 const raw = localStorage.getItem(DEVOL_KEY);
                 if (raw) {
                     const d = JSON.parse(raw);
-                    if (Array.isArray(d)) { this.devoluciones = d; return false; }
+                    if (Array.isArray(d)) { this.reembolsos = d; return false; }
                 }
             } catch (e) { /* se siembra */ }
         }
-        this.devoluciones = buildDevolucionSeed(this.orders || []);
+        this.reembolsos = buildDevolucionSeed(this.orders || []);
         this.saveDevoluciones();
         return true;
     },
@@ -1481,7 +1490,7 @@ const Store = {
     },
 
     saveDevoluciones(silencioso) {
-        try { localStorage.setItem(DEVOL_KEY, JSON.stringify(this.devoluciones)); } catch (e) {}
+        try { localStorage.setItem(DEVOL_KEY, JSON.stringify(this.reembolsos)); } catch (e) {}
         if (!silencioso && typeof Sync !== 'undefined') Sync.empujar();
     },
 
@@ -1490,14 +1499,14 @@ const Store = {
         const o = this.order(pedidoId);
         if (!o) return { ok: false, error: 'Pedido no encontrado' };
         if (o.state !== 'entregado') return { ok: false, error: 'Solo se devuelve un pedido entregado' };
-        if ((this.devoluciones || []).some(d => d.pedido_id === o.id)) {
+        if ((this.reembolsos || []).some(d => d.pedido_id === o.id)) {
             return { ok: false, error: 'Ese pedido ya tiene una devolución registrada' };
         }
         const d = datos || {};
         const motivo = this.DEVOL_MOTIVOS[d.motivo] ? d.motivo : 'otro';
         const item = (o.items || [])[0] || {};
         const dev = {
-            id: 'dev-' + (9000 + (this.devoluciones || []).length + 1),
+            id: 'dev-' + (9000 + (this.reembolsos || []).length + 1),
             pedido_id: o.id,
             referencia: o.reference,
             cliente: o.customer_name,
@@ -1512,7 +1521,7 @@ const Store = {
             fecha: new Date().toISOString(),
             nota: d.nota || ''
         };
-        this.devoluciones.push(dev);
+        this.reembolsos.push(dev);
         o.devolucion_id = dev.id;
         this.saveDevoluciones();
         this.saveOrders();
@@ -2094,7 +2103,7 @@ const Sync = {
                 body: JSON.stringify({
                     orders: Store.orders,
                     stops: Store.stops,
-                    devoluciones: Store.devoluciones || [],
+                    reembolsos: Store.reembolsos || [],
                     contingencias: Store.contingencias || [],
                     politica: Store.politica || null,
                     notas: Store.notas || [],
@@ -2117,7 +2126,7 @@ const Sync = {
         if (!remoto || !Array.isArray(remoto.orders)) return false;
         Store.orders = remoto.orders;
         if (Array.isArray(remoto.stops) && remoto.stops.length) Store.stops = remoto.stops;
-        if (Array.isArray(remoto.devoluciones)) Store.devoluciones = remoto.devoluciones;
+        if (Array.isArray(remoto.reembolsos)) Store.reembolsos = remoto.reembolsos;
         if (Array.isArray(remoto.contingencias)) Store.contingencias = remoto.contingencias;
         if (remoto.politica) Store.politica = remoto.politica;
         if (Array.isArray(remoto.notas)) Store.notas = remoto.notas;

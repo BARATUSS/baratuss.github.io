@@ -29,7 +29,7 @@
 </script>
 <title>Panel — Baratuss</title>
 <link rel="stylesheet" href="styles.css?v=20261130b">
-<link rel="stylesheet" href="admin.css?v=20261208caja2">
+<link rel="stylesheet" href="admin.css?v=20261210limpio">
     <link rel="stylesheet" href="compras.css?v=20261203lug">
 </head>
 <body>
@@ -55,6 +55,7 @@
             <div class="side__grpbody">
                 <button class="side__item" data-view="resumen"><i>📊</i><span>Resumen</span></button>
                 <button class="side__item" data-view="pedidos"><i>🧾</i><span>Pedidos</span><span class="badge-dot" id="navOrdersBadge" style="display:none;">0</span></button>
+                <button class="side__item" data-view="confirmados"><i>✅</i><span>Confirmados</span></button>
                 <button class="side__item" data-view="ventas"><i>💰</i><span>Ventas</span></button>
                 <button class="side__item" data-view="calendario"><i>📅</i><span>Calendario</span></button>
                 <button class="side__item" data-view="ruta"><i>🗺️</i><span>Ruta del día</span></button>
@@ -145,6 +146,11 @@
     <div class="notif" id="notifPanel" hidden></div>
     <span class="topbar2__hint" id="topHint">Supabase · en vivo</span>
 </header>
+
+<div id="modoMuestraAviso" class="modo-muestra-aviso" hidden>
+    <b>🧪 MODO MUESTRA · los cambios NO se guardan</b> · lo que edites acá vive solo en la pantalla de este navegador.
+    <span>Para trabajar en serio, tocá <b>Real</b> en el selector de modo y volvé a guardar.</span>
+</div>
 
 <div id="modoRealAviso" class="modo-real-aviso" hidden>
     <b>🔌 Datos reales de Baratuss</b> · los cambios que hagas acá se guardan en Supabase al instante.
@@ -663,50 +669,12 @@
     </section>
 
     <!-- ================= PROVEEDORES ================= -->
-    <section class="view" id="view-proveedores">
-        <div class="page-head">
-            <div>
-                <h1>🏭 Proveedores</h1>
-                <p>Quién surte cada rubro, cuánto tarda y en qué condiciones. Lo que conviene recordar antes de pedir.</p>
-            </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap">
-                <button class="btn btn--ghost btn--sm" id="btnProvExport">⬇ Exportar</button>
-                <button class="btn btn--primary btn--sm" id="btnProvNuevo">+ Nuevo proveedor</button>
-            </div>
-        </div>
-
-        <div class="kpis" id="provKpis"></div>
-
-        <div class="panel">
-            <div class="filters">
-                <input type="text" id="provBuscar" placeholder="Buscar por nombre, rubro, contacto o ciudad…">
-                <span class="filters__count" id="provCount"></span>
-            </div>
-            <div class="tbl-wrap" id="provTableWrap">
-                <table class="tbl" id="provTable">
-                    <thead>
-                        <tr>
-                            <th>Proveedor</th>
-                            <th>Contacto</th>
-                            <th>Rubro</th>
-                            <th class="num">Plazo</th>
-                            <th>Condiciones</th>
-                            <th class="num">Trimestre</th>
-                            <th>Estado</th>
-                            <th></th>
-                        </tr>
-                    </thead>
-                    <tbody id="provBody"></tbody>
-                </table>
-            </div>
-            <div class="ord-cards" id="provCards"></div>
-        </div>
-    </section>
+    
 
     <!-- ================= ADMIN · GENERAL ================= -->
     <section class="view" id="view-confirmados"><div id="confRoot"></div></section>
 
-    <section class="view" id="view-noshow"><div id="noshowRoot"></div></section>
+    
     <section class="view" id="view-ruta"><div id="rutaRoot"></div></section>
 
     <section class="view" id="view-personal"><div id="persRoot"></div></section>
@@ -796,9 +764,7 @@
         <div id="encRoot" style="margin-top:22px;"></div>
     </section>
 
-    <section class="view" id="view-resultados">
-        <div id="resRoot"></div>
-    </section>
+    
 
     <!-- ================= PROMOCIONES ================= -->
     <section class="view" id="view-promociones">
@@ -1564,10 +1530,9 @@
         window.__sinSupabaseJs = !window.supabase;
     </script>
     <script src="store.js?v=20261201pago"></script>
-    <script src="real.js?v=20261205venta"></script>
+    <script src="real.js?v=20261210reemb"></script>
 <script src="contingencias.js?v=20261201repo2"></script>
-<script src="admin.js?v=20261209dev"></script>
-<script src="resultados.js?v=20261201repo2"></script>
+<script src="admin.js?v=20261210limpio"></script>
 <script src="promos.js?v=20261203real"></script>
 <script src="analisis.js?v=20261201repo2"></script>
 <script src="operacion.js?v=20261201turno"></script>
@@ -1581,14 +1546,13 @@
 <script src="lugares.js?v=20261201repo2"></script>
 <script src="espera.js?v=20261201repo2"></script>
 <script src="reposicion.js?v=20261201repo2"></script>
-<script src="contingencia-real.js?v=20261205venta"></script>
+<script src="contingencia-real.js?v=20261210reemb"></script>
 <script src="encuestas.js?v=20261201repo2"></script>
 <script src="negocio.js?v=20261203honesto"></script>
 <script src="cuentas.js?v=20261203b"></script>
 <script src="contingencias-ui.js?v=20261201realmsg"></script>
 <script src="entregadores.js?v=20261201d"></script>
 <script src="personal.js?v=20261201b"></script>
-<script src="noshow.js?v=20261204conf"></script>
 <script src="ruta.js?v=20261205sinpunto"></script>
 <script src="notificaciones.js?v=20261204a"></script>
 <script src="confirmados.js?v=20261201a"></script>
