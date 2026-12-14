@@ -96,9 +96,9 @@
     window.__sb = window.supabase.createClient('https://lizybztwnlrlvsrmgnug.supabase.co', 'sb_publishable_m85uJKNu8Izi5ujT8ukWWQ_XvEMOToA');
 </script>
 <script src="store.js?v=20261205e"></script>
-<script src="real.js?v=20261205e"></script>
+<script src="real.js?v=20261212ns"></script>
 <script src="asistencias.js?v=20261205f"></script>
-<script src="entregas.js?v=20261205e"></script>
+<script src="entregas.js?v=20261212ns"></script>
 <script>
     document.addEventListener('DOMContentLoaded', async () => {
         /* Reparto SIEMPRE trabaja sobre la base real: acá se entregan paquetes
@@ -116,6 +116,8 @@
             await REAL.cargar();
             if (window.__pintarReparto) window.__pintarReparto();
             mostrarDiag();
+            /* Para que las acciones (entregar / no show) vuelvan a leer la base */
+            window.__repartoRecargar = () => cargarConPin(window.__repartoPin);
         }
 
         /* Lo que hace el botón Actualizar: volver a leer la base, nunca re-sembrar

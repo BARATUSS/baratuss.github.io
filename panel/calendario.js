@@ -312,6 +312,49 @@
 
         const fmt = (n) => (typeof money === 'function' ? money(n) : '$' + (Number(n) || 0).toFixed(2));
 
+        /* ---- RUTA DEL DÍA: a dónde hay que ir (2 lugares, 3 con Casa Matriz).
+           Resumen compacto; el detalle se abre al darle clic. ---- */
+        const porLugar = [];
+        stops.forEach(s => {
+            const conf = confirmados.filter(o => o.stop_id === s.id);
+            const pend = sinConfirmar.filter(o => o.stop_id === s.id);
+            if (!conf.length && !pend.length) return;
+            porLugar.push({ s, conf, pend });
+        });
+        const lugaresConRuta = porLugar.filter(x => x.conf.length);
+
+        const filaCliente = (o, verde) => `
+            <div class="cal__sumCli">
+                <span class="cal__sumPunto" style="background:${verde ? 'var(--green)' : 'var(--amber)'}"></span>
+                <b>${esc(o.customer_name || 'Cliente')}</b>
+                <span class="ng-mini">${o.slot ? esc(o.slot) + ' · ' : ''}${esc(o.reference)} · ${fmt(o.total)}</span>
+            </div>`;
+
+        const bloqueRuta = porLugar.length ? porLugar.map(x => `
+            <details class="cal__sum">
+                <summary>
+                    <span class="cal__sumTit">📍 <b>${esc(x.s.place || 'Lugar por definir')}</b></span>
+                    <span class="cal__sumMeta">${x.s.from}–${x.s.to}${x.conf.length ? ' · ✅ ' + x.conf.length : ''}${x.pend.length ? ' · ⏳ ' + x.pend.length : ''}</span>
+                </summary>
+                <div class="cal__sumBody">
+                    ${x.conf.map(o => filaCliente(o, true)).join('')}
+                    ${x.pend.map(o => filaCliente(o, false)).join('')}
+                </div>
+            </details>`).join('') : '<div class="cal__vacio">Sin pedidos con lugar este día.</div>';
+
+        const bloqueConfirmados = `<details class="cal__sum cal__sum--conf">
+            <summary>
+                <span class="cal__sumTit">✅ <b>Confirmados</b></span>
+                <span class="cal__sumMeta">${confirmados.length} de ${pedidosDelDia.length}${sinConfirmar.length ? ' · ⏳ ' + sinConfirmar.length + ' sin confirmar' : ''}</span>
+            </summary>
+            <div class="cal__sumBody">
+                ${confirmados.length ? confirmados.map(o => filaCliente(o, true)).join('')
+                    : '<div class="cal__vacio">Todavía nadie confirmó este día.</div>'}
+                ${sinConfirmar.map(o => filaCliente(o, false)).join('')}
+                ${sinConfirmar.length ? '<div class="cal__vacio" style="color:var(--amber)">⏳ sin confirmar · no sale a entregar hasta que confirmen</div>' : ''}
+            </div>
+        </details>`;
+
         const bloqueEntrega = `
             <div class="cal__seccion">Quién entrega</div>
             <div class="cal__evento cal__evento--entrega" style="border-left:4px solid var(--accent)">
@@ -322,18 +365,11 @@
                 </div>
             </div>
 
-            <div class="cal__seccion">Confirmados del día <span class="ng-mini">${confirmados.length} de ${pedidosDelDia.length}</span></div>
-            ${pedidosDelDia.length ? `
-                ${confirmados.length ? confirmados.map(o => `
-                    <div class="cal__evento" style="border-left:4px solid var(--green)">
-                        <div class="cal__eventoIcon">✅</div>
-                        <div class="cal__eventoBody">
-                            <b>${esc(o.customer_name || 'Cliente')}</b>
-                            <div class="ng-mini">${esc(o.reference)}${o.slot ? ' · ' + esc(o.slot) : ''} · ${fmt(o.total)}</div>
-                        </div>
-                    </div>`).join('') : '<div class="cal__vacio">Todavía nadie confirmó este día.</div>'}
-                ${sinConfirmar.length ? `<div class="cal__vacio" style="color:var(--amber)">⏳ ${sinConfirmar.length} sin confirmar · no sale a entregar hasta que confirmen</div>` : ''}
-            ` : '<div class="cal__vacio">Sin pedidos agendados este día.</div>'}
+            <div class="cal__seccion">Ruta del día <span class="ng-mini">${lugaresConRuta.length} lugar${lugaresConRuta.length === 1 ? '' : 'es'}${lugaresConRuta.length ? ' · ' + lugaresConRuta.reduce((a, x) => a + x.conf.length, 0) + ' entrega' + (lugaresConRuta.reduce((a, x) => a + x.conf.length, 0) === 1 ? '' : 's') : ''}</span></div>
+            ${bloqueRuta}
+
+            <div class="cal__seccion">Pedidos del día</div>
+            ${bloqueConfirmados}
         `;
 
         cont.innerHTML = `

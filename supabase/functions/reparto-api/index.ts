@@ -46,6 +46,29 @@ Deno.serve(async (req) => {
     return json({ error: "Código incorrecto" }, 401);
   }
 
+  /* ---- NO SHOW desde el teléfono (cerrar parada), sin sesión ----
+     Todo el no-show vive en `pagos-noshow` (registra el intento, deja la
+     incidencia «esperando cliente» y le manda el WhatsApp con las opciones).
+     Aquí solo se reenvía con la llave de servicio: el teléfono no tiene
+     sesión de administración. */
+  if (cuerpo?.accion === "noshow" || cuerpo?.accion === "noshow-lote") {
+    const fn = Deno.env.get("SUPABASE_URL")!.replace(/\/$/, "") + "/functions/v1/pagos-noshow";
+    const cuerpoNs = cuerpo.accion === "noshow"
+      ? { accion: "noshow", reference: String(cuerpo.reference || ""), motivo: String(cuerpo.motivo || "") }
+      : { accion: "noshow-lote", referencias: cuerpo.referencias || [], motivo: String(cuerpo.motivo || "") };
+    const r = await fetch(fn, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+        "apikey": Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+      },
+      body: JSON.stringify(cuerpoNs),
+    });
+    const d = await r.json().catch(() => ({ ok: false, error: "respuesta inválida" }));
+    return json(d, r.status);
+  }
+
   /* ---- Marcar entregado desde el teléfono, sin sesión ---- */
   if (cuerpo?.accion === "entregar") {
     const ref = String(cuerpo.reference || "").trim();

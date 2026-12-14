@@ -2624,3 +2624,18 @@ body.modo-real .side__modo-btn.is-on { background: #16a34a; border-color: #16a34
 }
 .modo-muestra-aviso b { display: block; margin-bottom: 2px; }
 body.modo-muestra .topbar2__hint { color: #b3261e; font-weight: 700; }
+
+/* ---------- CALENDARIO: RUTA DEL DÍA y CONFIRMADOS (desplegables) ---------- */
+.cal__sum { border: 1px solid var(--gray-200); border-radius: 12px; background: var(--white); margin-bottom: 8px; overflow: hidden; }
+.cal__sum > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; user-select: none; }
+.cal__sum > summary::-webkit-details-marker { display: none; }
+.cal__sum > summary::after { content: '▸'; color: var(--gray-400); font-size: 12px; margin-left: 4px; flex: none; transition: transform .15s; }
+.cal__sum[open] > summary::after { transform: rotate(90deg); }
+.cal__sum > summary:hover { background: var(--accent-soft); }
+.cal__sumTit { font-size: .9rem; color: var(--gray-800); }
+.cal__sumMeta { font-size: .78rem; color: var(--gray-600); margin-left: auto; text-align: right; }
+.cal__sumBody { border-top: 1px solid var(--gray-200); padding: 8px 12px; display: flex; flex-direction: column; gap: 6px; }
+.cal__sumCli { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: .84rem; color: var(--gray-800); }
+.cal__sumPunto { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.cal__sumCli .ng-mini { color: var(--gray-600); font-size: .76rem; }
+.cal__sum--conf { border-style: dashed; }

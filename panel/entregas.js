@@ -216,7 +216,7 @@
             o para retiro en agencia. Se registra el intento.</div>
             <input class="note-in" id="nsNote" placeholder="Motivo (opcional): no llegó, no contesta…">
             <div class="sheet__actions">
-                <button class="go" style="background:#b45309;border-color:#b45309" data-act="noshow-go" data-id="${o.id}">Marcar no show</button>
+                <button class="go" id="nsGo" style="background:#b45309;border-color:#b45309" data-act="noshow-go" data-id="${o.id}">Marcar no show</button>
                 <button class="ghost" data-act="cancel">Cancelar</button>
             </div>
         `);
@@ -225,6 +225,7 @@
     /* Cierre de parada */
     function openCloseStop() {
         const pend = Store.pendingAtStop(stopId);
+        window.__pendCierre = pend.map(o => o.reference);
         if (!pend.length) {
             openSheet(`
                 <h3>Cerrar parada</h3>
@@ -251,6 +252,7 @@
                 </div>
             `).join('')}
             <div class="sheet__actions">
+                <button class="pk" style="background:#b45309;border-color:#b45309;color:#fff" data-act="noshow-todo">No vino ninguno (${pend.length})</button>
                 <button class="ghost" data-act="cancel">Dejar pendiente por ahora</button>
             </div>
         `);
@@ -289,13 +291,54 @@
         navigator.vibrate && navigator.vibrate([40, 40, 40]);
     }
 
-    function doNoShow(orderId) {
+    async function doNoShow(orderId) {
         const note = ($('nsNote') && $('nsNote').value.trim()) || 'No se presentó';
-        const r = Store.markNoShow(orderId, note);
-        if (!r.ok) { toast('✕ ' + r.error, 'err'); return; }
+        const o = Store.order(orderId);
+        if (!o) { toast('✕ No encontré el pedido', 'err'); return; }
+        const btn = $('nsGo');
+        if (btn) { if (btn.disabled) return; btn.disabled = true; btn.textContent = 'Enviando…'; }
+
+        /* Se guarda en la base: incidencia «esperando cliente» + WhatsApp con
+           [Reagendar] [No podré]. Queda pendiente de respuesta, no cancelado. */
+        try {
+            if (window.REAL && REAL.noShowPedido) await REAL.noShowPedido(o.reference, note);
+            else { const r = Store.markNoShow(orderId, note); if (!r.ok) throw new Error(r.error); }
+        } catch (e) {
+            if (btn) { btn.disabled = false; btn.textContent = 'Marcar no show'; }
+            toast('✕ No se pudo marcar: ' + (e && e.message ? e.message : 'error'), 'err');
+            return;
+        }
         closeSheet();
-        render();
-        toast('No show registrado (intento ' + r.attempt + ')', 'warn');
+        toast('✔ No show enviado a ' + (o.customer_name || 'la clienta') + ' · esperando su respuesta', 'warn');
+        navigator.vibrate && navigator.vibrate([40, 40, 40]);
+        await recargar();
+    }
+
+    /* Cerrar la parada de un tirón: todos los pendientes quedan como no show
+       (uno por uno en la base, cada uno con su WhatsApp). */
+    async function doNoShowTodos() {
+        const refs = (window.__pendCierre || []).slice();
+        if (!refs.length) { closeSheet(); return; }
+        const ok = confirm('¿Marcar ' + refs.length + ' pedido(s) como «no vino»? Se les manda el mensaje y quedan pendientes de respuesta.');
+        if (!ok) return;
+        try {
+            if (window.REAL && REAL.noShowLote) await REAL.noShowLote(refs, 'No se presentó (cerré la parada)');
+            else refs.forEach(rf => { const o = Store.orders.find(x => x.reference === rf); if (o) Store.markNoShow(o.id, 'No se presentó'); });
+        } catch (e) {
+            toast('✕ ' + (e && e.message ? e.message : 'No se pudo'), 'err');
+            return;
+        }
+        closeSheet();
+        toast('✔ ' + refs.length + ' pedido(s) en no show · esperando respuesta', 'warn');
+        await recargar();
+    }
+
+    /* Después de guardar: volver a leer de la base y repintar */
+    async function recargar() {
+        try {
+            if (typeof window.__repartoRecargar === 'function') await window.__repartoRecargar();
+            else render();
+        } catch (e) { render(); }
     }
 
     /* ------------------------------------------------------------
@@ -426,6 +469,7 @@
         }
         if (act === 'noshow') { const o = Store.order(id); if (o) openNoShow(o); return; }
         if (act === 'noshow-go') { doNoShow(id); return; }
+        if (act === 'noshow-todo') { doNoShowTodos(); return; }
     });
 
     $('sheetBg').addEventListener('click', (e) => {

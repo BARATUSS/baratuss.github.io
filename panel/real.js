@@ -358,6 +358,62 @@ const REAL = {
         return true;
     },
 
+    /* NO SHOW — se guarda de verdad (incidencia + WhatsApp con opciones).
+       Antes la pantalla de Reparto solo lo marcaba en memoria: no quedaba en la
+       base y a la clienta no le llegaba nada. */
+    async noShowPedido(reference, motivo) {
+        const ref = String(reference || '').trim();
+        if (!ref) throw new Error('Falta el pedido');
+
+        if (window.__repartoPin) {
+            const r = await fetch(this.SB_URL + '/functions/v1/reparto-api', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', apikey: this.SB_ANON, Authorization: 'Bearer ' + this.SB_ANON },
+                body: JSON.stringify({ pin: window.__repartoPin, accion: 'noshow', reference: ref, motivo: motivo || '' })
+            });
+            const d = await r.json().catch(() => ({}));
+            if (!r.ok || !d.ok) throw new Error(d.error || ('HTTP ' + r.status));
+            return d;
+        }
+
+        /* Con sesión de administración: directo a pagos-noshow */
+        const tok = await this.token();
+        const r = await fetch(this.SB_URL + '/functions/v1/pagos-noshow', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', apikey: this.SB_ANON, Authorization: 'Bearer ' + (tok || this.SB_ANON) },
+            body: JSON.stringify({ accion: 'noshow', reference: ref, motivo: motivo || '' })
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.ok) throw new Error(d.error || ('HTTP ' + r.status));
+        return d;
+    },
+
+    async noShowLote(referencias, motivo) {
+        const refs = Array.isArray(referencias) ? referencias : [];
+        if (!refs.length) return { ok: true, hechos: 0, resultados: [] };
+
+        if (window.__repartoPin) {
+            const r = await fetch(this.SB_URL + '/functions/v1/reparto-api', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', apikey: this.SB_ANON, Authorization: 'Bearer ' + this.SB_ANON },
+                body: JSON.stringify({ pin: window.__repartoPin, accion: 'noshow-lote', referencias: refs, motivo: motivo || '' })
+            });
+            const d = await r.json().catch(() => ({}));
+            if (!r.ok || !d.ok) throw new Error(d.error || ('HTTP ' + r.status));
+            return d;
+        }
+
+        const tok = await this.token();
+        const r = await fetch(this.SB_URL + '/functions/v1/pagos-noshow', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', apikey: this.SB_ANON, Authorization: 'Bearer ' + (tok || this.SB_ANON) },
+            body: JSON.stringify({ accion: 'noshow-lote', referencias: refs, motivo: motivo || '' })
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.ok) throw new Error(d.error || ('HTTP ' + r.status));
+        return d;
+    },
+
     /* Vuelca un producto del panel a la fila de inventory */
     async guardarProducto(p) {
         if (!p || !p.inventario_id) return null;
