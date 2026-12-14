@@ -406,14 +406,14 @@ Deno.serve(async (req) => {
   // 🔐 ENFORZAMIENTO (10-dic-2026) — REGLA DE ORO:
   // de estas confirmaciones dependen los mensajes, así que se exigen LAS DOS:
   // el WhatsApp y el correo. Sin las dos, no hay pedido.
-  if (verifActiva && (!telVerificado || !correoVerif)) {
-    const falta = !telVerificado && !correoVerif ? 'tu WhatsApp y tu correo'
-      : (!telVerificado ? 'tu WhatsApp' : 'tu correo');
+  // · Invitada (sin cuenta): el pedido se confirma con el WhatsApp (por ahí van los mensajes).
+  // · Con cuenta: más abajo se exige la cuenta completa (correo + WhatsApp).
+  if (verifActiva && !telVerificado) {
     return json({
       ok: false,
-      error: 'Antes de confirmar tu pedido necesitamos confirmar ' + falta + ' 💗 (te mandamos un código de 6 números)',
+      error: 'Antes de confirmar tu pedido necesitamos confirmar tu WhatsApp 💗 (te mandamos un código de 6 números)',
       motivo: 'verificacion_requerida',
-      falta: { telefono: !telVerificado, correo: !correoVerif },
+      falta: { telefono: true, correo: false },
     }, 409);
   }
 

@@ -508,7 +508,11 @@ serve(async (_req) => {
        a quien no contestó se le pide la confirmación, y a quien ya confirmó se
        le recuerda la cita (sin volver a preguntarle lo mismo). */
     if (fechaStr === hoyStr && !notas.includes('CONF-2H') && !pedidosConf2h.has(ref)) {
-      const minutos = (hi - hora) * 60;
+      /* OJO: antes se restaba solo la HORA en punto ((hi - hora) * 60), así que
+         a las 11:30 para una entrega de las 13:30 daba 150 min (faltaban 2 h
+         exactas) y el aviso se iba a las 12:00 = 1 h 30 antes. Ahora se cuenta
+         también el minuto: a las 11:30 son 120 → sale a las 2 h justas. */
+      const minutos = Math.round(hi * 60 - (hoy.getUTCHours() * 60 + hoy.getUTCMinutes()));
       if (minutos >= 0 && minutos <= 120) {
         if (await reclamarPedido(ref, notas, '📤 CONF-2H ' + sello, 'CONF-2H')) {
           const texto2h = yaContesto

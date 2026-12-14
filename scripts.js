@@ -2098,7 +2098,14 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
     if (!verif.ok) {
         const target = $('register-email') || $('register-phone');
         if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        regFalla('Falta confirmar ' + (verif.faltan.indexOf('medio') >= 0 ? 'tu correo o tu WhatsApp' : verif.faltan.join(' y ')) + ': tocá «Confirmar» en el recuadro de arriba.');
+        const nombres = {
+            correo: 'tu correo',
+            whatsapp: 'tu WhatsApp',
+            'telefono-menor': 'el teléfono de la menor',
+            'telefono-responsable': 'el teléfono del responsable'
+        };
+        const listos = verif.faltan.map(f => nombres[f] || f);
+        regFalla('Falta confirmar ' + listos.join(' y ') + ': tocá «Enviar código» y escribí el código de 6 números en el recuadro de arriba.');
         return;
     }
     // 👤 Nombre de usuario = código de amiga (30-sep-2026): validar y chequear que esté libre.
@@ -3472,10 +3479,12 @@ async function regVerificacionCompleta() {
         if (!dMenor.telefono_verificado) res.faltan.push('telefono-menor');
         if (!dResp.telefono_verificado) res.faltan.push('telefono-responsable');
     } else {
-        // 🙋 Mayor: confirmó su correo O su WhatsApp (con uno alcanza).
+        // 🙋 Mayor: las DOS — correo Y WhatsApp. De esto dependen los mensajes
+        // y la cuenta: si falta una, la cuenta no se puede crear.
         const tel = normalizarTelefono($('register-phone').value);
         const d = await regEstadoVerificacion(tel ? { correo, telefono: tel } : { correo });
-        if (!d.correo_verificado && !d.telefono_verificado) res.faltan.push('medio');
+        if (!d.correo_verificado) res.faltan.push('correo');
+        if (!d.telefono_verificado) res.faltan.push('whatsapp');
     }
     res.ok = res.faltan.length === 0;
     return res;
