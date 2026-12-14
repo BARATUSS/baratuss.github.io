@@ -1187,6 +1187,34 @@ serve(async (req) => {
       if (!body.reference) return json({ ok: false, error: 'falta reference' }, 400);
       return await marcarNoShow(String(body.reference), String(body.motivo || ''), body.prueba === true);
     }
+    /* Reenviar SOLO el mensaje de no show (sin sumar otro intento ni tocar el
+       pedido): sirve para reenviarlo cuando la plantilla recién se aprueba. */
+    if (accion === 'noshow_reenviar') {
+      if (!(await esAdmin(req))) return json({ ok: false, error: 'solo un administrador' }, 401);
+      const ref = String(body.reference || '');
+      if (!ref) return json({ ok: false, error: 'falta reference' }, 400);
+      const { data: o } = await supabase.from('orders')
+        .select('reference, customer_name, customer_phone, customer_email, delivery_point, no_show')
+        .eq('reference', ref).maybeSingle();
+      if (!o) return json({ ok: false, error: 'pedido no encontrado' }, 404);
+      const punto = String(o.delivery_point || 'el punto de entrega').replace(/^\w+\s—\s/, '');
+      const nombre = primerNombre(o.customer_name);
+      const intento = Math.max(1, Number(o.no_show || 1));
+      const tope = Math.max(1, Number((await supabase.from('config_operativa').select('valor').eq('clave', 'noshow_max_agendamientos').maybeSingle()).data?.valor || 2));
+      const texto = msjNoShow(nombre, punto, intento, tope, await yaConfirmo(ref));
+      const via = await avisarConBotones(o.customer_phone || '', texto, [
+        { id: 'REAG', titulo: 'Reagendar' },
+        { id: 'CANCEL', titulo: 'Cancelar mi pedido' },
+      ], {
+        correo: o.customer_email || undefined,
+        asunto: 'No te vimos hoy — tu pedido BARATUSS',
+        html: htmlSimple('No te vimos hoy 👋', texto), ref, etiqueta: 'MNS-REENVIO',
+        plantilla: 'no_show_entrega_botones_v1', params: [nombre, punto],
+      });
+      await notaDespacho(ref, '📤 Mensaje de no show reenviado por ' + via);
+      return json({ ok: via !== 'no_enviado', via, reference: ref });
+    }
+
     /* Anular una prueba: el pedido vuelve a como estaba y no queda nada sucio */
     if (accion === 'anular-prueba') {
       if (!(await esAdmin(req))) return json({ ok: false, error: 'solo un administrador' }, 401);
