@@ -70,7 +70,7 @@ const TITULOS = {
 
 /* Qué vistas viven dentro de cada menú desplegable */
 const GRUPOS = {
-    operacion: ['resumen', 'pedidos', 'confirmados', 'ventas', 'ruta', 'calendario', 'contingencias', 'reposiciones', 'cancelaciones', 'devoluciones'],
+    operacion: ['resumen', 'pedidos', 'ventas', 'calendario', 'contingencias', 'reposiciones', 'cancelaciones', 'devoluciones'],
     catalogo: ['catresumen', 'inventario', 'compras', 'alertas', 'movimientos', 'insumos', 'rendimiento'],
     comercial: ['analisis', 'promociones', 'clientes', 'personal'],
     admin: ['admin', 'usuarios', 'asesores']

@@ -75,12 +75,13 @@ serve(async (req) => {
     }
 
     if (accion === 'listar') {
-      const r = await fetch(`${GRAPH}/${waba}/message_templates?limit=100&fields=name,status,category,language,components`, {
+      const r = await fetch(`${GRAPH}/${waba}/message_templates?limit=100&fields=name,status,category,language,components,rejected_reason`, {
         headers: { Authorization: `Bearer ${WA_TOKEN}` },
       });
       const d = await r.json();
       const lista = (d?.data || []).map((t: any) => ({
         nombre: t.name, estado: t.status, categoria: t.category, idioma: t.language,
+        motivo: t.rejected_reason || '',
         botones: (t.components || []).filter((c: any) => c.type === 'BUTTONS')
           .flatMap((c: any) => (c.buttons || []).map((x: any) => x.text)),
         cuerpo: ((t.components || []).find((c: any) => c.type === 'BODY') || {}).text || '',
@@ -123,7 +124,15 @@ serve(async (req) => {
       if (!/^[a-z0-9_]{3,512}$/.test(nombre)) return json({ ok: false, error: 'nombre invalido (minúsculas y _)' }, 400);
       if (!texto) return json({ ok: false, error: 'texto vacio' }, 400);
 
-      const components: any[] = [{ type: 'BODY', text: texto }];
+      /* Meta exige un EJEMPLO de cada variable ({{1}}, {{2}}…) al crear la
+         plantilla; sin eso la rechaza al instante con INVALID_FORMAT. */
+      const nVars = (texto.match(/\{\{\d+\}\}/g) || []).length;
+      const muestras: string[] = Array.isArray(b.muestras)
+        ? b.muestras.map((x: any) => String(x))
+        : (nVars ? Array.from({ length: nVars }, (_, i) => ['María', 'Metrocentro', 'miércoles 10:00'][i] || 'dato') : []);
+      const compBody: any = { type: 'BODY', text: texto };
+      if (nVars) compBody.example = { body_text: [muestras.slice(0, nVars)] };
+      const components: any[] = [compBody];
       if (botones.length) {
         components.push({ type: 'BUTTONS', buttons: botones.map(t => ({ type: 'QUICK_REPLY', text: t })) });
       }

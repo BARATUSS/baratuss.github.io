@@ -14,10 +14,10 @@
     const TIPO = {
         reembolso: { icono: '💸', vista: 'cancelaciones', color: '#b45309' },
         contingencia: { icono: '⚠️', vista: 'contingencias', color: '#b91c1c' },
-        noshow: { icono: '🚫', vista: 'ruta', color: '#92400e' },
+        noshow: { icono: '🚫', vista: 'calendario', color: '#92400e' },
         pedido: { icono: '🛒', vista: 'pedidos', color: '#0f766e' },
         reposicion: { icono: '⏳', vista: 'reposiciones', color: '#6d28d9' },
-        cierre: { icono: '🚩', vista: 'ruta', color: '#b45309' },
+        cierre: { icono: '🚩', vista: 'calendario', color: '#b45309' },
         cancelado: { icono: '❌', vista: 'cancelaciones', color: '#b91c1c' },
     };
 

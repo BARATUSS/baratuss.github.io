@@ -200,10 +200,17 @@ async function enviarBotones(tel: string, texto: string, botones: { id: string; 
 }
 
 /* Avisa con botones si hay ventana de 24 h; si no, cae al aviso normal (texto/plantilla/correo). */
-async function avisarConBotones(tel: string, texto: string, botones: { id: string; titulo: string }[], opciones: { correo?: string; asunto?: string; html?: string; ref?: string; etiqueta: string }): Promise<string> {
+async function avisarConBotones(tel: string, texto: string, botones: { id: string; titulo: string }[], opciones: { correo?: string; asunto?: string; html?: string; ref?: string; etiqueta: string; plantilla?: string; params?: string[] }): Promise<string> {
+  /* 1) Si la clienta escribió en las últimas 24 h → botones interactivos (WhatsApp). */
   if (tel && await ventanaAbierta(tel)) {
     const e = await enviarBotones(tel, texto, botones, opciones.etiqueta);
     if (e.wamid) { await registrarSaliente(e.wamid, tel, 'botones', opciones.ref || '', texto); return 'botones'; }
+  }
+  /* 2) Ventana cerrada: WhatsApp NO deja mandar texto suelto → se manda la
+        PLANTILLA aprobada (también con botones). Sin esto caía al correo. */
+  if (tel && opciones.plantilla) {
+    const e = await enviarPlantilla(tel, opciones.plantilla, opciones.params || [], opciones.etiqueta);
+    if (e.wamid) { await registrarSaliente(e.wamid, tel, 'plantilla:' + opciones.plantilla, opciones.ref || '', texto); return 'plantilla'; }
   }
   return await avisar(tel, { texto, correo: opciones.correo, asunto: opciones.asunto, html: opciones.html, ref: opciones.ref, etiqueta: opciones.etiqueta });
 }
@@ -817,6 +824,7 @@ async function marcarNoShow(reference: string, motivoManual = '', esPrueba = fal
     correo: o.customer_email || undefined,
     asunto: 'No te vimos hoy — tu pedido BARATUSS',
     html: htmlSimple('No te vimos hoy 👋', texto), ref: reference, etiqueta: 'MNS',
+    plantilla: 'no_show_entrega_botones_v1', params: [nombre, punto],
   });
 
   const aviso = '🚫 *No vino* (intento ' + intento + '/' + tope + '): ' + o.customer_name + ' · ' + o.customer_phone
