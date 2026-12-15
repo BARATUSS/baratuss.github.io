@@ -27,13 +27,18 @@ const REAL = {
                 localStorage.setItem(this.CLAVE_MODO, q);
                 return q;
             }
-            return localStorage.getItem(this.CLAVE_MODO) || (window.PANEL_MODO_DEFECTO || 'muestra');
+            /* Publicado, el panel abre en REAL (y pide sesión). La muestra con
+               datos de ejemplo queda para el panel local de prueba. */
+            if (localStorage.getItem(this.CLAVE_MODO)) return localStorage.getItem(this.CLAVE_MODO);
+            return window.PANEL_MODO_DEFECTO || (this.fuente() === 'directo' ? 'real' : 'muestra');
         } catch (e) { return 'muestra'; }
     },
 
     ponerModo(m) {
         try { localStorage.setItem(this.CLAVE_MODO, m); } catch (e) { }
-        location.href = 'admin.html?datos=' + m;
+        /* Misma página, cambiando solo el parámetro (antes apuntaba a
+           admin.html, que dentro de /panel/ no existe → 404). */
+        location.href = location.pathname + '?datos=' + encodeURIComponent(m);
     },
 
     _esc(s) { return typeof esc === 'function' ? esc(s) : String(s == null ? '' : s); },
@@ -164,6 +169,66 @@ const REAL = {
         b.textContent = 'Entrar';
         b.onclick = () => this.abrirLogin();
         barra.parentNode.insertBefore(b, barra.nextSibling);
+    },
+
+    /* ---------- CANDADO DE ENTRADA (panel publicado) ----------
+       Antes el panel abría en "muestra" con datos de ejemplo y NO pedía
+       entrar: quien recibía el enlace veía el panel. Ahora, sin sesión,
+       solo se ve la pantalla de correo y contraseña. */
+    async exigirLogin() {
+        if (this.fuente() !== 'directo') return true;
+        if (await this.token()) return true;
+        this.pantallaLogin();
+        return false;
+    },
+
+    pantallaLogin() {
+        document.documentElement.classList.add('sin-sesion');
+        if (document.getElementById('loginCaja')) return;
+        const caja = document.createElement('div');
+        caja.id = 'loginCaja';
+        caja.className = 'login--gate';
+        caja.innerHTML = `
+            <div class="login__fondo"></div>
+            <form class="login__card" autocomplete="on">
+                <div class="login__marca">BARATUSS</div>
+                <h3>Entrar al panel</h3>
+                <p>Solo administración. Escribí tu correo y contraseña.</p>
+                <input type="email" name="correo" placeholder="correo@ejemplo.com" autocomplete="username" spellcheck="false" autocapitalize="none" required>
+                <div style="position:relative">
+                    <input type="password" name="clave" placeholder="Contraseña" autocomplete="current-password" spellcheck="false" style="width:100%" required>
+                    <button type="button" class="login__ojo" aria-label="Ver contraseña" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);border:0;background:none;cursor:pointer;font-size:17px">👁</button>
+                </div>
+                <div class="login__error" hidden></div>
+                <button type="submit">Entrar</button>
+            </form>`;
+        document.body.appendChild(caja);
+        const form = caja.querySelector('form');
+        const err = caja.querySelector('.login__error');
+        const ojo = caja.querySelector('.login__ojo');
+        if (ojo) ojo.onclick = () => {
+            const c = form.querySelector('input[name=clave]');
+            c.type = c.type === 'password' ? 'text' : 'password';
+            ojo.textContent = c.type === 'password' ? '👁' : '🙈';
+        };
+        form.onsubmit = async (ev) => {
+            ev.preventDefault();
+            const btn = form.querySelector('button[type=submit]');
+            btn.disabled = true; btn.textContent = 'Entrando…';
+            err.hidden = true;
+            try {
+                const correo = String(form.correo.value || '').replace(/\s+/g, '').toLowerCase();
+                const clave = String(form.clave.value || '');
+                await this.login(correo, clave);
+                document.documentElement.classList.remove('sin-sesion');
+                location.href = location.pathname + '?datos=real';
+            } catch (e) {
+                err.hidden = false;
+                err.textContent = String(e && e.message ? e.message : 'No se pudo entrar');
+                btn.disabled = false; btn.textContent = 'Entrar';
+            }
+        };
+        try { form.correo.focus(); } catch (e) { }
     },
 
     abrirLogin() {

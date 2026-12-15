@@ -2421,7 +2421,14 @@ function bind() {
 /* ============================================================
    INIT
    ============================================================ */
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+    /* CANDADO: en el panel publicado NO se ve nada sin sesión.
+       Primero correo y contraseña; si no hay sesión, se corta acá. */
+    if (typeof REAL !== 'undefined' && REAL.exigirLogin) {
+        let hay = true;
+        try { hay = await REAL.exigirLogin(); } catch (e) { hay = false; }
+        if (!hay) return;
+    }
     /* Ningún error queda mudo: si algo falla, se ve en pantalla */
     window.addEventListener('error', (e) => {
         try { toast('⚠ ' + (e.message || 'Error de script'), true); } catch (_) { }
