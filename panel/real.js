@@ -734,9 +734,15 @@ const REAL = {
            es lo que deja el botón de anular una prueba y NO es una contingencia abierta
            (si no, la ficha queda "en contingencia", sin botones y fuera de Confirmados). */
         const CTG_CERRADA = ['resuelto', 'resuelta', 'anulada', 'prueba_anulada', 'cancelado_cliente', 'reembolso_pendiente'];
+        /* Solo las incidencias que SON contingencia. Un NO SHOW (la clienta no
+           llegó) es otro caso: va por su propio flujo y NO debe salir en
+           Contingencias ni marcar el pedido como "contingencia" (eso pintaba el
+           mensaje de «llegó con un defecto» en un no-show). */
+        const TIPOS_CTG = ['contingencia', 'contingencia_entrega', 'cancelacion_enojo', 'cambio_punto'];
+        const esCtg = (x) => !!x && TIPOS_CTG.indexOf(String(x.tipo || '').toLowerCase()) !== -1;
         const ctgAbierta = {};
         (inc || []).forEach(x => {
-            if (!x || !x.order_reference) return;
+            if (!esCtg(x) || !x.order_reference) return;
             if (CTG_CERRADA.indexOf(String(x.estado || '')) !== -1) return;
             ctgAbierta[x.order_reference] = String(x.estado || 'abierta');
         });
@@ -784,7 +790,12 @@ const REAL = {
                 });
             }
             (inc || []).filter(x => x.order_reference === o.reference).forEach(x => {
-                hist.push({
+                const esNoShow = String(x.tipo || '').toLowerCase() === 'no_show';
+                hist.push(esNoShow ? {
+                    fecha: x.creado_en, icono: '🚫',
+                    titulo: 'No show: ' + String(x.motivo || 'no se presentó'),
+                    detalle: String(x.estado || ''),
+                } : {
                     fecha: x.creado_en, icono: '⚠️',
                     titulo: 'Contingencia: ' + String(x.motivo || ''),
                     detalle: String(x.nivel_propuesto || '') + (x.nivel_aprobado ? ' · aprobado ' + x.nivel_aprobado : '') + ' · ' + String(x.estado || ''),
@@ -957,7 +968,7 @@ const REAL = {
 
         /* ---- 5. CONTINGENCIAS ← incidencias_entrega ---- */
         const ESTADO_CTG = { abierta: 'administrativa', en_proceso: 'administrativa', esperando_cliente: 'esperando_cliente', resuelto: 'resuelta', resuelta: 'resuelta', cerrada: 'resuelta' };
-        const contingencias = (inc || []).map(x => {
+        const contingencias = (inc || []).filter(esCtg).map(x => {
             const o = porReferencia[x.order_reference] || null;
             const item = o && o.items[0] ? o.items[0] : null;
             const est = ESTADO_CTG[String(x.estado || '').toLowerCase()] || 'administrativa';
