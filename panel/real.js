@@ -119,7 +119,10 @@ const REAL = {
             body: JSON.stringify({ email: correo, password: clave })
         });
         const d = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(d.error_description || d.msg || d.error || 'Correo o contraseña incorrectos');
+        if (!r.ok) {
+            const m0 = String(d.error_description || d.msg || d.error || '');
+            throw new Error(/invalid login credentials/i.test(m0) ? 'Correo o contraseña incorrectos' : (m0 || 'Correo o contraseña incorrectos'));
+        }
         this.guardarSesion(d);
         return d;
     },
