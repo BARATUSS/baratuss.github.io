@@ -180,7 +180,13 @@ const REAL = {
        solo se ve la pantalla de correo y contraseña. */
     async exigirLogin() {
         if (this.fuente() !== 'directo') return true;
-        if (await this.token()) return true;
+        /* Sin sesión guardada → se muestra el candado YA (no se espera a
+           ningún CDN ni a la red). Con sesión guardada se revalida/renueva
+           y, si ya no sirve, también se pide entrar. */
+        const s = this.sesionGuardada();
+        if (s && s.access_token) {
+            if (await this.token()) return true;
+        }
         this.pantallaLogin();
         return false;
     },
