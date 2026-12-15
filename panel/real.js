@@ -217,8 +217,8 @@ const REAL = {
             btn.disabled = true; btn.textContent = 'Entrando…';
             err.hidden = true;
             try {
-                const correo = String(form.correo.value || '').replace(/\s+/g, '').toLowerCase();
-                const clave = String(form.clave.value || '');
+                const correo = String((form.querySelector('input[name=correo]') || {}).value || '').replace(/\s+/g, '').toLowerCase();
+                const clave = String((form.querySelector('input[name=clave]') || {}).value || '');
                 await this.login(correo, clave);
                 document.documentElement.classList.remove('sin-sesion');
                 location.href = location.pathname + '?datos=real';
@@ -228,7 +228,7 @@ const REAL = {
                 btn.disabled = false; btn.textContent = 'Entrar';
             }
         };
-        try { form.correo.focus(); } catch (e) { }
+        try { (form.querySelector('input[name=correo]') || {}).focus(); } catch (e) { }
     },
 
     abrirLogin() {
@@ -267,8 +267,8 @@ const REAL = {
             const btn = form.querySelector('button[type=submit]');
             btn.disabled = true; btn.textContent = 'Entrando…';
             try {
-                const correo = String(form.correo.value || '').replace(/\s+/g, '').toLowerCase();
-                const clave = String(form.clave.value || '').replace(/^\s+|\s+$/g, '');
+                const correo = String((form.querySelector('input[name=correo]') || {}).value || '').replace(/\s+/g, '').toLowerCase();
+                const clave = String((form.querySelector('input[name=clave]') || {}).value || '').replace(/^\s+|\s+$/g, '');
                 await this.login(correo, clave);
                 caja.remove();
                 await this.cargar();
