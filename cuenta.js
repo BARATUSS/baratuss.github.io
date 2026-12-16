@@ -631,6 +631,44 @@
         toast('Datos fiscales guardados');
     }
 
+    /* ---------------- 🔴 EN VIVO (16-dic-2026) ----------------
+       Si cambia el estado del pedido o del paquete, esta pantalla se
+       actualiza sola: sin darle «Actualizar» ni recargar la página.
+       Va por Supabase Realtime (postgres_changes) y, por si el canal
+       se cae, hay un refresco cada 20 s mientras la pestaña se ve. */
+    let _rtPedidos = null, _rtTimer = null;
+    function enVivo() {
+        if (!sb || !yo) return;
+        const refrescar = () => {
+            const panel = $('p-pedidos');
+            const activo = panel && panel.classList.contains('on');
+            if (!activo) {
+                /* No está mirando Pedidos: solo se le avisa, sin marcarlo visto */
+                const nv = $('novedades');
+                if (nv) nv.innerHTML = '<div class="aviso"><b>Tu pedido cambió de estado.</b> Abrí «Pedidos» para verlo.</div>';
+                return;
+            }
+            clearTimeout(_rtTimer);
+            _rtTimer = setTimeout(() => { try { cargarPedidos(); } catch (_e) { } }, 350);
+        };
+        try {
+            if (_rtPedidos) { try { sb.removeChannel(_rtPedidos); } catch (_e) { } _rtPedidos = null; }
+            _rtPedidos = sb.channel('cuenta-pedidos-' + yo.id)
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: 'user_id=eq.' + yo.id }, refrescar)
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'despachos' }, refrescar)
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'incidencias_entrega' }, refrescar)
+                .subscribe();
+        } catch (_e) { }
+        if (!window.__rtPedidosTimer) {
+            window.__rtPedidosTimer = setInterval(() => {
+                if (document.visibilityState === 'visible') refrescar();
+            }, 20000);
+        }
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') refrescar();
+        });
+    }
+
     /* ---------------- arranque ---------------- */
     async function init() {
         if (!window.supabase || !window.supabase.createClient) {
@@ -654,6 +692,7 @@
 
         await cargarDatos();
         cargarPedidos();
+        enVivo();
         cargarFavoritos();
         cargarCupones();
         cargarFacturas();

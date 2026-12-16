@@ -123,15 +123,27 @@ async function loadProductsFromSupabase() {
     } catch (e) {
         console.log('Usando productos de respaldo:', e.message);
     }
-    // 👁️ Tiempo real: si un producto se agota (otro cliente lo compró), ocultarlo al instante
+    productosEnVivo(client);
+}
+
+/* 👁️ CATÁLOGO EN VIVO (16-dic-2026): si cambia el stock, el precio, el nombre o se
+   agrega/agota un producto en el panel, la tienda se repinta sola (sin refrescar). */
+function productosEnVivo(client) {
+    if (!client || window.__stockLiveInit) return;
+    window.__stockLiveInit = true;
+    let timer = null;
+    const recargar = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => { try { loadProductsFromSupabase(); } catch (_e) { } }, 500);
+    };
     try {
         const ch = client.channel('stock-live');
         ch.on('postgres_changes',
             { event: 'UPDATE', schema: 'public', table: 'inventory' },
             (payload) => {
-                const nuevo = payload.new;
+                const nuevo = payload.new || {};
                 const prod = products.find(p => p.id === nuevo.id);
-                if (!prod) return;
+                if (!prod) { recargar(); return; }
                 const stockAntes = prod.stock || 0;
                 const stockNuevo = Number(nuevo.stock) || 0;
                 if (stockNuevo !== stockAntes) {
@@ -145,9 +157,19 @@ async function loadProductsFromSupabase() {
                     // Si otro comprador se llevó unidades, el carrito se ajusta al stock real
                     ajustarCarritoAlStock(true);
                 }
+                // otros cambios del catálogo (precio, nombre, foto, activo…) → se recarga la lista
+                if (finalPrice(nuevo.sale_price) !== Number(prod.price) ||
+                    String(nuevo.name || '') !== String(prod.name || '') ||
+                    nuevo.active === false || nuevo.image_url !== prod.image ||
+                    String(nuevo.description || '') !== String(prod.description || '')) {
+                    recargar();
+                }
             }
-        ).subscribe();
+        ).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'inventory' }, recargar)
+         .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'inventory' }, recargar)
+         .subscribe();
     } catch (e) {
+        window.__stockLiveInit = false;
         console.log('Sin tiempo real:', e.message);
     }
 }
@@ -338,6 +360,7 @@ async function logoutUser() {
     const client = sb();
     if (client) await client.auth.signOut();
     currentUser = null;
+    try { reiniciarPedidosEnVivo(); } catch (_e) { }
     wishlist.clear();
     updateAuthUI();
     closeAllModals();
@@ -368,6 +391,7 @@ async function checkSession() {
         await loadWishlist();
     }
     updateAuthUI();
+    try { pedidosEnVivo(); } catch (_e) { }
 }
 
 // ===== PROFILE — Load =====
@@ -533,6 +557,40 @@ async function loadOrders() {
         .eq('user_id', currentUser.id)
         .order('created_at', { ascending: false });
     return data || [];
+}
+
+/* 🔴 PEDIDOS EN VIVO (16-dic-2026): si el paquete cambia de estado o el pago se
+   confirma, el modal «Mis pedidos» se repinta solo — sin recargar la página. */
+function reiniciarPedidosEnVivo() {
+    const client = sb();
+    try {
+        if (client && window.__rtPedidosCliente) client.removeChannel(window.__rtPedidosCliente);
+    } catch (_e) { }
+    window.__rtPedidosCliente = null;
+    window.__rtPedidosUid = null;
+    clearTimeout(window.__rtPedidosT);
+}
+
+function pedidosEnVivo() {
+    const client = sb();
+    if (!client || !currentUser) return;
+    const uid = currentUser.id;
+    if (window.__rtPedidosUid === uid) return;
+    reiniciarPedidosEnVivo();
+    window.__rtPedidosUid = uid;
+    const refrescar = () => {
+        const m = document.getElementById('orders-modal');
+        if (!m || !m.classList.contains('modal--open')) return;   // solo si está mirando «Mis pedidos»
+        clearTimeout(window.__rtPedidosT);
+        window.__rtPedidosT = setTimeout(() => { try { renderOrders(); } catch (_e) { } }, 300);
+    };
+    try {
+        window.__rtPedidosCliente = client.channel('pedidos-cliente-' + uid)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: 'user_id=eq.' + uid }, refrescar)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'despachos' }, refrescar)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'incidencias_entrega' }, refrescar)
+            .subscribe();
+    } catch (_e) { window.__rtPedidosUid = null; }
 }
 
 // ===== WISHLIST — Add/Remove =====
@@ -2056,6 +2114,7 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
     await loadProfile();
     await loadWishlist();
     updateAuthUI();
+    try { pedidosEnVivo(); } catch (_e) { }
     closeAllModals();
     if (continuarCheckoutTrasLogin) {
         continuarCheckoutTrasLogin = false;
@@ -2486,6 +2545,8 @@ function setupPasswordRecovery() {
             /* «Ya tenés una entrega»: la sesión puede llegar DESPUÉS de pintar el
                checkout; si no se reintenta acá, la clienta con cuenta no la ve. */
             try { if (typeof sugerirMiEntrega === 'function') setTimeout(sugerirMiEntrega, 200); } catch (_e) {}
+            /* En vivo: al entrar la sesión, se engancha el canal de pedidos */
+            try { setTimeout(() => { try { if (event === 'SIGNED_OUT') reiniciarPedidosEnVivo(); else pedidosEnVivo(); } catch (_e) {} }, 500); } catch (_e) {}
         }
     });
 

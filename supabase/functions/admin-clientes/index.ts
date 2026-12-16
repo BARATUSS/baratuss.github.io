@@ -121,15 +121,41 @@ Deno.serve(async (req) => {
       return json({ ok: false, error: 'es_administradora', mensaje: 'Esa es una cuenta de administración: no se puede eliminar.' }, 403);
     }
     const { data: perfilObjetivo } = await admin.from('profiles')
-      .select('is_admin,email').eq('id', usuario.id).maybeSingle();
+      .select('is_admin,email,phone').eq('id', usuario.id).maybeSingle();
     if (perfilObjetivo?.is_admin) {
       return json({ ok: false, error: 'es_administradora', mensaje: 'Esa es una cuenta de administración: no se puede eliminar.' }, 403);
     }
 
-    const { error: eDel } = await admin.auth.admin.deleteUser(usuario.id);
-    if (eDel) return json({ ok: false, error: eDel.message }, 400);
+    /* Antes de borrar el usuario de auth hay que soltar lo que depende de él:
+       las FK de profiles/orders/wishlists hacia auth.users NO tienen cascada y
+       deleteUser fallaba («Database error deleting user»). Era lo que pasaba
+       al intentar borrar a Vanessa. */
+    const telPerfil = String((perfilObjetivo as any)?.phone || (usuario.user_metadata && usuario.user_metadata.phone) || '')
+      .replace(/\D/g, '');
 
-    await admin.from('profiles').delete().eq('id', usuario.id);
+    // 1) Pedidos: se conservan (historial), solo se desenganchan de la cuenta
+    await admin.from('orders').update({ user_id: null }).eq('user_id', usuario.id);
+    // 2) Cosas personales: se borran
+    await admin.from('wishlists').delete().eq('user_id', usuario.id);
+    await admin.from('encuestas_perfil').delete().eq('user_id', usuario.id);
+    // 3) Datos de verificación: se sueltan del usuario
+    await admin.from('verif_datos').update({ cliente_id: null }).eq('cliente_id', usuario.id);
+    // 4) Perfil ANTES que el usuario de auth (profiles_id_fkey no tiene ON DELETE CASCADE)
+    const { error: ePerf } = await admin.from('profiles').delete().eq('id', usuario.id);
+    if (ePerf) return json({ ok: false, error: ePerf.message, mensaje: 'No se pudo borrar el perfil: ' + ePerf.message }, 400);
+    // 5) Usuario de auth
+    const { error: eDel } = await admin.auth.admin.deleteUser(usuario.id);
+    if (eDel) return json({ ok: false, error: eDel.message, mensaje: 'No se pudo borrar la cuenta: ' + eDel.message }, 400);
+    // 6) Que el correo y el teléfono queden libres para registrarse de nuevo
+    if (correoObjetivo) {
+      await admin.from('verif_datos').delete().ilike('dato', correoObjetivo);
+      await admin.from('verif_codigos').delete().ilike('dato', correoObjetivo);
+    }
+    if (telPerfil.length >= 8) {
+      const ultimos8 = telPerfil.slice(-8);
+      await admin.from('verif_datos').delete().eq('tipo', 'telefono').like('dato', '%' + ultimos8);
+      await admin.from('verif_codigos').delete().like('dato', '%' + ultimos8);
+    }
 
     return json({ ok: true, eliminado: correoObjetivo, id: usuario.id });
   }
