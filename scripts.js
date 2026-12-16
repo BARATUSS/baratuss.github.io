@@ -3128,6 +3128,23 @@ const HEADERS_PAGOS = {
     'Authorization': 'Bearer ' + SUPABASE_ANON_KEY
 };
 
+/* 🔐 VERIFICAR CÓDIGOS CON LA SESIÓN DE LA CUENTA
+   Las edge functions verificar-codigo-wa / verificar-codigo-correo usan el
+   token de la SESIÓN (header Authorization) para saber a QUÉ cuenta marcarle
+   el teléfono/correo como verificado. Si se manda el token anónimo (HEADERS_PAGOS),
+   la base responde ok pero el perfil queda en 'pendiente' y el pedido se bloquea.
+   Este helper manda el token de la sesión si existe; si no hay sesión (invitado
+   en el checkout), cae al anónimo como antes. */
+async function headersVerif() {
+    let tok = null;
+    try { tok = await sesionDeCuenta(); } catch (_e) { }
+    return {
+        'Content-Type': 'application/json',
+        'apikey': SUPABASE_ANON_KEY,
+        'Authorization': 'Bearer ' + (tok || SUPABASE_ANON_KEY)
+    };
+}
+
 // ===== 🎁 10% DE BIENVENIDA (display) — 24-sep-2026 =====
 // REGLA (30-sep-2026): el 10% de bienvenida YA NO se aplica solo. Ahora se entrega
 // únicamente como CUPÓN (código BIENXXXXXX que se manda por WhatsApp al CREAR la
@@ -3341,7 +3358,7 @@ async function regConfirmarCorreoTarget(emailInputId, codigoId, confirmarId, msg
     btn.disabled = true;
     try {
         const r = await fetchLimite(VERIF_CORREO_CONFIRMAR_URL, {
-            method: 'POST', headers: HEADERS_PAGOS,
+            method: 'POST', headers: await headersVerif(),
             body: JSON.stringify({ correo, codigo })
         }, 12000);
         const d = await r.json().catch(() => ({}));
@@ -3975,7 +3992,7 @@ async function confirmarCodigoCorreo() {
     btn.disabled = true;
     try {
         const r = await fetch(VERIF_CORREO_CONFIRMAR_URL, {
-            method: 'POST', headers: HEADERS_PAGOS,
+            method: 'POST', headers: await headersVerif(),
             body: JSON.stringify({ correo, codigo })
         });
         const d = await r.json().catch(() => ({}));
