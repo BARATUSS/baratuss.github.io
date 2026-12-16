@@ -279,6 +279,19 @@ serve(async (req) => {
         const esCupon = !!(val && val.ok === true);
         const cuponConError = !!(val && val.ok === false && String(val.motivo || '') !== 'no_existe');
         if (esCupon) {
+          /* 🔐 Un cupón personal (tiene dueño) solo lo usa su dueño. */
+          const { data: cupFila } = await supabase
+            .from('cupones').select('user_id, cliente_telefono').eq('codigo', String(val.codigo || codigoUnico).toUpperCase()).maybeSingle();
+          const uidCup = await usuarioDeToken(String(sesionToken || '').trim());
+          const telCup = String((cupFila as any)?.cliente_telefono || '').replace(/\D/g, '');
+          const esPersonalCup = !!((cupFila as any)?.user_id || telCup);
+          if (esPersonalCup) {
+            const mismoTelCup = telCup && (telVerif || customerPhone) && telCup.slice(-8) === String(telVerif || customerPhone).replace(/\D/g, '').slice(-8);
+            const mismoUserCup = uidCup && String((cupFila as any)?.user_id || '') === uidCup;
+            if (!mismoTelCup && !mismoUserCup) {
+              return new Response(JSON.stringify({ error: 'Ese cupón es de otra persona 🎟️ · con tu cuenta elegí uno de tus cupones.', motivo: 'no_corresponde' }), { status: 409, headers: corsHeaders });
+            }
+          }
           descuentoCupon = Number(val.descuento || 0);
           cuponAplicado = String(val.codigo || codigoUnico).toUpperCase();
           if (descuentoCupon > subtotalProductos) descuentoCupon = subtotalProductos;  // nunca menos que $0
@@ -291,20 +304,26 @@ serve(async (req) => {
           return new Response(JSON.stringify({ error: msg, motivo: val.motivo }), { status: 400, headers: corsHeaders });
         } else {
           // no_existe → probar como CÓDIGO DE AMIGA (referido)
+          //   · Las dos ganan: quien lo usa tiene 10% (tope $5) en su primera
+          //     compra, y la amiga recibe su cupón de 10% al aprobarse el pago.
+          //   · Vale para invitada y para clienta con cuenta (no se usa el propio).
           const userId = await usuarioDeToken(String(sesionToken || '').trim());
-          if (!userId) {
-            return new Response(JSON.stringify({ error: 'Para usar el código de una amiga necesitás entrar a tu cuenta (o crearte una) 💛', motivo: 'requiere_cuenta' }), { status: 409, headers: corsHeaders });
-          }
           const { data: duenio } = await supabase.from('profiles').select('id, name').eq('codigo_referido', codigoUnico).maybeSingle();
           if (!duenio) {
             return new Response(JSON.stringify({ error: 'Ese código no existe, revisalo 🔍', motivo: 'codigo_invalido' }), { status: 409, headers: corsHeaders });
           }
-          if (String(duenio.id) === String(userId)) {
+          if (userId && String(duenio.id) === String(userId)) {
             return new Response(JSON.stringify({ error: 'No podés usar tu propio código 😊', motivo: 'codigo_propio' }), { status: 409, headers: corsHeaders });
           }
-          const { count: previos } = await supabase.from('orders').select('id', { count: 'exact', head: true })
-            .or(`user_id.eq.${userId},customer_phone.eq.${telVerif || customerPhone}`);
-          if ((previos || 0) > 0) {
+          const telCompra = telVerif || customerPhone || '';
+          const { count: previosTel } = await supabase.from('orders').select('id', { count: 'exact', head: true })
+            .eq('customer_phone', telCompra);
+          let previosCuenta = 0;
+          if (userId) {
+            const { count } = await supabase.from('orders').select('id', { count: 'exact', head: true }).eq('user_id', userId);
+            previosCuenta = count || 0;
+          }
+          if ((previosTel || 0) > 0 || previosCuenta > 0) {
             return new Response(JSON.stringify({ error: 'El descuento por referido es solo para la primera compra 💛', motivo: 'no_es_primera_compra' }), { status: 409, headers: corsHeaders });
           }
           referidoAplicado = codigoUnico;

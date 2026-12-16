@@ -90,15 +90,25 @@ Deno.serve(async (req) => {
         }
       } catch (_e) { /* seguimos con referido */ }
 
-      // Código de amiga: 10% con tope $5, SOLO para invitadas (sin cuenta).
-      // Con cuenta se usan los cupones del perfil (desplegable); lo exige crear-pedido.
+      // Código de amiga: 10% con tope $5. «Las dos ganan»: quien lo escribe
+      // tiene 10% en su primera compra y la amiga recibe su cupón de 10%.
+      // Vale para invitada y para clienta con cuenta (no se usa el código propio).
       if (b.sesion_token) {
         try {
           const rq = await fetch(SUPABASE_URL + '/auth/v1/user', {
             headers: { apikey: SERVICE_KEY, Authorization: 'Bearer ' + String(b.sesion_token) },
           });
           if (rq.ok) {
-            return json({ ok: false, motivo: 'referido_solo_invitada', mensaje: 'Con tu cuenta usá los cupones de tu perfil 🎟️ (el código de amiga es solo para invitadas).' });
+            const yo = await rq.json().catch(() => null);
+            const { data: perfilPropio } = await supabase.from('profiles')
+              .select('id').eq('id', (yo as any)?.id || '').maybeSingle();
+            if (perfilPropio && String((perfilPropio as any).id) === String((yo as any)?.id)) {
+              const { data: duenio } = await supabase.from('profiles')
+                .select('id').eq('codigo_referido', codigo).maybeSingle();
+              if (duenio && String((duenio as any).id) === String((yo as any)?.id)) {
+                return json({ ok: false, motivo: 'codigo_propio', mensaje: 'No podés usar tu propio código 😊' });
+              }
+            }
           }
         } catch (_e) { /* seguimos */ }
       }

@@ -3103,29 +3103,36 @@ function descuentoCodigo(baseTotal) {
 function codigoEnviado() {
     // Primero el código de amiga (si lo puso), después el cupón elegido en la lista
     const ref = $('ref-amiga-codigo');
-    if (ref && ref.value && ref.value.trim() && !esInvitadoCheckout()) return ref.value.trim().toUpperCase().replace(/[^A-Z0-9._-]/g, '');
+    if (ref && ref.value && ref.value.trim()) return ref.value.trim().toUpperCase().replace(/[^A-Z0-9._-]/g, '');
     const sel = $('cupon-select');
     return (sel && sel.value ? sel.value.trim().toUpperCase() : null);
 }
 
-/* 🔐 ¿Quién compra? (16-dic-2026)
-   · Invitada (sin sesión): escribe cupones o códigos de amiga (sección de texto).
-   · Con sesión (logueada o recién entró): SOLO el desplegable de sus cupones
-     del perfil; no puede escribir códigos. Esa regla también la exige el
-     servidor: crear-pedido rechaza el código de referido de quien ya tiene cuenta. */
+/* 🔐 ¿Qué puede escribir cada quien? (16-dic-2026, corregido)
+   · CUPÓN (descuento propio): solo el desplegable de sus cupones si tiene sesión.
+     La invitada NO ve la lista (no tiene cupones), escribe un código si le dieron uno.
+   · CÓDIGO DE AMIGA (referido): SIEMPRE se puede escribir — con cuenta o como
+     invitada — porque «las dos ganan 10%»: quien lo usa tiene 10% en su primera
+     compra y la amiga recibe su cupón de 10%. Lo exige el servidor (crear-pedido,
+     wompi-checkout y cupones/cotizar). */
 function esInvitadoCheckout() {
     return !currentUser;
 }
 
 function pintarCuponSegunSesion() {
+    /* El bloque para escribir código de amiga queda SIEMPRE visible.
+       Con sesión, la leyenda aclara que el campo es SOLO para el usuario de una
+       amiga (los cupones propios van en el desplegable de arriba). */
     const wrap = $('ref-amiga-wrap');
     const solo = $('cupon-solo-lista');
+    const tit = $('ref-amiga-titulo');
     const invitado = esInvitadoCheckout();
-    if (wrap) wrap.style.display = invitado ? '' : 'none';
+    if (wrap) wrap.style.display = '';
     if (solo) solo.style.display = invitado ? 'none' : '';
-    if (!invitado) {
-        const inp = $('ref-amiga-codigo');
-        if (inp) inp.value = '';
+    if (tit) {
+        tit.innerHTML = invitado
+            ? '…o escribí un código <span style="font-weight:400;color:#b3a5a2;">(cupón o el de tu amiga)</span>'
+            : '🎁 ¿Te recomendó una amiga? Escribí <b>su usuario</b> <span style="font-weight:400;color:#b3a5a2;">(las dos ganan 10%)</span>';
     }
 }
 
@@ -3170,10 +3177,10 @@ async function aplicarReferido() {
 function initRefAmiga() {
     const inp = $('ref-amiga-codigo');
     if (!inp) return;
-    // El código que dejó en la encuesta al crear la cuenta viene puesto (solo invitada)
+    // El código que dejó en la encuesta al crear la cuenta viene puesto
     try {
         const guardado = localStorage.getItem('baratuss_referido');
-        if (guardado && !inp.value && esInvitadoCheckout()) inp.value = guardado;
+        if (guardado && !inp.value) inp.value = guardado;
     } catch (e) { }
     // Enter aplica, sin esperar el botón
     inp.addEventListener('keydown', (ev) => {

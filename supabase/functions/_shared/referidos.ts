@@ -18,7 +18,9 @@ export async function premiarReferidor(codigoReferido: string, refPedido: string
       .select('id, name, phone, email')
       .eq('codigo_referido', codigoReferido.toUpperCase())
       .maybeSingle();
-    if (!duenio || !duenio.phone) return;   // sin teléfono no hay a quién avisar
+    /* Si la amiga no tiene teléfono igual recibe su cupón: su cuenta lo tiene en
+       «Mis cupones» (user_id). Antes se cortaba acá y se perdía el premio. */
+    if (!duenio?.id) return;
 
     // 2) Idempotente: un solo premio por pedido.
     const { data: ya } = await supabase.from('orders')
@@ -32,7 +34,7 @@ export async function premiarReferidor(codigoReferido: string, refPedido: string
       codigo: codigoPremio,
       valor: PORCENTAJE,
       tope: TOPE,
-      cliente_telefono: normalizarTel(duenio.phone),
+      cliente_telefono: duenio.phone ? normalizarTel(duenio.phone) : null,
       cliente_email: duenio.email || null,
       user_id: duenio.id,
       expira_en: expira,
@@ -49,7 +51,9 @@ export async function premiarReferidor(codigoReferido: string, refPedido: string
       + 'Te regalamos tu *Cupón de amiga*: *10% de descuento*.\n\n'
       + 'Ya está guardado en tu cuenta, en *Mis cupones*. Cuando compres, solo elegís «Cupón de amiga» y se aplica solo.\n\n'
       + '⏰ Vale ' + DIAS_VALIDEZ + ' días · tope $' + TOPE + ' · un solo uso.';
-    await enviarTexto(normalizarTel(duenio.phone), texto, 'PREMIO_REFERIDO');
+    if (duenio.phone) {
+      await enviarTexto(normalizarTel(duenio.phone), texto, 'PREMIO_REFERIDO');
+    }
   } catch (e) {
     console.log('premio referido: excepción', String(e));
   }

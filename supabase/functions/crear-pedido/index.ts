@@ -359,26 +359,30 @@ Deno.serve(async (req) => {
       }, 409);
     } else {
       // no_existe → probar como CÓDIGO DE AMIGA (referido)
-      //   · El código de amiga es SOLO para invitadas (quien compra sin cuenta).
-      //     La clienta con cuenta usa los cupones de su perfil (desplegable).
       //   · 10% sobre productos, tope $5, solo PRIMERA compra, no se acumula.
+      //   · Puede usarlo la invitada y también la clienta con cuenta: la que
+      //     escribe el código de su amiga GANA 10%, y la amiga GANA su cupón
+      //     de 10% (premiarReferidor). «Las dos ganan».
+      //   · No se puede usar el propio código.
       const userId = await usuarioDeToken(String(b.sesion_token || '').trim());
-      if (userId) {
-        return json({
-          ok: false,
-          error: 'Con tu cuenta usá los cupones de tu perfil 🎟️ (el código de amiga es solo para comprar como invitada).',
-          motivo: 'referido_solo_invitada',
-        }, 409);
-      }
       const { data: duenio } = await supabase
         .from('profiles').select('id, name').eq('codigo_referido', codigoUnico).maybeSingle();
       if (!duenio) {
         return json({ ok: false, error: 'Ese código no existe, revisalo 🔍', motivo: 'codigo_invalido' }, 409);
       }
-      const { count: previos } = await supabase
+      if (userId && String(duenio.id) === String(userId)) {
+        return json({ ok: false, error: 'No podés usar tu propio código 😊', motivo: 'codigo_propio' }, 409);
+      }
+      const { count: previosTel } = await supabase
         .from('orders').select('id', { count: 'exact', head: true })
         .eq('customer_phone', telefono);
-      if ((previos || 0) > 0) {
+      let previosCuenta = 0;
+      if (userId) {
+        const { count } = await supabase
+          .from('orders').select('id', { count: 'exact', head: true }).eq('user_id', userId);
+        previosCuenta = count || 0;
+      }
+      if ((previosTel || 0) > 0 || previosCuenta > 0) {
         return json({
           ok: false,
           error: 'El descuento por referido es solo para la primera compra 💛',
