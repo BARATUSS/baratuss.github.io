@@ -14,7 +14,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-    <link rel="stylesheet" href="styles.css?v=20261208hora">
+    <link rel="stylesheet" href="styles.css?v=20261216micuenta">
     <style id="checkout-steps-css">
     /* ===== Checkout progresivo en 10 pasos (24-sep-2026) ===== */
     .checkout-help { text-align:right; margin:0 0 8px; }
@@ -144,6 +144,7 @@
                     <li><a href="#tienda" class="nav__link">Tienda</a></li>
                     <li><a href="#nosotros" class="nav__link">Nosotros</a></li>
                     <li><a href="#contacto" class="nav__link">Contacto</a></li>
+                    <li><a href="cuenta.html" class="nav__link nav__link--cuenta" id="nav-cuenta"><i class="fas fa-user-circle"></i> Mi cuenta</a></li>
                 </ul>
             </nav>
             <div class="header__actions">
@@ -174,13 +175,20 @@
     </div>
     <div class="user-menu__logged" id="user-logged" style="display:none;">
         <div class="user-menu__greeting" id="user-greeting">¡Hola!</div>
-        <a href="#" class="user-menu__item" id="open-profile"><i class="fas fa-id-card"></i> Mi perfil</a>
-        <a href="#" class="user-menu__item" id="open-orders"><i class="fas fa-box"></i> Mis pedidos</a>
-        <a href="#" class="user-menu__item" id="open-wishlist-menu"><i class="fas fa-heart"></i> Mis favoritos</a>
-        <a href="cuenta.html" class="user-menu__item"><i class="fas fa-user-circle"></i> Mi cuenta (pedidos, cupones, facturas)</a>
+        <a href="cuenta.html" class="user-menu__item user-menu__item--cta"><i class="fas fa-user-circle"></i> <b>Mi cuenta</b></a>
+        <a href="cuenta.html#datos" class="user-menu__item"><i class="fas fa-id-card"></i> Mi perfil</a>
+        <a href="cuenta.html#pedidos" class="user-menu__item"><i class="fas fa-box"></i> Mis pedidos</a>
+        <a href="cuenta.html#cupones" class="user-menu__item"><i class="fas fa-ticket-alt"></i> Mis cupones</a>
+        <a href="cuenta.html#comprobantes" class="user-menu__item"><i class="fas fa-receipt"></i> Comprobantes de compra</a>
+        <a href="cuenta.html#facturas" class="user-menu__item"><i class="fas fa-file-invoice"></i> Mis facturas</a>
+        <a href="cuenta.html#favoritos" class="user-menu__item"><i class="fas fa-heart"></i> Mis favoritos</a>
         <hr class="user-menu__divider">
         <a href="#" class="user-menu__item user-menu__item--danger" id="logout-btn"><i class="fas fa-sign-out-alt"></i> Cerrar sesión</a>
     </div>
+    <!-- anclas ocultas: los modales viejos de la tienda siguen enganchados a estos ids -->
+    <span id="open-profile" style="display:none"></span>
+    <span id="open-orders" style="display:none"></span>
+    <span id="open-wishlist-menu" style="display:none"></span>
 </div>
 
 <!-- ========== HERO ========== -->
@@ -1460,7 +1468,7 @@
 
 <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="scripts.js?v=20261216wa"></script>
+<script src="scripts.js?v=20261216micuenta"></script>
 <script src="verificacion-cuenta.js?v=20261216reg"></script>
 <script src="registro-pasos.js?v=20261216reg"></script>
 </body>

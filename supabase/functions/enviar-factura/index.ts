@@ -665,13 +665,14 @@ function resumenWhatsApp(o: Record<string, any>): string {
 // su propio "quién" (customer_email / customer_phone). Devuelve los pedidos con
 // el campo `factura_medio` ya resuelto para que el bucle principal sepa a dónde.
 async function pendientes() {
-  // ⚠️ REGLA DE CINDY (23-sep-2026) sobre CUÁNDO se manda la factura:
-  //    💳 Tarjeta  → SOLO cuando el pago YA CAYÓ (payment_status = 'pagado'/'aprobado')
-  //    💵 Efectivo → SOLO cuando el pedido se marca ENTREGADO (status = 'entregado')
-  //    NUNCA antes. Esta condición es la ÚNICA fuente de verdad del envío.
+  // ⚠️ REGLA DE CINDY (16-dic-2026) sobre CUÁNDO se manda la factura:
+  //    📄 La factura se emite SOLO cuando el pedido se marca ENTREGADO
+  //    (status = 'entregado'), sea tarjeta, efectivo o transferencia.
+  //    Antes de eso solo hay «comprobante de compra» (el pedido).
+  //    NUNCA antes de entregar. Esta condición es la ÚNICA fuente de verdad.
   const sel = 'reference,customer_name,customer_phone,customer_email,factura_tipo,factura_nombre,factura_nit,factura_nrc,factura_giro,factura_direccion,total,items,delivery_point,created_at,status';
   const cuando = 'factura_enviada_en=is.null&factura_tipo=neq.ninguna'
-    + '&or=(and(payment_method.eq.tarjeta,payment_status.in.(pagado,aprobado)),status.eq.entregado)'
+    + '&status=eq.entregado'
     + '&order=created_at.asc&limit=20';
 
   const leer = async (filtro: string) => {

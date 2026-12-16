@@ -82,7 +82,7 @@ header.cuenta{position:sticky;top:0;z-index:20;background:rgba(253,250,249,.92);
 <div class="wrap">
   <div class="hero">
     <h1 id="hola">Mi cuenta</h1>
-    <p id="holaSub">Tus pedidos, favoritos, cupones y facturas en un solo lugar.</p>
+    <p id="holaSub">Tu perfil, pedidos, cupones, comprobantes y facturas en un solo lugar.</p>
   </div>
 
   <div id="sinSesion" class="center" hidden>
@@ -95,11 +95,12 @@ header.cuenta{position:sticky;top:0;z-index:20;background:rgba(253,250,249,.92);
     <div id="novedades"></div>
 
     <div class="tabs" id="tabs">
-      <button class="tab on" data-tab="pedidos">Mis pedidos<span id="bPedidos"></span></button>
-      <button class="tab" data-tab="favoritos">Favoritos<span id="bFav"></span></button>
-      <button class="tab" data-tab="cupones">Cupones<span id="bCup"></span></button>
-      <button class="tab" data-tab="facturas">Mis facturas</button>
-      <button class="tab" data-tab="datos">Mis datos</button>
+      <button class="tab on" data-tab="pedidos">📦 Mis pedidos<span id="bPedidos"></span></button>
+      <button class="tab" data-tab="cupones">🎟️ Mis cupones<span id="bCup"></span></button>
+      <button class="tab" data-tab="comprobantes">🧾 Comprobantes de compra</button>
+      <button class="tab" data-tab="facturas">📄 Facturas</button>
+      <button class="tab" data-tab="favoritos">❤️ Favoritos<span id="bFav"></span></button>
+      <button class="tab" data-tab="datos">👤 Mi perfil</button>
     </div>
 
     <section class="panel on" id="p-pedidos"><div id="listaPedidos" class="empty">Cargando…</div></section>
@@ -114,7 +115,17 @@ header.cuenta{position:sticky;top:0;z-index:20;background:rgba(253,250,249,.92);
       <div id="listaCupones" class="empty">Cargando…</div>
     </section>
 
+    <section class="panel" id="p-comprobantes">
+      <div class="aviso" style="background:#f4f0ff;border-color:#dcd2ff;color:#4a3b7a;">
+        🧾 <b>Comprobantes de compra.</b> Aquí están las compras que hiciste. La <b>factura</b> se emite recién cuando tu pedido se entrega (ver pestaña «Facturas»).
+      </div>
+      <div id="listaComprobantes" class="empty">Cargando…</div>
+    </section>
+
     <section class="panel" id="p-facturas">
+      <div class="aviso" style="background:#eefaf3;border-color:#c9ecd7;color:#1e6b45;">
+        📄 <b>Facturas.</b> Solo se emite factura de los pedidos ya <b>entregados</b>. Mientras tanto, tu compra está en «Comprobantes de compra».
+      </div>
       <div id="listaFacturas" class="empty">Cargando…</div>
 
       <!-- 🏢 COMPROBANTE DE CRÉDITO FISCAL — formulario tal como lo pidió Cindy -->
@@ -197,7 +208,7 @@ header.cuenta{position:sticky;top:0;z-index:20;background:rgba(253,250,249,.92);
 <div class="toast" id="toast"></div>
 
 <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
-<script src="cuenta.js?v=20261216vivo2"></script>
-<script src="verificacion-cuenta.js?v=20261216vivo2"></script>
+<script src="cuenta.js?v=20261216micuenta"></script>
+<script src="verificacion-cuenta.js?v=20261216micuenta"></script>
 </body>
 </html>

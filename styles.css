@@ -70,6 +70,16 @@ ul { list-style: none; }
 }
 .nav__link:hover, .nav__link.active { color: var(--black); }
 .nav__link:hover::after, .nav__link.active::after { width: 100%; }
+/* 🧑 «Mi cuenta»: la pestaña visible de la clienta en la barra principal */
+.nav__link--cuenta {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 7px 14px; border-radius: 999px;
+    background: var(--accent, #ff9686); color: #fff !important;
+    font-weight: 700;
+}
+.nav__link--cuenta i { font-size: .95em; }
+.nav__link--cuenta::after { display: none; }
+.nav__link--cuenta:hover { filter: brightness(1.05); color: #fff !important; }
 
 .header__actions { display: flex; align-items: center; gap: 12px; }
 .cart-btn {
@@ -1061,6 +1071,8 @@ ul { list-style: none; }
 .user-menu__item:hover { background: var(--gray-50); color: var(--accent); }
 .user-menu__item i { width: 18px; text-align: center; }
 .user-menu__item--danger:hover { color: #e74c3c; }
+.user-menu__item--cta { font-weight: 700; color: var(--black); background: #fff6f4; border-bottom: 1px solid var(--gray-100); }
+.user-menu__item--cta:hover { background: #ffede9; color: var(--accent); }
 .user-menu__divider { border: none; border-top: 1px solid var(--gray-100); margin: 4px 0; }
 
 /* ========== MODALS ========== */

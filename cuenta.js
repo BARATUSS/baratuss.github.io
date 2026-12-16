@@ -467,6 +467,48 @@
         if (b) b.innerHTML = libres ? `<span class="badge">${libres}</span>` : '';
     }
 
+    /* ---------------- comprobantes de compra ---------------- */
+    /* Toda compra es un «comprobante de compra». La FACTURA se emite recién
+       cuando el pedido se entrega (regla del negocio). */
+    async function cargarComprobantes() {
+        const cont = $('listaComprobantes');
+        if (!cont) return;
+        const { data, error } = await sb.from('orders')
+            .select('id,reference,total,status,payment_status,payment_method,created_at,delivery_point,delivery_type,items,factura_numero')
+            .eq('user_id', yo.id)
+            .order('created_at', { ascending: false })
+            .limit(60);
+        if (error) { cont.innerHTML = `<div class="empty">No se pudieron cargar tus comprobantes.</div>`; return; }
+        if (!data || !data.length) { cont.innerHTML = `<div class="empty">Todavía no tenés comprobantes de compra.</div>`; return; }
+        const refs = data.map(o => o.reference);
+        const { data: dsp } = await sb.from('despachos')
+            .select('order_reference,estado_logistico,updated_at').in('order_reference', refs);
+        const dspPorRef = {};
+        (dsp || []).forEach(d => { if (!dspPorRef[d.order_reference] || new Date(d.updated_at) > new Date(dspPorRef[d.order_reference].updated_at)) dspPorRef[d.order_reference] = d; });
+        cont.innerHTML = data.map(o => {
+            const est = String((dspPorRef[o.reference] && dspPorRef[o.reference].estado_logistico) || o.status || '');
+            const entregado = /entregado/i.test(est);
+            let items = [];
+            try { items = typeof o.items === 'string' ? JSON.parse(o.items) : (o.items || []); } catch (e) { items = []; }
+            const lista = (items || []).slice(0, 6).map(it => {
+                const nom = it.name || it.nombre || ('Producto ' + (it.id || ''));
+                const qty = it.qty || it.cantidad || 1;
+                return `<li><span>${esc(nom)} ×${qty}</span></li>`;
+            }).join('');
+            return `<div class="card">
+                <div class="card__top">
+                    <div>
+                        <div class="card__ref">${esc(o.reference)} ${entregado ? '<span class="chip chip--ok">entregado</span>' : ''}</div>
+                        <div class="card__fecha">${fmtFecha(o.created_at)}${o.delivery_point ? ' · ' + esc(o.delivery_point) : ''}</div>
+                    </div>
+                    <div class="card__total">${money(o.total)}</div>
+                </div>
+                ${lista ? `<ul class="card__items">${lista}</ul>` : ''}
+                <div class="mini" style="margin-top:8px;">${entregado ? '📄 Tu factura ya está disponible en «Facturas».' : '🧾 Comprobante de compra · la factura se emite al entregar el pedido.'}</div>
+            </div>`;
+        }).join('');
+    }
+
     /* ---------------- facturas ---------------- */
     async function cargarFacturas() {
         const cont = $('listaFacturas');
@@ -478,7 +520,7 @@
             .order('fecha_emision', { ascending: false })
             .limit(40);
         if (error) { cont.innerHTML = `<div class="empty">No se pudieron cargar tus facturas.</div>`; return; }
-        if (!data || !data.length) { cont.innerHTML = `<div class="empty">Todavía no tenés facturas emitidas.</div>`; return; }
+        if (!data || !data.length) { cont.innerHTML = `<div class="empty">Todavía no tenés facturas emitidas.<br><span class="mini">La factura se emite cuando tu pedido se entrega.</span></div>`; return; }
         cont.innerHTML = data.map(f => `<div class="card">
             <div class="card__top">
                 <div>
@@ -708,6 +750,7 @@
         enVivo();
         cargarFavoritos();
         cargarCupones();
+        cargarComprobantes();
         cargarFacturas();
         if ($('ccfToggle')) {
             $('ccfToggle').addEventListener('click', () => {
@@ -718,6 +761,25 @@
             });
         }
         if ($('ccfGuardar')) $('ccfGuardar').addEventListener('click', guardarCCF);
+
+        /* Si entró con #cupones, #facturas… abre esa pestaña */
+        const h = (location.hash || '').replace('#', '');
+        if (h) abrirTab(h);
+        window.addEventListener('hashchange', () => abrirTab((location.hash || '').replace('#', '')));
+    }
+
+    /* ---------------- pestaña por hash (#cupones, #facturas…) ---------------- */
+    const TABS = ['pedidos', 'cupones', 'comprobantes', 'facturas', 'favoritos', 'datos'];
+    function abrirTab(id) {
+        if (!id || TABS.indexOf(id) === -1) return;
+        document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.getAttribute('data-tab') === id));
+        document.querySelectorAll('.panel').forEach(p => p.classList.toggle('on', p.id === 'p-' + id));
+        if (id === 'pedidos') { const n = $('novedades'); if (n) n.innerHTML = ''; cargarPedidos(); }
+        if (id === 'favoritos') cargarFavoritos();
+        if (id === 'cupones') cargarCupones();
+        if (id === 'comprobantes') cargarComprobantes();
+        if (id === 'facturas') cargarFacturas();
+        if (id === 'datos') cargarDatos();
     }
 
     document.addEventListener('click', (ev) => {
@@ -729,6 +791,7 @@
             if (id === 'pedidos') { $('novedades').innerHTML = ''; cargarPedidos(); }
             if (id === 'favoritos') cargarFavoritos();
             if (id === 'cupones') cargarCupones();
+            if (id === 'comprobantes') cargarComprobantes();
             if (id === 'facturas') cargarFacturas();
             if (id === 'datos') cargarDatos();
             return;
