@@ -266,7 +266,7 @@ async function enlaceWompi(ref: string, monto: number): Promise<string | null> {
     const p = await fetch('https://api.wompi.sv/EnlacePago', {
       method: 'POST', headers: { 'authorization': 'Bearer ' + t.access_token, 'content-type': 'application/json' },
       body: JSON.stringify({
-        identificadorEnlaceComercio: ref + '-R' + Date.now().toString().slice(-4),
+        identificadorEnlaceComercio: ref,
         monto: Math.round(monto * 100) / 100,
         nombreProducto: 'BARATUSS - Pedido online',
         formaPago: { permitirTarjetaCreditoDebido: true, permitirPagoConPuntoAgricola: true, permitirPagoEnCuotasAgricola: false },

@@ -448,7 +448,10 @@ serve(async (req) => {
     // ===== WEBHOOK =====
     if (req.method === 'POST' && path === '/webhook') {
       const p = await req.json();
-      const ref = p.enlacePago?.identificadorEnlaceComercio;
+      // El identificador del enlace puede traer sufijo de reintento ("REF-R1234")
+      // de versiones anteriores — lo normalizamos a la referencia real del pedido.
+      const refCrudo = String(p.enlacePago?.identificadorEnlaceComercio || '');
+      const ref = refCrudo.replace(/-R\d+$/, '');
       const aprobado = p.esAprobada === 'true';
       if (ref) {
         const { data: order } = await supabase.from('orders').select('items, stock_reservado').eq('reference', ref).single();
