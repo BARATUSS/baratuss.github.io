@@ -328,6 +328,25 @@ Deno.serve(async (req) => {
     const cuponConError = !!(r && r.ok === false && String(r.motivo || '') !== 'no_existe');
 
     if (esCupon) {
+      /* 🔐 Un cupón personal (tiene dueño) solo lo usa su dueño: la cuenta dueña
+         o, si es de invitada, el mismo teléfono. El desplegable ya solo ofrece
+         los propios; esto cierra la puerta si alguien escribe otro código. */
+      const { data: cupFila } = await supabase
+        .from('cupones').select('user_id, cliente_telefono').eq('codigo', String(r.codigo || codigoUnico).toUpperCase()).maybeSingle();
+      const uid = await usuarioDeToken(String(b.sesion_token || '').trim());
+      const telCupon = String((cupFila as any)?.cliente_telefono || '').replace(/\D/g, '');
+      const esPersonal = !!((cupFila as any)?.user_id || telCupon);
+      if (esPersonal) {
+        const mismoTel = telCupon && telefono && telCupon.slice(-8) === String(telefono).replace(/\D/g, '').slice(-8);
+        const mismoUser = uid && String((cupFila as any)?.user_id || '') === uid;
+        if (!mismoTel && !mismoUser) {
+          return json({
+            ok: false,
+            error: 'Ese cupón es de otra persona 🎟️ · con tu cuenta elegí uno de tus cupones.',
+            motivo: 'no_corresponde',
+          }, 409);
+        }
+      }
       descuento = money(Number(r.descuento || 0));
       cuponCodigo = String(r.codigo || codigoUnico).toUpperCase();
       if (descuento > subtotal) descuento = subtotal;   // nunca menos que $0
@@ -340,14 +359,15 @@ Deno.serve(async (req) => {
       }, 409);
     } else {
       // no_existe → probar como CÓDIGO DE AMIGA (referido)
-      //   · La clienta que USA el código necesita su cuenta abierta.
+      //   · El código de amiga es SOLO para invitadas (quien compra sin cuenta).
+      //     La clienta con cuenta usa los cupones de su perfil (desplegable).
       //   · 10% sobre productos, tope $5, solo PRIMERA compra, no se acumula.
       const userId = await usuarioDeToken(String(b.sesion_token || '').trim());
-      if (!userId) {
+      if (userId) {
         return json({
           ok: false,
-          error: 'Para usar el código de una amiga necesitás entrar a tu cuenta (o crearte una) 💛',
-          motivo: 'requiere_cuenta',
+          error: 'Con tu cuenta usá los cupones de tu perfil 🎟️ (el código de amiga es solo para comprar como invitada).',
+          motivo: 'referido_solo_invitada',
         }, 409);
       }
       const { data: duenio } = await supabase
@@ -355,12 +375,9 @@ Deno.serve(async (req) => {
       if (!duenio) {
         return json({ ok: false, error: 'Ese código no existe, revisalo 🔍', motivo: 'codigo_invalido' }, 409);
       }
-      if (String(duenio.id) === String(userId)) {
-        return json({ ok: false, error: 'No podés usar tu propio código 😊', motivo: 'codigo_propio' }, 409);
-      }
       const { count: previos } = await supabase
         .from('orders').select('id', { count: 'exact', head: true })
-        .or(`user_id.eq.${userId},customer_phone.eq.${telefono}`);
+        .eq('customer_phone', telefono);
       if ((previos || 0) > 0) {
         return json({
           ok: false,

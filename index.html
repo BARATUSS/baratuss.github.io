@@ -858,7 +858,7 @@
                         <option value="">Sin cupón 🎟️</option>
                     </select>
                     <div id="cupon-msg" style="font-size:.78rem;margin-top:7px;display:none;"></div>
-                    <div style="margin-top:10px;padding-top:10px;border-top:1px dashed #ffd9d2;">
+                    <div id="ref-amiga-wrap" style="margin-top:10px;padding-top:10px;border-top:1px dashed #ffd9d2;">
                         <div style="font-size:.8rem;color:#b9453a;font-weight:700;margin-bottom:6px;">
                             …o escribí un código <span style="font-weight:400;color:#b3a5a2;">(cupón o el de tu amiga)</span>
                         </div>
@@ -873,6 +873,9 @@
                         <small style="display:block;margin-top:7px;font-size:.72rem;color:#8a6b66;line-height:1.4;">
                             Si es el código de una amiga, tenés <b>10%</b> en tu primera compra (tope $5) y <b>ella también gana 10%</b> 🎁
                         </small>
+                    </div>
+                    <div id="cupon-solo-lista" style="display:none;margin-top:8px;font-size:.74rem;color:#8a6b66;line-height:1.4;">
+                        🎟️ Con tu cuenta usás los cupones de tu perfil: elegí uno en la lista de arriba.
                     </div>
                 </div>
 
@@ -1457,7 +1460,7 @@
 
 <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="scripts.js?v=20261216vivo2"></script>
+<script src="scripts.js?v=20261216cupon"></script>
 <script src="verificacion-cuenta.js?v=20261216reg"></script>
 <script src="registro-pasos.js?v=20261216reg"></script>
 </body>

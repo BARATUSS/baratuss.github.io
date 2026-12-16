@@ -90,7 +90,18 @@ Deno.serve(async (req) => {
         }
       } catch (_e) { /* seguimos con referido */ }
 
-      // Código de amiga: 10% con tope $5, solo primera compra (se comprueba al crear el pedido)
+      // Código de amiga: 10% con tope $5, SOLO para invitadas (sin cuenta).
+      // Con cuenta se usan los cupones del perfil (desplegable); lo exige crear-pedido.
+      if (b.sesion_token) {
+        try {
+          const rq = await fetch(SUPABASE_URL + '/auth/v1/user', {
+            headers: { apikey: SERVICE_KEY, Authorization: 'Bearer ' + String(b.sesion_token) },
+          });
+          if (rq.ok) {
+            return json({ ok: false, motivo: 'referido_solo_invitada', mensaje: 'Con tu cuenta usá los cupones de tu perfil 🎟️ (el código de amiga es solo para invitadas).' });
+          }
+        } catch (_e) { /* seguimos */ }
+      }
       const { data: perfil } = await supabase.from('profiles')
         .select('id, name, codigo_referido').eq('codigo_referido', codigo).maybeSingle();
       if (perfil) {

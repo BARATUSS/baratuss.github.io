@@ -361,6 +361,7 @@ async function logoutUser() {
     if (client) await client.auth.signOut();
     currentUser = null;
     try { reiniciarPedidosEnVivo(); } catch (_e) { }
+    try { pintarCuponSegunSesion(); } catch (_e) { }
     wishlist.clear();
     updateAuthUI();
     closeAllModals();
@@ -2131,6 +2132,7 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
     await loadWishlist();
     updateAuthUI();
     try { pedidosEnVivo(); } catch (_e) { }
+    try { pintarCuponSegunSesion(); } catch (_e) { }
     closeAllModals();
     if (continuarCheckoutTrasLogin) {
         continuarCheckoutTrasLogin = false;
@@ -3101,10 +3103,32 @@ function descuentoCodigo(baseTotal) {
 function codigoEnviado() {
     // Primero el código de amiga (si lo puso), después el cupón elegido en la lista
     const ref = $('ref-amiga-codigo');
-    if (ref && ref.value && ref.value.trim()) return ref.value.trim().toUpperCase().replace(/[^A-Z0-9._-]/g, '');
+    if (ref && ref.value && ref.value.trim() && !esInvitadoCheckout()) return ref.value.trim().toUpperCase().replace(/[^A-Z0-9._-]/g, '');
     const sel = $('cupon-select');
     return (sel && sel.value ? sel.value.trim().toUpperCase() : null);
 }
+
+/* 🔐 ¿Quién compra? (16-dic-2026)
+   · Invitada (sin sesión): escribe cupones o códigos de amiga (sección de texto).
+   · Con sesión (logueada o recién entró): SOLO el desplegable de sus cupones
+     del perfil; no puede escribir códigos. Esa regla también la exige el
+     servidor: crear-pedido rechaza el código de referido de quien ya tiene cuenta. */
+function esInvitadoCheckout() {
+    return !currentUser;
+}
+
+function pintarCuponSegunSesion() {
+    const wrap = $('ref-amiga-wrap');
+    const solo = $('cupon-solo-lista');
+    const invitado = esInvitadoCheckout();
+    if (wrap) wrap.style.display = invitado ? '' : 'none';
+    if (solo) solo.style.display = invitado ? 'none' : '';
+    if (!invitado) {
+        const inp = $('ref-amiga-codigo');
+        if (inp) inp.value = '';
+    }
+}
+
 
 /* 🎁 CÓDIGO DE AMIGA en el checkout
    El servidor decide (cupones?accion=cotizar): cupón o código de referido.
@@ -3122,7 +3146,7 @@ async function aplicarReferido() {
         const r = await fetch(SUPABASE_URL + '/functions/v1/cupones', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_ANON_KEY, 'Authorization': 'Bearer ' + SUPABASE_ANON_KEY },
-            body: JSON.stringify({ accion: 'cotizar', codigo: codigo, telefono: tel || null, subtotal: getCartTotal() })
+            body: JSON.stringify({ accion: 'cotizar', codigo: codigo, telefono: tel || null, subtotal: getCartTotal(), sesion_token: await sesionDeCuenta() })
         });
         const d = await r.json().catch(() => ({}));
         if (d && d.ok) {
@@ -3146,10 +3170,10 @@ async function aplicarReferido() {
 function initRefAmiga() {
     const inp = $('ref-amiga-codigo');
     if (!inp) return;
-    // El código que dejó en la encuesta al crear la cuenta viene puesto
+    // El código que dejó en la encuesta al crear la cuenta viene puesto (solo invitada)
     try {
         const guardado = localStorage.getItem('baratuss_referido');
-        if (guardado && !inp.value) inp.value = guardado;
+        if (guardado && !inp.value && esInvitadoCheckout()) inp.value = guardado;
     } catch (e) { }
     // Enter aplica, sin esperar el botón
     inp.addEventListener('keydown', (ev) => {
@@ -3193,6 +3217,10 @@ async function cargarCuponesCheckout() {
             if (u) currentUser = u;
         }
     } catch (_e) { /* sin sesión → invitada */ }
+
+    /* La pantalla de cupones depende de la sesión: invitada escribe códigos;
+       con cuenta solo ve el desplegable de sus cupones del perfil. */
+    pintarCuponSegunSesion();
 
     const tel = normalizarTelefono($('checkout-phone')?.value || '')
         || ((u && u.profile && u.profile.phone) || (u && (u.phone || (u.user_metadata && u.user_metadata.phone))) || '').trim();
@@ -4693,6 +4721,7 @@ function openCheckoutModal() {
 // Todo lo que se refresca al abrir el checkout (lo usan las dos entradas)
 function pintarCheckoutAbierto() {
     updateCheckoutUI();
+    try { pintarCuponSegunSesion(); } catch (_e) { }
     consultarBienvenida();          // 10% de bienvenida: consulta y refresca el total
     mostrarResumenCompra();
     renderPuntosCards();            // días/puntos con la fecha real de la próxima entrega
