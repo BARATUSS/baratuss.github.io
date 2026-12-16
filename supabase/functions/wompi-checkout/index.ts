@@ -341,7 +341,10 @@ serve(async (req) => {
             urlRedirect: 'https://baratuss.github.io/?ref=' + ref,
             urlRetorno: 'https://baratuss.github.io/#tienda',
             emailsNotificacion: 'cindyrubiomusic@gmail.com',
-            urlWebhook: url.origin + '/wompi-checkout/webhook',
+            // ⚠️ url.origin dentro de la EF devuelve "http://x.functions.supabase.co"
+            // (HTTP, host viejo) → Wompi NO puede entregar el webhook. Usamos la
+            // URL pública HTTPS correcta.
+            urlWebhook: (SUPABASE_URL || '').replace(/\/$/, '') + '/functions/v1/wompi-checkout/webhook',
             notificarTransaccionCliente: true
           }
         })
@@ -451,11 +454,20 @@ serve(async (req) => {
     // ===== WEBHOOK =====
     if (req.method === 'POST' && path === '/webhook') {
       const p = await req.json();
+      // Wompi manda los campos en PascalCase (EnlacePago, ResultadoTransaccion,
+      // IdTransaccion, FormaPagoUtilizada) — pero el sandbox/versiones viejas usan
+      // camelCase (enlacePago, esAprobada, idTransaccion). Aceptamos AMBOS.
+      const enlace = p.EnlacePago || p.enlacePago || {};
+      const idTrans = p.IdTransaccion || p.idTransaccion || null;
+      const forma = p.FormaPagoUtilizada || p.formaPagoUtilizada || null;
+      const resultado = String(p.ResultadoTransaccion || p.resultadoTransaccion || '').toLowerCase();
+      const aprobado = p.esAprobada === 'true' || p.EsAprobada === true
+        || resultado.includes('aprobada') || resultado.includes('exitosa');
       // El identificador del enlace puede traer sufijo de reintento ("REF-R1234")
       // de versiones anteriores — lo normalizamos a la referencia real del pedido.
-      const refCrudo = String(p.enlacePago?.identificadorEnlaceComercio || '');
+      const refCrudo = String(enlace.IdentificadorEnlaceComercio || enlace.identificadorEnlaceComercio || '');
       const ref = refCrudo.replace(/-R\d+$/, '');
-      const aprobado = p.esAprobada === 'true';
+      console.log('webhook wompi', ref, aprobado ? 'APROBADO' : 'RECHAZADO', JSON.stringify(p).slice(0, 400));
       if (ref) {
         const { data: order } = await supabase.from('orders').select('items, stock_reservado').eq('reference', ref).single();
         const items = order?.items || [];
@@ -463,8 +475,8 @@ serve(async (req) => {
         if (aprobado) {
           await supabase.from('orders').update({
             payment_status: 'aprobado',
-            transaction_id: p.idTransaccion,
-            payment_method: p.formaPagoUtilizada || null,
+            transaction_id: idTrans,
+            payment_method: forma || null,
             payment_date: new Date().toISOString(),
             status: 'pagado'
           }).eq('reference', ref);
@@ -509,8 +521,8 @@ serve(async (req) => {
         } else {
           await supabase.from('orders').update({
             payment_status: 'rechazado',
-            transaction_id: p.idTransaccion,
-            payment_method: p.formaPagoUtilizada || null,
+            transaction_id: idTrans,
+            payment_method: forma || null,
             payment_date: new Date().toISOString(),
             status: 'rechazado',
             stock_reservado: false
