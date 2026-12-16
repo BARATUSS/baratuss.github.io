@@ -637,8 +637,17 @@
        Va por Supabase Realtime (postgres_changes) y, por si el canal
        se cae, hay un refresco cada 20 s mientras la pestaña se ve. */
     let _rtPedidos = null, _rtTimer = null;
-    function enVivo() {
+    async function enVivo() {
         if (!sb || !yo) return;
+        /* El token de la sesión va ANTES de suscribir: si no, el canal puede
+           quedar con rol anónimo y la RLS no le manda los cambios. */
+        try {
+            const s = await sb.auth.getSession();
+            const tok = s && s.data && s.data.session ? s.data.session.access_token : null;
+            if (tok && sb.realtime && typeof sb.realtime.setAuth === 'function') {
+                try { await sb.realtime.setAuth(tok); } catch (_e) { }
+            }
+        } catch (_e) { }
         const refrescar = () => {
             const panel = $('p-pedidos');
             const activo = panel && panel.classList.contains('on');
@@ -657,7 +666,11 @@
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: 'user_id=eq.' + yo.id }, refrescar)
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'despachos' }, refrescar)
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'incidencias_entrega' }, refrescar)
-                .subscribe();
+                .subscribe((st) => {
+                    if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT' || st === 'CLOSED') {
+                        setTimeout(() => { try { enVivo(); } catch (_e) { } }, 3000);
+                    }
+                });
         } catch (_e) { }
         if (!window.__rtPedidosTimer) {
             window.__rtPedidosTimer = setInterval(() => {

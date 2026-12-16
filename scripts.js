@@ -571,13 +571,22 @@ function reiniciarPedidosEnVivo() {
     clearTimeout(window.__rtPedidosT);
 }
 
-function pedidosEnVivo() {
+async function pedidosEnVivo() {
     const client = sb();
     if (!client || !currentUser) return;
     const uid = currentUser.id;
     if (window.__rtPedidosUid === uid) return;
     reiniciarPedidosEnVivo();
     window.__rtPedidosUid = uid;
+    /* El token de la sesión se le pasa al socket ANTES de suscribir: si no,
+       el canal puede quedar con el rol anónimo y la RLS no le manda nada. */
+    try {
+        const ses = await client.auth.getSession();
+        const tok = ses && ses.data && ses.data.session ? ses.data.session.access_token : null;
+        if (tok && client.realtime && typeof client.realtime.setAuth === 'function') {
+            try { await client.realtime.setAuth(tok); } catch (_e) { }
+        }
+    } catch (_e) { }
     const refrescar = () => {
         const m = document.getElementById('orders-modal');
         if (!m || !m.classList.contains('modal--open')) return;   // solo si está mirando «Mis pedidos»
@@ -589,7 +598,14 @@ function pedidosEnVivo() {
             .on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: 'user_id=eq.' + uid }, refrescar)
             .on('postgres_changes', { event: '*', schema: 'public', table: 'despachos' }, refrescar)
             .on('postgres_changes', { event: '*', schema: 'public', table: 'incidencias_entrega' }, refrescar)
-            .subscribe();
+            .subscribe((status) => {
+                if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+                    if (window.__rtPedidosUid === uid) {
+                        window.__rtPedidosUid = null;
+                        setTimeout(() => { try { pedidosEnVivo(); } catch (_e) { } }, 3000);
+                    }
+                }
+            });
     } catch (_e) { window.__rtPedidosUid = null; }
 }
 
