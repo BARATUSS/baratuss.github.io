@@ -270,7 +270,12 @@ async function enlaceWompi(ref: string, monto: number): Promise<string | null> {
         monto: Math.round(monto * 100) / 100,
         nombreProducto: 'BARATUSS - Pedido online',
         formaPago: { permitirTarjetaCreditoDebido: true, permitirPagoConPuntoAgricola: true, permitirPagoEnCuotasAgricola: false },
-        configuracion: { urlRedirect: 'https://baratuss.github.io/?ref=' + ref, urlRetorno: 'https://baratuss.github.io/#tienda' },
+        configuracion: {
+          urlRedirect: 'https://baratuss.github.io/?ref=' + ref,
+          urlRetorno: 'https://baratuss.github.io/#tienda',
+          urlWebhook: SUPABASE_URL + '/functions/v1/wompi-checkout/webhook',
+          emailsNotificacion: 'cindyrubiomusic@gmail.com',
+        },
       }),
     });
     const d = await p.json();
@@ -1169,6 +1174,19 @@ async function esLlamadaInterna(req: Request): Promise<boolean> {
   } catch (_e) { return false; }
 }
 
+/* ¿Quién llama? Devuelve el id de la cuenta dueña del token de sesión. */
+async function usuarioDeSesion(req: Request): Promise<string> {
+  try {
+    const auth = String(req.headers.get('Authorization') || '').trim();
+    const tok = auth.replace(/^Bearer\s+/i, '');
+    if (!tok || tok === SERVICE_KEY) return '';
+    const r = await fetch(SUPABASE_URL + '/auth/v1/user', { headers: { apikey: SERVICE_KEY, Authorization: 'Bearer ' + tok } });
+    if (!r.ok) return '';
+    const u = (await r.json().catch(() => null)) as Record<string, unknown> | null;
+    return u && u.id ? String(u.id) : '';
+  } catch (_e) { return ''; }
+}
+
 // ========================================================================
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
@@ -1279,6 +1297,41 @@ serve(async (req) => {
       const { data: ns } = await supabase.rpc('no_shows_cliente', { p_telefono: tel });
       const { data: wa } = await supabase.from('wa_telefonos').select('tiene_whatsapp, motivo').eq('telefono', tel).maybeSingle();
       return json({ ok: true, ...(ns || {}), whatsapp: wa || null });
+    }
+
+    /* 🔁 VOLVER A PAGAR un pedido que quedó esperando el pago con tarjeta.
+       Lo usa el botón "Volver a pagar" de "Mis pedidos" (cuenta.html).
+       Solo el DUEÑO del pedido, solo si es con tarjeta y sigue sin pagar.
+       Devuelve un enlace NUEVO de Wompi para el mismo pedido (el webhook lo
+       cierra igual, porque el identificador arranca con la misma referencia). */
+    if (accion === 'reintentar-pago') {
+      const ref = String(body.reference || '').trim();
+      if (!ref) return json({ ok: false, error: 'falta reference' }, 400);
+
+      // ¿Quién llama? La sesión de la cuenta (no el id que mande el navegador).
+      const uid = await usuarioDeSesion(req);
+      if (!uid) return json({ ok: false, error: 'iniciá sesión para pagar tu pedido' }, 401);
+
+      const { data: o } = await supabase.from('orders')
+        .select('reference, user_id, total, payment_method, payment_status, status, pago_expira_en, created_at')
+        .eq('reference', ref).maybeSingle();
+      if (!o) return json({ ok: false, error: 'pedido no encontrado' }, 404);
+      if (String(o.user_id || '') !== uid) return json({ ok: false, error: 'ese pedido no es de tu cuenta' }, 403);
+
+      const metodo = String(o.payment_method || '').toLowerCase();
+      const ps = String(o.payment_status || '').toLowerCase();
+      if (!/tarjeta|wompi|card/.test(metodo)) return json({ ok: false, error: 'este pedido no se paga con tarjeta' }, 400);
+      if (/aprobado|pagado|completado/.test(ps)) return json({ ok: false, error: 'este pedido ya está pagado' }, 400);
+      if (['cancelado', 'vencido', 'entregado', 'no-retirado'].includes(String(o.status || '').toLowerCase())) {
+        return json({ ok: false, error: 'este pedido ya se cerró' }, 400);
+      }
+      if (o.pago_expira_en && new Date(o.pago_expira_en).getTime() < Date.now()) {
+        return json({ ok: false, error: 'el plazo para pagar este pedido ya venció' }, 400);
+      }
+
+      const enlace = await enlaceWompi(ref, Number(o.total) || 0);
+      if (!enlace) return json({ ok: false, error: 'no pudimos generar el enlace de pago' }, 500);
+      return json({ ok: true, url: enlace, reference: ref });
     }
 
     return json({ ok: false, error: 'acción desconocida: ' + accion }, 400);

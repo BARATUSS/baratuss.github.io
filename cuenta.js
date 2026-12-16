@@ -199,6 +199,9 @@
                     <div>
                         <div style="font-weight:800;font-size:15px;color:#1f2937">${esc(pagoPendiente(o) ? 'Esperando el pago' : (abierta ? 'Hay una novedad con tu pedido' : PASOS[actual].t))}</div>
                         <div style="font-size:12.5px;color:#55607a;margin-top:2px">${esc(pagoPendiente(o) ? 'Tu pedido se alista en cuanto se confirme el pago con tarjeta. Si ya pagaste, se actualiza solo en unos minutos.' : (abierta ? 'Te escribimos por WhatsApp para resolverlo juntas.' : PASOS[actual].sub))}</div>
+                        ${pagoPendiente(o) ? `<button type="button" class="btn btn--primary btn--sm" data-pagar="${esc(o.reference)}"
+                            style="margin-top:10px">💳 Volver a pagar</button>
+                        <div data-pagar-msg="${esc(o.reference)}" style="font-size:12px;color:#8a6b66;margin-top:6px"></div>` : ''}
                     </div>
                 </div>
 
@@ -328,6 +331,38 @@
         }
         // lo visto se actualiza al abrir la pestaña de pedidos
         data.forEach(o => marcarVisto(o.reference, o.status));
+    }
+
+    /* ---------------- 🔁 volver a pagar un pedido pendiente ---------------- */
+    async function reintentarPago(ref, btn) {
+        if (!ref) return;
+        const msg = document.querySelector('[data-pagar-msg="' + (window.CSS && CSS.escape ? CSS.escape(ref) : ref) + '"]');
+        if (btn) { btn.disabled = true; }
+        if (msg) msg.textContent = '⏳ Preparando el enlace de pago…';
+        try {
+            // La sesión de la cuenta va en el header: el servidor comprueba que el pedido sea tuyo.
+            const s = await sb.auth.getSession();
+            const tok = s && s.data && s.data.session ? s.data.session.access_token : '';
+            if (!tok) { if (msg) msg.textContent = 'Iniciá sesión para pagar tu pedido.'; return; }
+            const r = await fetch(SUPABASE_URL + '/functions/v1/pagos-noshow', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_ANON_KEY, 'Authorization': 'Bearer ' + tok },
+                body: JSON.stringify({ accion: 'reintentar-pago', reference: ref })
+            });
+            const d = await r.json().catch(() => ({}));
+            if (d && d.ok && d.url) {
+                if (msg) msg.textContent = '✅ Redirigiendo a la pasarela de pago…';
+                window.location.href = d.url;
+            } else {
+                const detalle = (d && (d.error || d.error)) || 'No se pudo preparar el pago.';
+                if (msg) msg.textContent = '😕 ' + detalle;
+                toast('😕 ' + detalle);
+            }
+        } catch (_e) {
+            if (msg) msg.textContent = '😕 Error de conexión. Probá de nuevo.';
+        } finally {
+            if (btn) btn.disabled = false;
+        }
     }
 
     /* ---------------- favoritos ---------------- */
@@ -620,6 +655,8 @@
         }
         const q = ev.target.closest && ev.target.closest('[data-quitar]');
         if (q) { quitarFavorito(q.getAttribute('data-quitar')); return; }
+        const pg = ev.target.closest && ev.target.closest('[data-pagar]');
+        if (pg) { reintentarPago(pg.getAttribute('data-pagar'), pg); return; }
         const c = ev.target.closest && ev.target.closest('[data-copiar]');
         if (c) {
             const code = c.getAttribute('data-copiar');
