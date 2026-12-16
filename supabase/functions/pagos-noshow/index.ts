@@ -270,6 +270,10 @@ async function enlaceWompi(ref: string, monto: number): Promise<string | null> {
         monto: Math.round(monto * 100) / 100,
         nombreProducto: 'BARATUSS - Pedido online',
         formaPago: { permitirTarjetaCreditoDebido: true, permitirPagoConPuntoAgricola: true, permitirPagoEnCuotasAgricola: false },
+        // ⚠️ Sin limitesDeUso Wompi deja cantidadMaximaPagosFallidos: 0 ⇒ si la primera
+        // tarjeta es rechazada el enlace queda inutilizable y los intentos siguientes
+        // no se registran como transacción. Permitimos varios reintentos.
+        limitesDeUso: { cantidadMaximaPagosExitosos: 1, cantidadMaximaPagosFallidos: 5 },
         configuracion: {
           urlRedirect: 'https://baratuss.github.io/?ref=' + ref,
           urlRetorno: 'https://baratuss.github.io/#tienda',
