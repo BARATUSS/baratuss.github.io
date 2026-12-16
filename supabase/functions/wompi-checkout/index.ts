@@ -308,12 +308,20 @@ serve(async (req) => {
           //     compra, y la amiga recibe su cupón de 10% al aprobarse el pago.
           //   · Vale para invitada y para clienta con cuenta (no se usa el propio).
           const userId = await usuarioDeToken(String(sesionToken || '').trim());
-          const { data: duenio } = await supabase.from('profiles').select('id, name').eq('codigo_referido', codigoUnico).maybeSingle();
+          const { data: duenio } = await supabase.from('profiles')
+            .select('id, name, telefono_verificado, phone').eq('codigo_referido', codigoUnico).maybeSingle();
           if (!duenio) {
             return new Response(JSON.stringify({ error: 'Ese código no existe, revisalo 🔍', motivo: 'codigo_invalido' }), { status: 409, headers: corsHeaders });
           }
           if (userId && String(duenio.id) === String(userId)) {
             return new Response(JSON.stringify({ error: 'No podés usar tu propio código 😊', motivo: 'codigo_propio' }), { status: 409, headers: corsHeaders });
+          }
+          /* Regla de la tienda: las DOS tienen su WhatsApp CONFIRMADO. */
+          if (!(duenio as any).telefono_verificado || !normalizarTel(String((duenio as any).phone || ''))) {
+            return new Response(JSON.stringify({ error: 'Ese código de amiga todavía no está activo: tu amiga debe confirmar su WhatsApp primero 💛', motivo: 'amiga_sin_whatsapp' }), { status: 409, headers: corsHeaders });
+          }
+          if (!telVerificadoW) {
+            return new Response(JSON.stringify({ error: 'Para usar el código de una amiga necesitás confirmar tu WhatsApp primero 💗', motivo: 'verificacion_requerida' }), { status: 409, headers: corsHeaders });
           }
           const telCompra = telVerif || customerPhone || '';
           const { count: previosTel } = await supabase.from('orders').select('id', { count: 'exact', head: true })
@@ -523,9 +531,21 @@ serve(async (req) => {
           // premia un checkout de tarjeta que nunca se completó.
           try {
             const { data: refOrder } = await supabase.from('orders')
-              .select('referido_por_codigo, customer_name').eq('reference', ref).maybeSingle();
+              .select('referido_por_codigo, customer_name, customer_phone, user_id').eq('reference', ref).maybeSingle();
             if (refOrder?.referido_por_codigo) {
               premiarReferidor(String(refOrder.referido_por_codigo), ref, String(refOrder.customer_name || ''));
+              /* «Las dos ganan»: la compradora también queda con su cupón en su perfil. */
+              const yaCompra = await supabase.from('orders').select('id').eq('reference', ref).maybeSingle();
+              if (yaCompra) {
+                const cod = 'AMIG' + Math.random().toString(36).slice(2, 8).toUpperCase();
+                await supabase.from('cupones').insert({
+                  codigo: cod, tipo: 'porcentaje_producto', valor: 10, tope: 5,
+                  cliente_telefono: String(refOrder.customer_phone || ''),
+                  user_id: (refOrder as any).user_id || null,
+                  expira_en: new Date(Date.now() + 30 * 86400000).toISOString(),
+                  activo: true, acumulable: false, un_solo_uso: true, origen: 'referido_usado',
+                });
+              }
             }
           } catch (eRef) { console.log('error premio referido webhook', String(eRef)); }
 

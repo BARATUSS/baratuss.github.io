@@ -3200,7 +3200,7 @@ let _cuponesCliente = [];
 /* El código interno no le dice nada a la clienta: se muestra el nombre del cupón */
 function nombreCuponCliente(c) {
     const o = String((c && c.origen) || '').toLowerCase();
-    if (o === 'referido' || o === 'amiga') return '💛 Cupón de amiga';
+    if (o === 'referido' || o === 'amiga' || o === 'referido_usado') return '💛 Cupón de amiga';
     if (o === 'bienvenida') return '🎁 Cupón de bienvenida';
     if (o === 'contingencia' || o === 'compensacion') return '🎟️ Cupón de compensación';
     if (o === 'promocion' || o === 'promo') return '✨ Cupón de promoción';

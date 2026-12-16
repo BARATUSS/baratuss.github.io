@@ -310,6 +310,12 @@ Deno.serve(async (req) => {
   let cuponCodigo: string | null = null;
   let referidoCodigo: string | null = null;
   let referidoDescuento = 0;
+  /* Quién está comprando (si tiene sesión). Se necesita fuera del bloque del
+     referido: el cupón de amiga se guarda a su nombre en «Mis cupones». */
+  let userId: string | null = null;
+  try {
+    if (b.sesion_token) userId = await usuarioDeToken(String(b.sesion_token).trim());
+  } catch (_e) { /* invitada */ }
 
   const codigoUnico = String(
     b.codigo ?? b.cupon ?? (b.cupon_codigo ?? '') ?? (((b.referido ?? {}) as Record<string, unknown>).codigo ?? '')
@@ -364,14 +370,32 @@ Deno.serve(async (req) => {
       //     escribe el código de su amiga GANA 10%, y la amiga GANA su cupón
       //     de 10% (premiarReferidor). «Las dos ganan».
       //   · No se puede usar el propio código.
-      const userId = await usuarioDeToken(String(b.sesion_token || '').trim());
+      if (!userId) userId = await usuarioDeToken(String(b.sesion_token || '').trim());
       const { data: duenio } = await supabase
-        .from('profiles').select('id, name').eq('codigo_referido', codigoUnico).maybeSingle();
+        .from('profiles').select('id, name, telefono_verificado, phone').eq('codigo_referido', codigoUnico).maybeSingle();
       if (!duenio) {
         return json({ ok: false, error: 'Ese código no existe, revisalo 🔍', motivo: 'codigo_invalido' }, 409);
       }
       if (userId && String(duenio.id) === String(userId)) {
         return json({ ok: false, error: 'No podés usar tu propio código 😊', motivo: 'codigo_propio' }, 409);
+      }
+      /* Regla de la tienda: todo el seguimiento va por WhatsApp, así que las DOS
+         tienen que tener su número CONFIRMADO. Si la amiga no lo confirmó, su
+         código no aplica (y no se le crea cupón). */
+      if (!(duenio as any).telefono_verificado || !normalizarTelefono(String((duenio as any).phone || ''))) {
+        return json({
+          ok: false,
+          error: 'Ese código de amiga todavía no está activo: tu amiga debe confirmar su WhatsApp primero 💛',
+          motivo: 'amiga_sin_whatsapp',
+        }, 409);
+      }
+      if (!telVerificado) {
+        return json({
+          ok: false,
+          error: 'Para usar el código de una amiga necesitás confirmar tu WhatsApp primero 💗',
+          motivo: 'verificacion_requerida',
+          falta: { telefono: true, correo: false },
+        }, 409);
       }
       const { count: previosTel } = await supabase
         .from('orders').select('id', { count: 'exact', head: true })
@@ -625,6 +649,26 @@ Deno.serve(async (req) => {
   // recomendó recibe su cupón de 10% (una sola vez por pedido). No bloquea la compra.
   if (referidoCodigo) {
     premiarReferidor(referidoCodigo, referencia, nombre);
+    /* «Las dos ganan»: quien usó el código también queda con su cupón en
+       «Mis cupones» (desplegable de su perfil), no solo el descuento del pedido. */
+    try {
+      const codigoPremioCompra = 'AMIG' + Math.random().toString(36).slice(2, 8).toUpperCase();
+      const expiraCompra = new Date(Date.now() + 30 * 86400000).toISOString();
+      await supabase.from('cupones').insert({
+        codigo: codigoPremioCompra,
+        tipo: 'porcentaje_producto',
+        valor: 10,
+        tope: 5,
+        cliente_telefono: telefono,
+        cliente_email: null,
+        user_id: userId || null,
+        expira_en: expiraCompra,
+        activo: true,
+        acumulable: false,
+        un_solo_uso: true,
+        origen: 'referido_usado',
+      });
+    } catch (eCup) { console.log('error cupón compradora referido', String(eCup)); }
   }
 
   // Aviso interno (Telegram) — opcional, silencioso si no está configurado

@@ -113,8 +113,12 @@ Deno.serve(async (req) => {
         } catch (_e) { /* seguimos */ }
       }
       const { data: perfil } = await supabase.from('profiles')
-        .select('id, name, codigo_referido').eq('codigo_referido', codigo).maybeSingle();
+        .select('id, name, codigo_referido, telefono_verificado, phone').eq('codigo_referido', codigo).maybeSingle();
       if (perfil) {
+        /* Las DOS tienen que tener su WhatsApp confirmado (regla de la tienda). */
+        if (!(perfil as any).telefono_verificado || !String((perfil as any).phone || '').trim()) {
+          return json({ ok: false, motivo: 'amiga_sin_whatsapp', mensaje: 'Ese código de amiga aún no está activo: tu amiga debe confirmar su WhatsApp primero 💛' });
+        }
         const nombre = String((perfil as any).name || '').split(' ')[0] || 'tu amiga';
         return json({ ok: true, tipo: 'referido', codigo, valor: 10, tope: 5, de: nombre, mensaje: 'Código de ' + nombre + ' ✅ 10% (tope $5)' });
       }

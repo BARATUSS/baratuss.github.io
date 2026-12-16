@@ -80,7 +80,16 @@ serve(async (req) => {
     }
 
     /* REGLA DE ORO: la cuenta queda con el teléfono verificado.
-       Con correo + teléfono pasa a 'completa'; si falta uno, sigue 'pendiente'. */
+       Con correo + teléfono pasa a 'completa'; si falta uno, sigue 'pendiente'.
+       Si todavía no hay sesión, se enlaza por el NÚMERO: la clienta pudo verificar
+       su WhatsApp antes de crear su cuenta (si no, su perfil queda con false). */
+    if (!clienteId) {
+      const sin503 = tel.replace(/^503/, '');
+      const { data: profs } = await supabase.from('profiles')
+        .select('id, phone').in('phone', [tel, sin503, '503' + sin503]);
+      const due = (profs || []).find((p: any) => String(p.phone || '').replace(/\D/g, '').slice(-8) === tel.slice(-8));
+      if (due) clienteId = due.id;
+    }
     let estadoVerif: string | null = null;
     if (clienteId) {
       await supabase.from('profiles').update({

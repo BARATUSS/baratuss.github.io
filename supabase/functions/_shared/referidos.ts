@@ -13,14 +13,19 @@ const DIAS_VALIDEZ = 30;
 export async function premiarReferidor(codigoReferido: string, refPedido: string, nombreAmiga: string) {
   if (!codigoReferido || !refPedido) return;
   try {
-    // 1) ¿De quién es el código?
+    // 1) ¿De quién es el código? La amiga tiene que tener su WhatsApp CONFIRMADO
+    //    (regla de la tienda: todo el seguimiento es por WhatsApp).
     const { data: duenio } = await supabase.from('profiles')
-      .select('id, name, phone, email')
+      .select('id, name, phone, email, telefono_verificado, verificacion_estado')
       .eq('codigo_referido', codigoReferido.toUpperCase())
       .maybeSingle();
-    /* Si la amiga no tiene teléfono igual recibe su cupón: su cuenta lo tiene en
-       «Mis cupones» (user_id). Antes se cortaba acá y se perdía el premio. */
     if (!duenio?.id) return;
+    const telAmiga = normalizarTel(String((duenio as any).phone || ''));
+    const confirmadoAmiga = !!(duenio as any).telefono_verificado && !!telAmiga;
+    if (!confirmadoAmiga) {
+      console.log('premio referido: la amiga no tiene WhatsApp confirmado →', duenio.id);
+      return;
+    }
 
     // 2) Idempotente: un solo premio por pedido.
     const { data: ya } = await supabase.from('orders')
@@ -32,9 +37,10 @@ export async function premiarReferidor(codigoReferido: string, refPedido: string
 
     const { error: errCup } = await supabase.from('cupones').insert({
       codigo: codigoPremio,
+      tipo: 'porcentaje_producto',
       valor: PORCENTAJE,
       tope: TOPE,
-      cliente_telefono: duenio.phone ? normalizarTel(duenio.phone) : null,
+      cliente_telefono: telAmiga,
       cliente_email: duenio.email || null,
       user_id: duenio.id,
       expira_en: expira,
@@ -51,9 +57,7 @@ export async function premiarReferidor(codigoReferido: string, refPedido: string
       + 'Te regalamos tu *Cupón de amiga*: *10% de descuento*.\n\n'
       + 'Ya está guardado en tu cuenta, en *Mis cupones*. Cuando compres, solo elegís «Cupón de amiga» y se aplica solo.\n\n'
       + '⏰ Vale ' + DIAS_VALIDEZ + ' días · tope $' + TOPE + ' · un solo uso.';
-    if (duenio.phone) {
-      await enviarTexto(normalizarTel(duenio.phone), texto, 'PREMIO_REFERIDO');
-    }
+    await enviarTexto(telAmiga, texto, 'PREMIO_REFERIDO');
   } catch (e) {
     console.log('premio referido: excepción', String(e));
   }
