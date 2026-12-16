@@ -2567,6 +2567,42 @@ async function renderOrders() {
             if (rot) rot.textContent = abre ? 'Ocultar ▾' : 'Ver detalle ▾';
         };
     });
+
+    /* 🔁 Volver a pagar un pedido que quedó esperando el pago con tarjeta.
+       Llama a pagos-noshow (accion reintentar-pago) con la sesión de la cuenta;
+       el servidor comprueba que el pedido sea de quien lo pide y devuelve un
+       enlace NUEVO de Wompi para el mismo pedido. */
+    container.querySelectorAll('[data-pagar]').forEach(btn => {
+        btn.onclick = async (ev) => {
+            ev.stopPropagation();
+            const ref = btn.getAttribute('data-pagar');
+            const msg = container.querySelector('[data-pagar-msg="' + (window.CSS && CSS.escape ? CSS.escape(ref) : ref) + '"]');
+            btn.disabled = true;
+            if (msg) msg.textContent = '⏳ Preparando el enlace de pago…';
+            try {
+                const tok = await sesionDeCuenta();
+                if (!tok) { if (msg) msg.textContent = 'Iniciá sesión para pagar tu pedido.'; return; }
+                const r = await fetch(SUPABASE_URL + '/functions/v1/pagos-noshow', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_ANON_KEY, 'Authorization': 'Bearer ' + tok },
+                    body: JSON.stringify({ accion: 'reintentar-pago', reference: ref })
+                });
+                const d = await r.json().catch(() => ({}));
+                if (d && d.ok && d.url) {
+                    if (msg) msg.textContent = '✅ Redirigiendo a la pasarela de pago…';
+                    window.location.href = d.url;
+                } else {
+                    const detalle = (d && d.error) || 'No se pudo preparar el pago.';
+                    if (msg) msg.textContent = '😕 ' + detalle;
+                    showToast('😕 ' + detalle);
+                }
+            } catch (_e) {
+                if (msg) msg.textContent = '😕 Error de conexión. Probá de nuevo.';
+            } finally {
+                btn.disabled = false;
+            }
+        };
+    });
 }
 
 /* Seguimiento del paquete para el modal de la tienda */
@@ -2664,6 +2700,9 @@ function pkgSeguimiento(o, d, incs) {
                 <div>
                     <div style="font-weight:800;font-size:14px;color:#1f2937">${abierta ? 'Hay una novedad con tu pedido' : PASOS[actual].t}</div>
                     <div style="font-size:12px;color:#55607a;margin-top:2px">${abierta ? 'Te escribimos por WhatsApp para resolverlo juntas.' : PASOS[actual].sub}</div>
+                    ${pagoPend ? `<button type="button" class="btn btn--primary btn--sm" data-pagar="${String(o.reference || '')}"
+                        style="margin-top:10px">💳 Volver a pagar</button>
+                    <div data-pagar-msg="${String(o.reference || '')}" style="font-size:12px;color:#8a6b66;margin-top:6px"></div>` : ''}
                 </div>
             </div>
             <div style="display:flex;align-items:flex-start;margin:16px 0 6px">${pasos}</div>
