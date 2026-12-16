@@ -177,6 +177,11 @@ header.cuenta{position:sticky;top:0;z-index:20;background:rgba(253,250,249,.92);
       <div class="card">
         <div class="field"><label>Nombre</label><input id="dNombre" disabled></div>
         <div class="field"><label>Correo</label><input id="dCorreo" disabled></div>
+        <div class="field">
+          <label>Nombre de usuario (código de amiga)</label>
+          <input id="dUsuario" maxlength="8" placeholder="Ej. CINDY93" autocomplete="off" autocapitalize="characters" style="text-transform:uppercase;">
+          <div class="mini" style="margin-top:4px;">Máximo 8 caracteres (letras y números). Tus amigas lo escriben al pagar y ganan su descuento.</div>
+        </div>
         <div class="field"><label>Teléfono / WhatsApp</label><input id="dTelefono" placeholder="7777-7777"></div>
         <div class="field"><label>Dirección de entrega</label><input id="dDireccion" placeholder="Calle, número, colonia"></div>
         <div class="field"><label>Municipio / ciudad</label><input id="dCiudad" placeholder="Santa Tecla"></div>
@@ -192,7 +197,7 @@ header.cuenta{position:sticky;top:0;z-index:20;background:rgba(253,250,249,.92);
 <div class="toast" id="toast"></div>
 
 <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
-<script src="cuenta.js?v=20261215pagar"></script>
-<script src="verificacion-cuenta.js?v=20261210a"></script>
+<script src="cuenta.js?v=20261216reg"></script>
+<script src="verificacion-cuenta.js?v=20261216reg"></script>
 </body>
 </html>

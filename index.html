@@ -592,8 +592,8 @@
                     </div>
                     <div class="form-group">
                         <label>Tu DUI 🪪</label>
-                        <input type="text" id="checkout-dui" placeholder="12345678-9" inputmode="numeric" required>
-                        <small style="display:block;margin-top:6px;font-size:.74rem;color:#8a6b66;">🔒 Lo usamos para verificar tu identidad al entregarte el pedido.</small>
+                        <input type="text" id="checkout-dui" placeholder="12345678" inputmode="numeric" maxlength="10" autocomplete="off" required>
+                        <small style="display:block;margin-top:6px;font-size:.74rem;color:#8a6b66;">Escribilo <b>sin guion</b>: solo los 9 números. El guion se pone solo (12345678-9). 🔒 Lo usamos para verificar tu identidad al entregarte el pedido.</small>
                     </div>
                 </div><!-- /identidad-mayor-form -->
 
@@ -625,8 +625,8 @@
                     </div>
                     <div class="form-group">
                         <label>DUI del responsable 🪪</label>
-                        <input type="text" id="checkout-dui-responsable" placeholder="12345678-9" inputmode="numeric">
-                        <small style="display:block;margin-top:6px;font-size:.74rem;color:#8a6b66;">🔒 Lo usamos para verificar la identidad del responsable al entregarte el pedido.</small>
+                        <input type="text" id="checkout-dui-responsable" placeholder="12345678" inputmode="numeric" maxlength="10" autocomplete="off">
+                        <small style="display:block;margin-top:6px;font-size:.74rem;color:#8a6b66;">Escribilo <b>sin guion</b>: solo los 9 números. El guion se pone solo (12345678-9). 🔒 Lo usamos para verificar la identidad del responsable al entregarte el pedido.</small>
                     </div>
                 </div><!-- /identidad-menor-form -->
 
@@ -1083,19 +1083,22 @@
                 <div class="form-group">
                     <label>Correo electrónico</label>
                     <input type="email" id="register-email" placeholder="tucorreo@ejemplo.com" required>
-                    <button type="button" id="reg-verif-correo-enviar" class="btn btn--primary" style="width:100%;margin-top:8px;">📧 Enviar código</button>
-                    <div style="display:flex;gap:8px;margin-top:8px;">
-                        <input type="text" id="reg-verif-correo-codigo" placeholder="Código de 6 números" inputmode="numeric" maxlength="6" style="flex:1;">
+                    <small style="display:block;margin-top:6px;font-size:.72rem;color:#8a6b66;">📲 Para crear tu cuenta hay que confirmar tu correo y tu WhatsApp. Son dos pasos y se hace una sola vez.</small>
+                </div>
+                <div class="form-group" id="reg-codigo-correo">
+                    <label>Digita el código de verificación</label>
+                    <div style="display:flex;gap:8px;">
+                        <input type="text" id="reg-verif-correo-codigo" placeholder="6 números" inputmode="numeric" maxlength="6" autocomplete="one-time-code" style="flex:1;">
                         <button type="button" id="reg-verif-correo-confirmar" class="btn btn--primary">Confirmar</button>
                     </div>
                     <small id="reg-verif-correo-msg" style="display:block;margin-top:6px;font-size:.74rem;color:#8a6b66;"></small>
-<small style="display:block;margin-top:6px;font-size:.74rem;color:#c0392b;font-weight:700;line-height:1.45;">📬 Si el código no llega en 2 minutos, revisá la carpeta de <b>SPAM</b> o «Correo no deseado»: a veces cae ahí.</small>
-                    <small style="display:block;margin-top:6px;font-size:.72rem;color:#8a6b66;">📲 Al que confirmes (teléfono o correo) te avisaremos de cada compra. Con uno alcanza.</small>
+                    <small id="reg-verif-correo-spam" style="display:block;margin-top:6px;font-size:.74rem;color:#c0392b;font-weight:700;line-height:1.45;">📬 Si el código no llega en 2 minutos, revisá la carpeta de <b>SPAM</b> o «Correo no deseado»: a veces cae ahí.</small>
+                    <button type="button" id="reg-verif-correo-enviar" style="margin-top:8px;background:none;border:none;padding:0;color:#b9453a;font-weight:700;font-size:.78rem;text-decoration:underline;cursor:pointer;">Reenviar código</button>
                 </div>
                 <div class="form-group">
                     <label>DUI 🪪</label>
-                    <input type="text" id="register-dui" placeholder="12345678-9" inputmode="numeric" required>
-                    <small style="display:block;margin-top:6px;font-size:.74rem;color:#8a6b66;">Lo pedimos para verificar la identidad al entregarte el pedido. 🔒</small>
+                    <input type="text" id="register-dui" placeholder="12345678" inputmode="numeric" maxlength="10" autocomplete="off" required>
+                    <small style="display:block;margin-top:6px;font-size:.74rem;color:#8a6b66;">Escribilo <b>sin guion</b>: solo los 9 números. El guion se pone solo (12345678-9). 🔒 Lo pedimos para verificar la identidad al entregarte el pedido.</small>
                 </div>
             </div>
 
@@ -1120,14 +1123,17 @@
                 <div class="form-group">
                     <label>Correo de la menor</label>
                     <input type="email" id="register-email-menor" placeholder="tucorreo@ejemplo.com">
-                    <button type="button" id="reg-verif-correo-enviar-menor" class="btn btn--primary" style="width:100%;margin-top:8px;">📧 Enviar código</button>
-                    <div style="display:flex;gap:8px;margin-top:8px;">
-                        <input type="text" id="reg-verif-correo-codigo-menor" placeholder="Código de 6 números" inputmode="numeric" maxlength="6" style="flex:1;">
+                    <small style="display:block;margin-top:6px;font-size:.72rem;color:#8a6b66;">📲 Nos comunicaremos con la menor por este teléfono y correo también. 🔑 Con este correo ingresará a su cuenta.</small>
+                </div>
+                <div class="form-group" id="reg-codigo-correo-menor">
+                    <label>Digita el código de verificación</label>
+                    <div style="display:flex;gap:8px;">
+                        <input type="text" id="reg-verif-correo-codigo-menor" placeholder="6 números" inputmode="numeric" maxlength="6" autocomplete="one-time-code" style="flex:1;">
                         <button type="button" id="reg-verif-correo-confirmar-menor" class="btn btn--primary">Confirmar</button>
                     </div>
                     <small id="reg-verif-correo-msg-menor" style="display:block;margin-top:6px;font-size:.74rem;color:#8a6b66;"></small>
-<small style="display:block;margin-top:6px;font-size:.74rem;color:#c0392b;font-weight:700;line-height:1.45;">📬 Si el código no llega en 2 minutos, revisá la carpeta de <b>SPAM</b> o «Correo no deseado»: a veces cae ahí.</small>
-                    <small style="display:block;margin-top:6px;font-size:.72rem;color:#8a6b66;">📲 Nos comunicaremos con la menor por este teléfono y correo también. 🔑 Con este correo ingresará a su cuenta.</small>
+                    <small id="reg-verif-correo-spam-menor" style="display:block;margin-top:6px;font-size:.74rem;color:#c0392b;font-weight:700;line-height:1.45;">📬 Si el código no llega en 2 minutos, revisá la carpeta de <b>SPAM</b> o «Correo no deseado»: a veces cae ahí.</small>
+                    <button type="button" id="reg-verif-correo-enviar-menor" style="margin-top:8px;background:none;border:none;padding:0;color:#b9453a;font-weight:700;font-size:.78rem;text-decoration:underline;cursor:pointer;">Reenviar código</button>
                 </div>
                 <div style="font-weight:600;font-size:.8rem;color:#5a4a47;margin:10px 0 4px;">Datos del responsable legal</div>
                 <div class="form-group">
@@ -1156,8 +1162,8 @@
                 </div>
                 <div class="form-group">
                     <label>DUI del responsable 🪪</label>
-                    <input type="text" id="register-dui-menor" placeholder="12345678-9" inputmode="numeric">
-                    <small style="display:block;margin-top:6px;font-size:.74rem;color:#8a6b66;">Lo pedimos para verificar la identidad del responsable al entregarte el pedido. 🔒</small>
+                    <input type="text" id="register-dui-menor" placeholder="12345678" inputmode="numeric" maxlength="10" autocomplete="off">
+                    <small style="display:block;margin-top:6px;font-size:.74rem;color:#8a6b66;">Escribilo <b>sin guion</b>: solo los 9 números. El guion se pone solo (12345678-9). 🔒 Lo pedimos para verificar la identidad del responsable al entregarte el pedido.</small>
                 </div>
                 <label style="display:flex;align-items:flex-start;gap:8px;margin-top:8px;cursor:pointer;">
                     <input type="checkbox" id="reg-menor-autorizacion" style="margin-top:3px;">
@@ -1168,14 +1174,22 @@
             <!-- COMPARTIDO (nombre de usuario + contraseña) -->
             <div class="form-group">
                 <label>Nombre de usuario 👤</label>
-                <input type="text" id="register-username" placeholder="ej. CINDY93" required minlength="3" maxlength="20" autocomplete="off" style="text-transform:uppercase;">
-                <small style="display:block;margin-top:6px;font-size:.74rem;color:#8a6b66;">💛 Este es tu <b>código de amiga</b>: tus amigas lo escriben al pagar y ganan su descuento.</small>
+                <input type="text" id="register-username" placeholder="Ej. CINDY93" required minlength="3" maxlength="8" autocomplete="off" style="text-transform:uppercase;">
+                <small style="display:block;margin-top:6px;font-size:.74rem;color:#8a6b66;">💛 Este es tu <b>código de amiga</b>: tus amigas lo escriben al pagar y ganan su descuento. <b>Máximo 8 caracteres</b> (letras y números). Te lo proponemos nosotros según tu nombre y lo podés cambiar después desde tu perfil.</small>
             </div>
             <div class="form-group">
                 <label>Contraseña</label>
                 <div style="position:relative;">
                     <input type="password" id="register-password" placeholder="Mínimo 6 caracteres" required minlength="6" style="padding-right:44px;width:100%;">
                     <button type="button" onclick="verClave('register-password', this)" aria-label="Mostrar contraseña"
+                        style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;font-size:1.05rem;line-height:1;padding:8px;color:#8a6b66;">👁</button>
+                </div>
+            </div>
+            <div class="form-group">
+                <label>Confirmar contraseña</label>
+                <div style="position:relative;">
+                    <input type="password" id="register-password2" placeholder="Repetí tu contraseña" required minlength="6" style="padding-right:44px;width:100%;">
+                    <button type="button" onclick="verClave('register-password2', this)" aria-label="Mostrar contraseña"
                         style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;font-size:1.05rem;line-height:1;padding:8px;color:#8a6b66;">👁</button>
                 </div>
             </div>
@@ -1443,8 +1457,8 @@
 
 <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="scripts.js?v=20261216pagar"></script>
-<script src="verificacion-cuenta.js?v=20261210a"></script>
-<script src="registro-pasos.js?v=20261205salir"></script>
+<script src="scripts.js?v=20261216reg"></script>
+<script src="verificacion-cuenta.js?v=20261216reg"></script>
+<script src="registro-pasos.js?v=20261216reg"></script>
 </body>
 </html>

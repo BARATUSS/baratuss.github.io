@@ -50,8 +50,9 @@ function normalizarCorreo(c: string): string {
   return s;
 }
 
+// 🔢 El código va SIN espacios (16-dic-2026): la clienta lo copia del correo y lo pega tal cual.
 function codigoFormateado(codigo: string): string {
-  return codigo.split('').join(' ');
+  return codigo;
 }
 
 async function tokenGmail(): Promise<string> {

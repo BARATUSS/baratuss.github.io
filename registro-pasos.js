@@ -78,11 +78,11 @@
         if (pasos[actual].alEntrar) pasos[actual].alEntrar();
     }
 
-    function siguiente() {
+    async function siguiente() {
         const p = pasos[actual];
         if (!p) return;
         let mal = null;
-        try { mal = p.valida ? p.valida() : null; } catch (e) { mal = null; }
+        try { mal = p.valida ? await p.valida() : null; } catch (e) { mal = null; }
         if (mal) { avisar(mal); return; }
         if (actual === pasos.length - 1) {
             const btn = $('register-submit');
@@ -118,6 +118,15 @@
 
         caja.innerHTML = '<div class="rp-sug__t">¿No sabés qué poner? Probá uno:</div>' +
             opciones.slice(0, 3).map(v => `<button type="button" class="rp-sug" data-u="${v}">${v}</button>`).join('');
+
+        /* AUTOMÁTICO: si todavía no escribió nada, se lo ponemos nosotros
+           (opciones ya viene del nombre). Se puede editar o tocar otro. */
+        if (!String(inp.value || '').trim() && opciones[0]) {
+            inp.value = opciones[0];
+            inp.dispatchEvent(new Event('input', { bubbles: true }));
+            const b0 = caja.querySelector('[data-u]');
+            if (b0) b0.classList.add('rp-sug--on');
+        }
     }
 
     /* ------------------------------------------------------------ */
@@ -169,7 +178,10 @@
         const gAut = mover(grupo($('reg-menor-autorizacion')));
 
         const gMail = mover(grupo($('register-email')));
+        const gCodigoCorreo = mover(grupo($('reg-verif-correo-codigo')));
+        const gCodigoCorreoMenor = mover(grupo($('reg-verif-correo-codigo-menor')));
         const gPass = grupo($('register-password'));
+        const gPass2 = grupo($('register-password2'));
         const gUser = grupo($('register-username'));
 
         [f1, f2].forEach(x => { if (x) x.style.display = 'none'; });
@@ -227,16 +239,66 @@
 
         const pasoEdad = { id: 'edad', nodos: [edadBox], valida: () => null };
 
+        const correoDe = () => {
+            const mail = esMenor() ? $('register-email-menor') : $('register-email');
+            return String((mail && mail.value) || '').trim().toLowerCase();
+        };
+        let confirmandoEnPaso = false;
+
+        /* PASO CORREO: correo + contraseña + confirmar contraseña (con ojito 👁).
+           Al tocar «Continuar» se manda el código solo y se abre el paso de digitar el código. */
         const pasoCorreoClave = {
             id: 'correo',
-            valida: () => {
+            valida: async () => {
                 const mail = esMenor() ? $('register-email-menor') : $('register-email');
                 if (!correoOk(mail.value)) return '📧 Revisá el correo.';
                 const v = $('register-password').value || '';
                 if (v.length < 6) return '🔑 La contraseña necesita al menos 6 caracteres.';
-                return null;
+                const v2 = $('register-password2') ? ($('register-password2').value || '') : v;
+                if (v2 !== v) return '🔑 Las contraseñas no coinciden. Escribilas iguales (tocá el ojito 👁 para verlas).';
+                // Si el correo ya está confirmado antes, no hace falta código.
+                try { if (await estadoCorreoVerif(correoDe()) === 'verificado') return null; } catch (_e) { }
+                avisar('📨 Mandando el código a tu correo…');
+                const r = esMenor()
+                    ? await regVerificarCorreoTarget('register-email-menor', 'reg-verif-correo-enviar-menor', 'reg-verif-correo-codigo-menor', 'reg-verif-correo-confirmar-menor', 'reg-verif-correo-msg-menor', true)
+                    : await regVerificarCorreoTarget('register-email', 'reg-verif-correo-enviar', 'reg-verif-correo-codigo', 'reg-verif-correo-confirmar', 'reg-verif-correo-msg', true);
+                avisar('');
+                if (r && (r.ok || r.motivo === 'ya_verificado')) return null;
+                if (r && r.motivo === 'cooldown') return '⏳ Esperá ' + (r.segundos_reenvio || 30) + ' segundos y tocá «Continuar» otra vez.';
+                if (r && r.motivo === 'sin_credenciales') return '😕 El envío de correo no está disponible ahora. Probá más tarde.';
+                return '😕 No pudimos mandar el código a tu correo. Revisá que esté bien escrito y tocá «Continuar» otra vez.';
             }
         };
+
+        /* PASO CÓDIGO: solo digitar el código de 6 números que llegó al correo. */
+        const pasoCodigo = {
+            id: 'codigo',
+            alEntrar: async () => {
+                try { if (await estadoCorreoVerif(correoDe()) === 'verificado') { ir(actual + 1, true); return; } } catch (_e) { }
+                const cod = esMenor() ? $('reg-verif-correo-codigo-menor') : $('reg-verif-correo-codigo');
+                if (cod) setTimeout(() => { try { cod.focus(); } catch (_e) { } }, 150);
+            },
+            valida: async () => {
+                const cod = ((esMenor() ? $('reg-verif-correo-codigo-menor') : $('reg-verif-correo-codigo')).value || '').replace(/\D/g, '');
+                if (cod.length !== 6) return '✏️ Escribí el código de 6 números que te llegó por correo.';
+                confirmandoEnPaso = true;
+                const r = esMenor()
+                    ? await regConfirmarCorreoTarget('register-email-menor', 'reg-verif-correo-codigo-menor', 'reg-verif-correo-confirmar-menor', 'reg-verif-correo-msg-menor')
+                    : await regConfirmarCorreoTarget('register-email', 'reg-verif-correo-codigo', 'reg-verif-correo-confirmar', 'reg-verif-correo-msg');
+                confirmandoEnPaso = false;
+                if (r && r.ok) return null;
+                if (r && r.motivo === 'incorrecto') return '🤔 El código no coincide. Te quedan ' + (r.intentos_restantes || 0) + ' intentos.';
+                if (r && r.motivo === 'expirado') return '⏰ El código venció. Tocá «Reenviar código» y te llega otro.';
+                if (r && r.motivo === 'demasiados_intentos') return '🙈 Muchos intentos fallidos. Tocá «Reenviar código» para recibir uno nuevo.';
+                return '😕 No pudimos confirmar el código. Probá de nuevo.';
+            }
+        };
+
+        /* Si confirma con el botón «Confirmar» del paso, avanza solo al siguiente paso. */
+        document.addEventListener('reg-correo-confirmado', () => {
+            if (confirmandoEnPaso) return;
+            if (pasos[actual] && pasos[actual].id === 'codigo') setTimeout(() => { if (pasos[actual] && pasos[actual].id === 'codigo') ir(actual + 1); }, 350);
+        });
 
         const pasoUsuario = {
             id: 'usuario',
@@ -292,7 +354,8 @@
                 nodos: [gTel],
                 valida: () => (soloDigitos($('register-phone').value).length < 8 ? '📱 Escribí tu WhatsApp y confirmalo.' : null)
             },
-            Object.assign({}, pasoCorreoClave, { nodos: [gMail, gPass] }),
+            Object.assign({}, pasoCorreoClave, { nodos: [gMail, gPass, gPass2] }),
+            Object.assign({}, pasoCodigo, { nodos: [gCodigoCorreo] }),
             pasoUsuario, pasoEncuesta, pasoAmiga, pasoFinal
         ];
 
@@ -312,7 +375,8 @@
                 nodos: [gMenorTel],
                 valida: () => (soloDigitos($('reg-menor-telefono').value).length < 8 ? '📱 Escribí el WhatsApp de la menor.' : null)
             },
-            Object.assign({}, pasoCorreoClave, { nodos: [gMenorMail, gPass] }),
+            Object.assign({}, pasoCorreoClave, { nodos: [gMenorMail, gPass, gPass2] }),
+            Object.assign({}, pasoCodigo, { nodos: [gCodigoCorreoMenor] }),
             {
                 id: 'responsable',
                 nodos: [gRespNombre, gRespRel, gRespTel, gRespMail, gRespDui, gAut],

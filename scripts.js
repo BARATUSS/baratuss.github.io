@@ -244,13 +244,14 @@ async function registerUser(name, email, phone, dui, password, menor, username) 
 
     // Create profile
     if (data.user) {
-        await client.from('profiles').insert({
+        let codigo = String(username || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || null;
+        const fila = {
             id: data.user.id,
             name,
             email,
             phone,
             dui,
-            codigo_referido: username || null,
+            codigo_referido: codigo,
             address: '',
             city: '',
             // 👧 MENOR EN CREAR CUENTA (30-sep-2026)
@@ -262,7 +263,43 @@ async function registerUser(name, email, phone, dui, password, menor, username) 
             responsable_telefono: menor ? menor.responsableTelefono : null,
             responsable_correo: menor ? menor.responsableCorreo : null,
             autorizacion_estado: menor ? 'pendiente' : null
-        });
+        };
+
+        /* El perfil NO puede fallar en silencio (antes se ignoraba el error y la
+           cuenta quedaba creada en auth pero sin perfil → aparecía «sin verificar»
+           y no podía comprar). Se intenta, se corrige solo y si no, se avisa. */
+        let errPerfil = null;
+        for (let intento = 0; intento < 4; intento++) {
+            const { error: e1 } = await client.from('profiles').insert(fila);
+            errPerfil = e1;
+            if (!e1) break;
+            // El perfil ya existe (reintento de la misma cuenta) → actualizarlo
+            if (e1.code === '23505' && /profiles_pkey|profiles_id/i.test(String(e1.message || ''))) {
+                const { error: e2 } = await client.from('profiles').update(fila).eq('id', data.user.id);
+                errPerfil = e2;
+                break;
+            }
+            // Nombre de usuario (código de amiga) ya tomado → se genera otro solo
+            if (e1.code === '23505' && /codigo_referido/i.test(String(e1.message || ''))) {
+                const raiz = (codigo || 'AMIGA').slice(0, 5).replace(/[^A-Z0-9]/g, '') || 'AMIGA';
+                codigo = (raiz + String(Math.floor(10 + Math.random() * 89))).slice(0, 8);
+                fila.codigo_referido = codigo;
+                continue;
+            }
+            break;
+        }
+        if (errPerfil) return { error: 'perfil: ' + (errPerfil.message || errPerfil.code || 'error') };
+
+        /* La cuenta nace verificada (correo + WhatsApp confirmados antes de crearla).
+           Si por lo que sea quedó 'pendiente', se recalcula desde la evidencia. */
+        try {
+            const { data: p } = await client.from('profiles').select('verificacion_estado').eq('id', data.user.id).maybeSingle();
+            if (p && p.verificacion_estado !== 'completa') {
+                await client.rpc('recalcular_verificacion', { p_uid: data.user.id });
+                const { data: p2 } = await client.from('profiles').select('verificacion_estado').eq('id', data.user.id).maybeSingle();
+                if (p2 && p2.verificacion_estado !== 'completa') return { error: 'cuenta_quedo_sin_verificar' };
+            }
+        } catch (_e) { /* si no se pudo comprobar, seguimos */ }
     }
     return { data, needsVerification: true };
 }
@@ -2111,6 +2148,7 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
     // 👤 Nombre de usuario = código de amiga (30-sep-2026): validar y chequear que esté libre.
     const username = (document.getElementById('register-username').value || '').trim().toUpperCase().replace(/[^A-Z0-9._-]/g, '');
     if (username.length < 3) { regFalla('Elegí un nombre de usuario de al menos 3 letras o números (es tu código de amiga).'); return; }
+    if (username.length > 8) { regFalla('El nombre de usuario puede tener máximo 8 caracteres.'); return; }
 
     // 🎁 Encuesta de perfilamiento: las 3 preguntas se contestan al crear la cuenta
     const encuesta = leerEncuesta();
@@ -2174,6 +2212,10 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
         const err = String(result.error);
         if (/cuenta_sin_confirmar/i.test(err)) {
             regFalla('Antes de crear la cuenta tenés que confirmar tu correo y tu WhatsApp (mirá los recuadros de arriba). Si no llega el código, tocá «Reenviar».');
+        } else if (/cuenta_quedo_sin_verificar/i.test(err)) {
+            regFalla('Tu cuenta se creó pero quedó sin verificar. Escribinos por WhatsApp al 6285-2631 y la activamos al instante.');
+        } else if (/^perfil:/i.test(err)) {
+            regFalla('No pudimos guardar tu perfil: ' + err.replace(/^perfil:\s*/i, '') + '. Probá otra vez; si sigue, escribinos por WhatsApp al 6285-2631.');
         } else if (/already registered|already exists|ya registrado|User already/i.test(err)) {
             regFalla('Ese correo ya tiene cuenta. Entrá con «Iniciar sesión» o probá con otro correo.');
         } else if (/password/i.test(err) && /6|weak|short/i.test(err)) {
@@ -3233,6 +3275,24 @@ function normalizarDUI(v) {
     return d.length === 9 ? d : '';
 }
 
+/* 🪪 DUI (16-dic-2026): la clienta escribe solo los números, SIN guion.
+   La pantalla lo formatea sola: 8 dígitos + «-» + el último (12345678-9).
+   No deja escribir más de 9 dígitos (los legales de El Salvador). */
+function formatearDUI(el) {
+    if (!el) return;
+    const d = String(el.value || '').replace(/\D/g, '').slice(0, 9);
+    const f = d.length > 8 ? d.slice(0, 8) + '-' + d.slice(8) : d;
+    if (el.value !== f) el.value = f;
+}
+(function () {
+    const CAMPOS_DUI = ['register-dui', 'register-dui-menor', 'checkout-dui', 'checkout-dui-responsable'];
+    const esDui = (el) => !!(el && el.id && CAMPOS_DUI.indexOf(el.id) >= 0);
+    const aplicar = (ev) => { if (esDui(ev.target)) formatearDUI(ev.target); };
+    document.addEventListener('input', aplicar, true);
+    document.addEventListener('focusin', aplicar, true);
+    document.addEventListener('blur', aplicar, true);
+})();
+
 // 👧 MENOR DE EDAD (30-sep-2026): lee el formulario y devuelve los datos (o null si no es menor).
 function toggleMenorForm() {
     const esMenor = document.querySelector('input[name="menor-edad"]:checked')?.value === 'si';
@@ -3313,7 +3373,7 @@ async function regVerificarCorreoTarget(emailInputId, enviarId, codigoId, confir
     const msg = $(msgId);
     if (!correo || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(correo)) {
         msg.textContent = '✏️ Escribí bien tu correo arriba 👆';
-        return;
+        return { ok: false, motivo: 'correo_invalido' };
     }
     const btn = $(enviarId);
     btn.disabled = true;
@@ -3333,7 +3393,7 @@ async function regVerificarCorreoTarget(emailInputId, enviarId, codigoId, confir
 
         // 🔴 El caso que confundía: el correo YA está confirmado → no se manda nada.
         if (d && d.ok && d.motivo === 'ya_verificado') {
-            msg.innerHTML = '✅ <b>' + correo + ' ya está confirmado.</b> No hace falta código: tocá «Crear cuenta».'
+            msg.innerHTML = '✅ <b>' + correo + ' ya está confirmado.</b> No hace falta código: seguí con el siguiente paso.'
                 + '<br><a href="#" style="color:#3a52a8;font-weight:700;font-size:.74rem;" onclick="event.preventDefault();'
                 + 'regVerificarCorreoTarget(\'' + emailInputId + '\',\'' + enviarId + '\',\'' + codigoId + '\',\'' + confirmarId + '\',\'' + msgId + '\',true);">'
                 + 'Igual quiero recibir un código nuevo</a>';
@@ -3341,25 +3401,27 @@ async function regVerificarCorreoTarget(emailInputId, enviarId, codigoId, confir
             const conf = $(confirmarId); if (conf) conf.style.display = '';
             btn.style.display = '';   // el botón se queda: puede volver a pedirlo
             btn.disabled = false;
-            return;
+            return d;
         }
 
         if (d && d.ok) {
             const mins = Number(d.vigencia_seg) === 180 ? '3 minutos' : (Number(d.vigencia_seg) ? Math.round(Number(d.vigencia_seg) / 60) + ' minutos' : 'unos minutos');
             msg.innerHTML = '📬 ¡Listo! Te mandamos un código de 6 números a <b>' + correo + '</b>.'
-                + '<br><span style="color:#8a6b66;">⏱️ Vale ' + mins + '. Si no lo ves, mirá en <b>Spam / Promociones</b>.</span>';
+                + '<br><span style="color:#8a6b66;">⏱️ Vale ' + mins + '. Copialo tal cual (sin espacios) y pegalo acá arriba.</span>';
             const cod = $(codigoId); if (cod) { cod.disabled = false; cod.focus(); }
             const conf = $(confirmarId); if (conf) conf.style.display = '';
-        } else {
-            const m = d && d.motivo;
-            if (m === 'cooldown') msg.textContent = '⏳ Esperá ' + (d.segundos_reenvio || 30) + ' segundos para pedir otro.';
-            else if (m === 'limite_envios' || m === 'limite_ip') msg.textContent = '⏳ Pediste muchos códigos seguidos. Esperá unos minutos (o confirmá por WhatsApp 💬).';
-            else if (m === 'sin_credenciales') msg.textContent = '😕 El envío de correo no está disponible ahora. Confirmá por WhatsApp 💬';
-            else if (m === 'correo_invalido') msg.textContent = '✏️ Ese correo no parece válido.';
-            else msg.textContent = '😕 No pudimos mandar el código. Confirmá por WhatsApp 💬 o probá de nuevo.';
+            return d;
         }
+        const m = d && d.motivo;
+        if (m === 'cooldown') msg.textContent = '⏳ Esperá ' + (d.segundos_reenvio || 30) + ' segundos para pedir otro.';
+        else if (m === 'limite_envios' || m === 'limite_ip') msg.textContent = '⏳ Pediste muchos códigos seguidos. Esperá unos minutos (o confirmá por WhatsApp 💬).';
+        else if (m === 'sin_credenciales') msg.textContent = '😕 El envío de correo no está disponible ahora. Confirmá por WhatsApp 💬';
+        else if (m === 'correo_invalido') msg.textContent = '✏️ Ese correo no parece válido.';
+        else msg.textContent = '😕 No pudimos mandar el código. Probá de nuevo en un momento.';
+        return d;
     } catch (_e) {
         msg.textContent = '📡 Error de conexión. Probá de nuevo en un momento.';
+        return { ok: false, motivo: 'red' };
     } finally {
         btn.disabled = false;
     }
@@ -3391,8 +3453,8 @@ async function regEstadoCorreoInicial() {
 async function regConfirmarCorreoTarget(emailInputId, codigoId, confirmarId, msgId) {
     const correo = ($(emailInputId).value || '').trim().toLowerCase();
     const codigo = ($(codigoId).value || '').replace(/\D/g, '');
-    if (codigo.length !== 6) { showToast('✏️ Escribí los 6 números del código'); return; }
-    if (!correo) { showToast('📧 Escribí primero tu correo'); return; }
+    if (codigo.length !== 6) { showToast('✏️ Escribí los 6 números del código'); return { ok: false, motivo: 'codigo_invalido' }; }
+    if (!correo) { showToast('📧 Escribí primero tu correo'); return { ok: false, motivo: 'correo_invalido' }; }
     const btn = $(confirmarId);
     btn.disabled = true;
     try {
@@ -3405,18 +3467,25 @@ async function regConfirmarCorreoTarget(emailInputId, codigoId, confirmarId, msg
             $(msgId).textContent = '🎉 ¡Correo confirmado!';
             $(msgId).style.color = '#1a7f4b';
             $(codigoId).value = '';
+            // 📬 Ya confirmado: se quita la leyenda de «si no llega en 2 minutos, revisá SPAM».
+            const spam = $(msgId === 'reg-verif-correo-msg-menor' ? 'reg-verif-correo-spam-menor' : 'reg-verif-correo-spam');
+            if (spam) spam.style.display = 'none';
             showToast('✅ ¡Correo confirmado!');
-        } else {
-            const m = d && d.motivo;
-            if (m === 'incorrecto') $(msgId).textContent = '🤔 Código incorrecto. Te quedan ' + (d.intentos_restantes || 0) + ' intentos.';
-            else if (m === 'expirado') $(msgId).textContent = '⏰ Código vencido. Pedí uno nuevo.';
-            else if (m === 'demasiados_intentos') $(msgId).textContent = '🙈 Muchos intentos. Pedí un código nuevo.';
-            else if (m === 'sin_codigo') $(msgId).textContent = '🤔 Primero tocá "Enviar código".';
-            else $(msgId).textContent = '😕 No pudimos confirmar. Probá de nuevo.';
-            $(codigoId).value = '';
+            /* Avisa al registro por pasos que ya puede avanzar solo. */
+            try { document.dispatchEvent(new CustomEvent('reg-correo-confirmado', { detail: { codigoId } })); } catch (_e) { }
+            return d;
         }
+        const m = d && d.motivo;
+        if (m === 'incorrecto') $(msgId).textContent = '🤔 Código incorrecto. Te quedan ' + (d.intentos_restantes || 0) + ' intentos.';
+        else if (m === 'expirado') $(msgId).textContent = '⏰ Código vencido. Pedí uno nuevo.';
+        else if (m === 'demasiados_intentos') $(msgId).textContent = '🙈 Muchos intentos. Pedí un código nuevo.';
+        else if (m === 'sin_codigo') $(msgId).textContent = '🤔 Primero pedí el código (botón «Reenviar código»).';
+        else $(msgId).textContent = '😕 No pudimos confirmar. Probá de nuevo.';
+        $(codigoId).value = '';
+        return d;
     } catch (_e) {
         $(msgId).textContent = '😕 Error de conexión. Probá de nuevo.';
+        return { ok: false, motivo: 'red' };
     } finally {
         btn.disabled = false;
     }

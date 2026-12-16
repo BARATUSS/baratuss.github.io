@@ -501,6 +501,7 @@
         perfil = data || {};
         $('dNombre').value = perfil.name || '';
         $('dCorreo').value = perfil.email || yo.email || '';
+        if ($('dUsuario')) $('dUsuario').value = perfil.codigo_referido || '';
         $('dTelefono').value = perfil.phone || '';
         $('dDireccion').value = perfil.address || '';
         $('dCiudad').value = perfil.city || '';
@@ -542,8 +543,35 @@
             address: ($('dDireccion').value || '').trim() || null,
             city: ($('dCiudad').value || '').trim() || null,
         };
+
+        /* 👤 Nombre de usuario (código de amiga): editable desde el perfil.
+           Máximo 8 caracteres (letras/números) y no puede estar tomado. */
+        const uEl = $('dUsuario');
+        if (uEl) {
+            const actual = String((perfil && perfil.codigo_referido) || '').toUpperCase();
+            const u = String(uEl.value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+            uEl.value = u;
+            if (u.length < 3) { toast('El nombre de usuario necesita al menos 3 letras o números'); return; }
+            if (u !== actual) {
+                try {
+                    const r = await fetch(SUPABASE_URL + '/functions/v1/cupones', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_ANON_KEY, 'Authorization': 'Bearer ' + SUPABASE_ANON_KEY },
+                        body: JSON.stringify({ accion: 'disponible', codigo: u })
+                    });
+                    const d = await r.json().catch(() => ({}));
+                    if (d && d.ok === true && d.disponible === false) { toast('Ese nombre de usuario ya está en uso. Probá otro.'); return; }
+                } catch (_e) { /* si no se pudo comprobar, se intenta guardar igual */ }
+                cambios.codigo_referido = u;
+            }
+        }
+
         const { error } = await sb.from('profiles').update(cambios).eq('id', yo.id);
-        if (error) { toast('No se pudo guardar: ' + error.message); return; }
+        if (error) {
+            if (error.code === '23505') toast('Ese nombre de usuario ya está en uso. Probá otro.');
+            else toast('No se pudo guardar: ' + error.message);
+            return;
+        }
         toast('Datos guardados');
         cargarDatos();
     }
