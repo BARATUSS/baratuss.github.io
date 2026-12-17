@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Baratuss · Prototipo Roles + Caja (sin construir)</title>
+<style>
+/* ============================================================
+   PROTOTIPO AISLADO — NO guarda en Supabase, NO es la tienda.
+   Solo muestra CÓMO SE VERÍA el panel con roles/permisos y
+   con caja por turno + arqueo.
+   ============================================================ */
+* { box-sizing: border-box; }
+:root {
+  --accent: #ff9686; --accent-dark: #e07a6a; --accent-soft: #fff1ee;
+  --ink: #1a1a1a; --bg: #f7f6f4; --paper: #fff;
+  --line: #e9e7e4; --muted: #8a8580; --muted2: #b3a5a2;
+  --green: #1f9d55; --green-soft: #eafaf1;
+  --red: #d9534f; --red-soft: #fdedec;
+  --amber: #b7791f; --amber-soft: #fdf3e2;
+  --blue: #3b6ea5; --blue-soft: #eaf1fb;
+  --radius: 14px;
+  --font: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+html, body { margin: 0; height: 100%; }
+body { font-family: var(--font); background: var(--bg); color: var(--ink); font-size: 15px; }
+
+/* ---------- aviso de prototipo ---------- */
+.banner {
+  position: sticky; top: 0; z-index: 500; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+  padding: 9px 18px; background: #221d1b; color: #ffe9e4; font-size: .78rem;
+}
+.banner b { color: #fff; }
+.banner .sp { flex: 1; }
+.banner button {
+  font: inherit; cursor: pointer; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.08);
+  color: #fff; border-radius: 8px; padding: 5px 10px;
+}
+.banner button.on { background: var(--accent); color: #3a1d17; border-color: transparent; font-weight: 700; }
+.banner select {
+  font: inherit; background: #fff; color: var(--ink); border: 0; border-radius: 8px; padding: 5px 8px;
+}
+
+/* ---------- layout ---------- */
+.app { display: flex; min-height: calc(100vh - 44px); }
+.side {
+  width: 250px; flex: none; background: var(--paper); border-right: 1px solid var(--line);
+  display: flex; flex-direction: column; position: sticky; top: 44px; max-height: calc(100vh - 44px); overflow: auto;
+}
+.side__brand { display: flex; gap: 10px; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.side__mark {
+  width: 34px; height: 34px; border-radius: 9px; background: var(--accent-soft); display: grid; place-items: center; font-size: 1.05rem;
+}
+.side__brand b { display: block; font-size: .95rem; }
+.side__brand span { font-size: .68rem; color: var(--muted); }
+.side__me { padding: 12px 14px; border-bottom: 1px solid var(--line); background: #fcfbfa; }
+.side__me .rol { display: inline-block; font-size: .64rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase;
+  background: var(--accent-soft); color: var(--accent-dark); padding: 3px 7px; border-radius: 99px; margin-bottom: 6px; }
+.side__me b { display: block; font-size: .82rem; }
+.side__me small { color: var(--muted); font-size: .68rem; }
+.nav { padding: 8px 8px 40px; }
+.nav__grp { margin-top: 6px; }
+.nav__grph { display: flex; align-items: center; gap: 8px; font-size: .64rem; font-weight: 800; letter-spacing: .07em;
+  text-transform: uppercase; color: var(--muted2); padding: 10px 10px 5px; }
+.nav__item {
+  display: flex; align-items: center; gap: 9px; width: 100%; text-align: left; border: 0; background: none;
+  font: inherit; font-size: .86rem; color: #57514d; padding: 8px 10px; border-radius: 9px; cursor: pointer;
+}
+.nav__item i { font-style: normal; width: 20px; text-align: center; }
+.nav__item:hover { background: #f5f4f2; color: var(--ink); }
+.nav__item.on { background: var(--accent-soft); color: var(--accent-dark); font-weight: 700; }
+.nav__item .blk { margin-left: auto; font-size: .6rem; color: var(--muted2); }
+.nav__item.off { opacity: .35; text-decoration: line-through; cursor: not-allowed; }
+
+.main { flex: 1; min-width: 0; padding: 22px 26px 70px; max-width: 1280px; }
+.head { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; margin-bottom: 18px; }
+.head h1 { margin: 0; font-size: 1.35rem; }
+.head p { margin: 3px 0 0; color: var(--muted); font-size: .82rem; }
+.head .sp { flex: 1; }
+.badge-rol { display: inline-flex; align-items: center; gap: 6px; font-size: .68rem; font-weight: 800;
+  padding: 4px 9px; border-radius: 99px; background: var(--amber-soft); color: var(--amber); }
+.badge-rol.ok { background: var(--green-soft); color: var(--green); }
+.badge-rol.no { background: var(--red-soft); color: var(--red); }
+
+/* ---------- tarjetas / KPIs ---------- */
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.kpi { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 15px; position: relative; overflow: hidden; }
+.kpi::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--accent); }
+.kpi.g::after { background: var(--green); } .kpi.r::after { background: var(--red); }
+.kpi.a::after { background: var(--amber); } .kpi.b::after { background: var(--blue); }
+.kpi__l { font-size: .64rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted2); }
+.kpi__v { font-size: 1.45rem; font-weight: 800; margin-top: 4px; }
+.kpi__s { font-size: .7rem; color: var(--muted); margin-top: 2px; }
+
+.panel { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; margin-bottom: 16px; }
+.panel h2 { margin: 0 0 4px; font-size: .98rem; }
+.panel .sub { color: var(--muted); font-size: .78rem; margin: 0 0 12px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 1000px) { .grid2 { grid-template-columns: 1fr; } }
+@media (max-width: 820px) {
+  .side { display: none; } .main { padding: 16px 14px 60px; }
+  .app { flex-direction: column; }
+}
+
+/* ---------- botones / inputs ---------- */
+.btn { font: inherit; font-size: .8rem; font-weight: 700; border-radius: 9px; padding: 8px 13px; cursor: pointer; border: 1px solid var(--line); background: #fff; color: #4a4541; }
+.btn:hover { border-color: var(--accent); color: var(--accent-dark); }
+.btn.pri { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.pri:hover { background: var(--accent-dark); }
+.btn.danger { background: var(--red); border-color: var(--red); color: #fff; }
+.btn.sm { padding: 5px 9px; font-size: .72rem; border-radius: 7px; }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.fila { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+label.campo { display: block; font-size: .7rem; font-weight: 700; color: #6b6460; margin-bottom: 4px; }
+input, select, textarea { font: inherit; font-size: .85rem; border: 1.5px solid var(--line); border-radius: 9px; padding: 8px 10px; background: #fff; color: var(--ink); width: 100%; }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
+.fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.fgrid .full { grid-column: 1 / -1; }
+
+/* ---------- tablas ---------- */
+.tblw { overflow-x: auto; }
+table.tbl { width: 100%; border-collapse: collapse; font-size: .8rem; }
+.tbl th { text-align: left; font-size: .64rem; letter-spacing: .05em; text-transform: uppercase; color: var(--muted2);
+  padding: 8px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.tbl td { padding: 9px 8px; border-bottom: 1px solid #f2f0ee; vertical-align: middle; }
+.tbl tr:last-child td { border-bottom: 0; }
+.tbl .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tbl .ing { color: var(--green); font-weight: 700; }
+.tbl .egr { color: var(--red); font-weight: 700; }
+.pill { display: inline-block; font-size: .64rem; font-weight: 800; padding: 3px 8px; border-radius: 99px; white-space: nowrap; }
+.pill.ok { background: var(--green-soft); color: var(--green); }
+.pill.warn { background: var(--amber-soft); color: var(--amber); }
+.pill.no { background: var(--red-soft); color: var(--red); }
+.pill.info { background: var(--blue-soft); color: var(--blue); }
+.pill.neutro { background: #f1efed; color: var(--muted); }
+
+/* ---------- tabs ---------- */
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+.tab { border: 0; background: none; font: inherit; font-size: .82rem; font-weight: 700; color: var(--muted);
+  padding: 9px 12px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tab.on { color: var(--ink); border-bottom-color: var(--accent); }
+
+/* ---------- permisos ---------- */
+details.rol { border: 1px solid var(--line); border-radius: 12px; margin-bottom: 10px; background: #fff; }
+details.rol[open] { box-shadow: 0 4px 14px rgba(0,0,0,.04); }
+details.rol summary { cursor: pointer; padding: 12px 14px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; list-style: none; }
+details.rol summary::-webkit-details-marker { display: none; }
+details.rol summary .ico { font-size: 1.2rem; }
+details.rol summary .nm { font-weight: 800; font-size: .9rem; }
+details.rol summary .ds { color: var(--muted); font-size: .74rem; }
+details.rol summary .sp { flex: 1; }
+.perm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; padding: 0 14px 14px; }
+.perm-grp { border: 1px solid #f0eeec; border-radius: 10px; padding: 10px 12px; }
+.perm-grp h4 { margin: 0 0 6px; font-size: .66rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted2); }
+.perm-grp label { display: flex; gap: 7px; align-items: flex-start; font-size: .78rem; padding: 3px 0; color: #5b5551; }
+.perm-grp input[type=checkbox] { width: 15px; height: 15px; margin-top: 2px; accent-color: var(--accent); }
+.perm-grp label.dis { opacity: .45; }
+.perm-grp small { display: block; color: var(--muted2); font-size: .66rem; }
+
+/* ---------- flujo ---------- */
+.flow { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.flow__step { flex: 1 1 150px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 11px; background: #fff; position: relative; }
+.flow__step b { display: block; font-size: .78rem; }
+.flow__step small { color: var(--muted); font-size: .68rem; display: block; margin-top: 2px; }
+.flow__step .who { font-size: .6rem; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--accent-dark); }
+.flow__arrow { align-self: center; color: var(--muted2); font-size: 1rem; }
+
+/* ---------- caja ---------- */
+.turno { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; background: var(--green-soft); border: 1px solid #c9ecd8; border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; }
+.turno.cerrado { background: var(--amber-soft); border-color: #f3d9ae; }
+.turno__ico { font-size: 1.4rem; }
+.turno__t b { display: block; font-size: .86rem; }
+.turno__t small { color: #5e6b5f; font-size: .72rem; }
+.turno .sp { flex: 1; }
+.saldos { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.saldo { border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; background: #fcfbfa; }
+.saldo span { display: block; font-size: .62rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted2); font-weight: 800; }
+.saldo b { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.nota { font-size: .72rem; color: var(--muted); background: #faf9f8; border: 1px dashed var(--line); border-radius: 10px; padding: 9px 11px; }
+.aviso { font-size: .76rem; padding: 9px 11px; border-radius: 10px; margin-top: 10px; }
+.aviso.ok { background: var(--green-soft); color: #1c6e42; }
+.aviso.err { background: var(--red-soft); color: #a33a34; }
+.aviso.info { background: var(--blue-soft); color: #2f5a86; }
+.diff-ok { color: var(--green); font-weight: 800; }
+.diff-bad { color: var(--red); font-weight: 800; }
+.hidden { display: none !important; }
+.mt { margin-top: 12px; }
+.muted { color: var(--muted); font-size: .76rem; }
+kbd { background: #f1efed; border-radius: 5px; padding: 1px 5px; font-size: .7rem; }
+</style>
+</head>
+<body>
+
+<div class="banner">
+  <b>🧪 PROTOTIPO AISLADO</b>
+  <span>Nada de esto guarda en la base ni toca la tienda. Es solo para ver <b>cómo se vería</b>.</span>
+  <span class="sp"></span>
+  <span>Entro como:</span>
+  <select id="selRol" onchange="cambiarRol(this.value)"></select>
+  <button id="btnCaja" onclick="irVista('caja')">🧾 Abrir Caja</button>
+  <button onclick="irVista('roles')">👥 Roles y permisos</button>
+</div>
+
+<div class="app">
+  <aside class="side">
+    <div class="side__brand">
+      <div class="side__mark">📦</div>
+      <div><b>Baratuss</b><span>Panel · prototipo</span></div>
+    </div>
+    <div class="side__me">
+      <span class="rol" id="meRol">—</span>
+      <b id="meNombre">—</b>
+      <small id="meEquipo">—</small>
+    </div>
+    <nav class="nav" id="nav"></nav>
+  </aside>
+
+  <main class="main">
+    <div class="head">
+      <div>
+        <h1 id="vTitulo">Caja</h1>
+        <p id="vSub">Turno, movimientos y arqueo</p>
+      </div>
+      <span class="sp"></span>
+      <span class="badge-rol" id="vRolBadge">—</span>
+    </div>
+    <div id="vista"></div>
+  </main>
+</div>
+
+<script>
+/* ============================================================
+   DATOS DE EJEMPLO (solo en memoria)
+   ============================================================ */
+const ROLES = {
+  admin:   { nombre: 'Administración', equipo: 'Administración', ico: '🛡️', desc: 'Control general, aprueba, configura, audita' },
+  ventas:  { nombre: 'Ventas',         equipo: 'Operaciones',      ico: '🛒', desc: 'POS, pedidos, clientes, caja' },
+  bodega:  { nombre: 'Bodega',         equipo: 'Operaciones',      ico: '📦', desc: 'Prepara, empaca, entrega a Transporte' },
+  coord:   { nombre: 'Coord. Transporte', equipo: 'Operaciones',   ico: '🚚', desc: 'Calendario, despachos, asignación' },
+  reparto: { nombre: 'Repartidor',     equipo: 'Operaciones',      ico: '🛵', desc: 'Solo ve su reparto' },
+  marketing: { nombre: 'Marketing',    equipo: 'Marketing',        ico: '🎨', desc: 'Catálogo, promociones, rendimiento' },
+  contab:  { nombre: 'Contabilidad',   equipo: 'Contabilidad',     ico: '📊', desc: 'Compras, facturas, proveedores, finanzas' }
+};
+
+const VISTAS = [
+  // grupo, id, ico, titulo
+  ['Operación', 'caja',     '💵', 'Caja',            ['admin','ventas']],
+  ['Operación', 'pos',      '🧾', 'Punto de venta',  ['admin','ventas']],
+  ['Operación', 'pedidos',  '🧾', 'Pedidos',         ['admin','ventas','bodega','coord']],
+  ['Operación', 'bodega',   '📦', 'Preparación',     ['admin','bodega']],
+  ['Operación', 'reparto',  '🚚', 'Reparto',         ['admin','coord','reparto']],
+  ['Operación', 'contingencias', '⚠️', 'Contingencias', ['admin','ventas','bodega','coord']],
+  ['Catálogo',  'inventario','🗃️', 'Inventario',      ['admin','ventas','bodega','marketing','contab','coord']],
+  ['Catálogo',  'compras',   '🧾', 'Compras',         ['admin','contab','ventas']],
+  ['Catálogo',  'insumos',   '🛍️', 'Insumos',         ['admin','bodega']],
+  ['Comercial', 'clientes',  '👥', 'Clientes',        ['admin','ventas']],
+  ['Comercial', 'promos',    '🏷️', 'Promociones',     ['admin','marketing']],
+  ['Comercial', 'analisis',  '📈', 'Análisis',        ['admin','marketing','contab']],
+  ['Administración', 'usuarios', '👤', 'Usuarios y permisos', ['admin']],
+  ['Administración', 'generales', '⚙️', 'General',     ['admin']],
+  ['Administración', 'requisiciones', '📋', 'Requisiciones', ['admin','ventas','bodega','coord','reparto','marketing','contab']],
+  ['Administración', 'modelo', '🧩', 'Cómo se aplican', ['admin']]
+];
+
+/* Permisos por rol (grupo, clave, etiqueta, roles que lo tienen) */
+const PERMISOS = [
+  ['Caja', 'caja.ver',       'Ver caja del día',           ['admin','ventas','contab']],
+  ['Caja', 'caja.mover',     'Registrar ingreso/egreso',   ['admin','ventas']],
+  ['Caja', 'caja.cerrar',    'Abrir turno / cerrar caja',  ['admin','ventas']],
+  ['Caja', 'caja.aprobar',   'Aprobar egresos > límite',   ['admin']],
+  ['Caja', 'caja.ver_todo',  'Ver cierres de cualquier día', ['admin','contab']],
+  ['Ventas', 'pos.usar',     'Cobrar en POS',              ['admin','ventas']],
+  ['Ventas', 'pedidos.ver',  'Ver pedidos',                ['admin','ventas','bodega','coord']],
+  ['Ventas', 'pedidos.mover','Cambiar estado de pedido',   ['admin','ventas','bodega']],
+  ['Ventas', 'descuento.max','Descuento sin motivo',       ['admin','ventas']],
+  ['Catálogo', 'inv.ver',    'Ver inventario',             ['admin','ventas','bodega','marketing','contab','coord']],
+  ['Catálogo', 'inv.precio', 'Ver precio de venta',        ['admin','ventas','marketing','contab']],
+  ['Catálogo', 'inv.costo',  'Ver costo y margen',         ['admin','contab']],
+  ['Catálogo', 'inv.editar', 'Editar producto',            ['admin']],
+  ['Catálogo', 'inv.mover',  'Registrar movimiento',       ['admin','bodega','ventas']],
+  ['Clientes', 'cli.ver',    'Ver datos de clientes',      ['admin','ventas','coord']],
+  ['Clientes', 'cli.sensibles', 'Ver DUI/teléfono completo', ['admin','ventas']],
+  ['Usuarios', 'usr.manejar','Crear / desactivar usuarios',['admin']],
+  ['Usuarios', 'perm.editar','Editar permisos',            ['admin']]
+];
+
+/* ============================================================
+   CAJA — estado en memoria
+   ============================================================ */
+const HOY = new Date();
+const FECHA = HOY.toISOString().slice(0, 10);
+let caja = {
+  estado: 'cerrada', // 'cerrada' | 'abierta'
+  turno: null,       // { id, abierto_por, abierto_en, fondo }
+  movimientos: [],
+  cierres: [],
+  n: 1000
+};
+let rolActual = 'admin';
+
+function mov(tipo, metodo, monto, motivo, ref, hora) {
+  caja.n++;
+  caja.movimientos.push({
+    id: caja.n, fecha: FECHA, hora: hora || horaAhora(),
+    tipo, metodo, monto, motivo, ref: ref || '', creado_por:
+      tipo === 'apertura' ? (caja.turno ? caja.turno.abierto_por : 'Sistema')
+      : (rolActual === 'admin' ? 'Cindy (admin)' : 'Sofía (ventas)')
+  });
+}
+function horaAhora() {
+  return new Date().toLocaleTimeString('es-SV', { hour: '2-digit', minute: '2-digit' });
+}
+function resetCaja() {
+  caja.estado = 'cerrada'; caja.turno = null; caja.movimientos = []; caja.cierres = [];
+}
+function abrirTurno(fondo, quien) {
+  caja.estado = 'abierta';
+  caja.turno = { id: 'T-' + (caja.n++), abierto_por: quien, abierto_en: horaAhora(), fondo: Number(fondo) };
+  caja.movimientos.push({
+    id: 'apertura', fecha: FECHA, hora: caja.turno.abierto_en, tipo: 'apertura', metodo: 'efectivo',
+    monto: Number(fondo), motivo: 'Fondo inicial', ref: '', creado_por: quien
+  });
+}
+function saldoEfectivo() {
+  let s = 0;
+  caja.movimientos.forEach(m => {
+    if (m.metodo !== 'efectivo') return;
+    if (m.tipo === 'ingreso' || m.tipo === 'apertura') s += m.monto;
+    if (m.tipo === 'egreso') s -= m.monto;
+  });
+  return s;
+}
+function saldoMetodo(metodo) {
+  let s = 0;
+  caja.movimientos.forEach(m => {
+    if (m.metodo !== metodo) return;
+    if (m.tipo === 'ingreso' || m.tipo === 'apertura') s += m.monto;
+    if (m.tipo === 'egreso') s -= m.monto;
+  });
+  return s;
+}
+function resumenCaja() {
+  const ventas = caja.movimientos.filter(m => m.tipo === 'ingreso' && m.ref);
+  const egresos = caja.movimientos.filter(m => m.tipo === 'egreso');
+  return {
+    fondo: caja.turno ? caja.turno.fondo : 0,
+    efectivo: saldoMetodo('efectivo'),
+    transferencia: saldoMetodo('transferencia'),
+    tarjeta: saldoMetodo('tarjeta'),
+    ingresos: ventas.reduce((a, m) => a + m.monto, 0),
+    egresos: egresos.reduce((a, m) => a + m.monto, 0),
+    nVentas: ventas.length,
+    nEgresos: egresos.length
+  };
+}
+
+/* ============================================================
+   VISTAS
+   ============================================================ */
+let vista = 'caja';
+
+function puede(perm) {
+  const p = PERMISOS.find(x => x[1] === perm);
+  return !!p && p[3].indexOf(rolActual) !== -1;
+}
+function rolInfo() { return ROLES[rolActual]; }
+
+function cambiarRol(r) {
+  rolActual = r;
+  pintarRol();
+  const ok = VISTAS.some(v => v[1] === vista && v[4].indexOf(r) !== -1);
+  if (!ok) vista = visibleVistas()[0] ? visibleVistas()[0][1] : 'caja';
+  pintar();
+}
+function visibleVistas() {
+  return VISTAS.filter(v => v[4].indexOf(rolActual) !== -1);
+}
+
+function pintarRol() {
+  const ri = rolInfo();
+  document.getElementById('meRol').textContent = ri.nombre;
+  document.getElementById('meNombre').textContent = rolActual === 'admin' ? 'Cindy' : 'Usuario de ejemplo';
+  document.getElementById('meEquipo').textContent = ri.equipo + ' · ' + ri.desc;
+  document.getElementById('selRol').value = rolActual;
+  document.getElementById('vRolBadge').textContent = 'Viendo como: ' + ri.nombre;
+  document.getElementById('vRolBadge').className = 'badge-rol';
+}
+
+function pintarNav() {
+  const nav = document.getElementById('nav');
+  const vis = visibleVistas();
+  const grupos = [...new Set(vis.map(v => v[0]))];
+  let html = '';
+  grupos.forEach(g => {
+    html += `<div class="nav__grp"><div class="nav__grph">${g}</div>`;
+    vis.filter(v => v[0] === g).forEach(v => {
+      html += `<button class="nav__item ${vista === v[1] ? 'on' : ''}" onclick="irVista('${v[1]}')"><i>${v[2]}</i>${v[3]}</button>`;
+    });
+    html += '</div>';
+  });
+  nav.innerHTML = html;
+}
+
+function irVista(v) {
+  if (!visibleVistas().some(x => x[1] === v)) { vista = visibleVistas()[0][1]; }
+  else vista = v;
+  pintar();
+}
+
+function pintar() {
+  pintarRol(); pintarNav();
+  const v = VISTAS.find(x => x[1] === vista) || VISTAS[0];
+  document.getElementById('vTitulo').textContent = v[3];
+  document.getElementById('vSub').textContent = {
+    caja: 'Turno, movimientos y arqueo',
+    pos: 'Cobrar en mostrador', pedidos: 'Pedidos y estados', bodega: 'Preparar y empacar',
+    reparto: 'Despacho y entrega', contingencias: 'Incidencias', inventario: 'Base central',
+    compras: 'Compras y facturas', insumos: 'Insumos y materiales', clientes: 'Clientes',
+    promos: 'Cupones y promociones', analisis: 'Rendimiento', usuarios: 'Quién entra y qué puede hacer',
+    generales: 'Parámetros del negocio', requisiciones: 'Solicitudes de todas las áreas'
+  }[vista] || '';
+  const c = document.getElementById('vista');
+  c.innerHTML = (VISTAS.find(x => x[1] === vista) || VISTAS[0])[1] && renderVista(vista);
+  // inyectar handlers si aplica
+  if (vista === 'usuarios') pintarPermisosHandlers();
+  if (vista === 'caja') pintarCajaHandlers();
+}
+
+/* ---------- VISTAS GENÉRICAS (para ver el menú por rol) ---------- */
+function renderSimples(id) {
+  const info = {
+    pos: ['🧾', 'Punto de venta', 'Escaneás, cobrás y sale ticket. Solo Ventas y Administración.'],
+    pedidos: ['🧾', 'Pedidos', 'Cada rol ve y puede hacer cosas distintas: Ventas pasa estado, Bodega marca listo, Coordinador asigna, Administración todo.'],
+    bodega: ['📦', 'Preparación', 'Bodega localiza, verifica, empaca y entrega a Transporte registrando la custodia.'],
+    reparto: ['🚚', 'Reparto', 'El Coordinador asigna; el Repartidor solo ve SU reparto.'],
+    contingencias: ['⚠️', 'Contingencias', 'No shows, daños, faltantes.'],
+    inventario: ['🗃️', 'Inventario', 'Una sola base. Cada rol ve solo las columnas que le tocan: Marketing no ve costos, Bodega no ve márgenes.'],
+    compras: ['🧾', 'Compras', 'Contabilidad registra; Ventas solo consulta el estado.'],
+    insumos: ['🛍️', 'Insumos', 'Bolsas, etiquetas, papelería.'],
+    clientes: ['👥', 'Clientes', 'Ventas ve datos; Repartidor solo el nombre y dirección de su entrega.'],
+    promos: ['🏷️', 'Promociones', 'Marketing gestiona cupones y campañas.'],
+    analisis: ['📈', 'Análisis', 'Rendimiento comercial (agregado), no costos si no tiene permiso.'],
+    generales: ['⚙️', 'Administración general', 'Parámetros del negocio.']
+  }[id] || ['•', 'Vista', ''];
+  return `
+    <div class="panel">
+      <h2>${info[0]} ${info[1]}</h2>
+      <p class="sub">${info[2]}</p>
+      <div class="nota">Esta pantalla ya existe (o existirá). El prototipo solo muestra <b>quién puede entrar</b> y qué botones tendría habilitados según su rol.</div>
+      <div class="mt fila">
+        <span class="pill ${puede('inv.ver') ? 'ok' : 'no'}">Ver inventario</span>
+        <span class="pill ${puede('inv.precio') ? 'ok' : 'no'}">Ver precio de venta</span>
+        <span class="pill ${puede('inv.costo') ? 'ok' : 'no'}">Ver costo / margen</span>
+        <span class="pill ${puede('caja.ver') ? 'ok' : 'no'}">Ver caja</span>
+        <span class="pill ${puede('caja.mover') ? 'ok' : 'no'}">Registrar movimiento de caja</span>
+        <span class="pill ${puede('caja.aprobar') ? 'ok' : 'no'}">Aprobar egresos</span>
+      </div>
+    </div>`;
+}
+
+/* ---------- CAJA ---------- */
+function renderCaja() {
+  if (!puede('caja.ver')) {
+    return `<div class="panel"><h2>🔒 Sin permiso</h2><p class="sub">Tu rol (${rolInfo().nombre}) no entra a Caja.</p></div>`;
+  }
+  const r = resumenCaja();
+  const abierta = caja.estado === 'abierta';
+  const dif = caja.cierres.length ? caja.cierres[caja.cierres.length - 1].diferencia : null;
+
+  let html = '';
+
+  /* --- barra de turno --- */
+  html += `
+    <div class="turno ${abierta ? '' : 'cerrado'}">
+      <div class="turno__ico">${abierta ? '🟢' : '🟠'}</div>
+      <div class="turno__t">
+        <b>${abierta ? 'Turno abierto' : 'Caja cerrada'}</b>
+        <small>${abierta
+          ? `Abrió ${caja.turno.abierto_por} · ${caja.turno.abierto_en} · fondo inicial ${money(caja.turno.fondo)}`
+          : 'Abrí el turno para empezar a registrar movimientos'}</small>
+      </div>
+      <div class="sp"></div>
+      ${puede('caja.cerrar') && !abierta ? '<button class="btn pri" onclick="abrirTurnoUI()">🔓 Abrir turno</button>' : ''}
+      ${puede('caja.cerrar') && abierta ? '<button class="btn danger" onclick="cerrarCajaUI()">🔒 Cerrar caja / arqueo</button>' : ''}
+    </div>`;
+
+  /* --- saldos --- */
+  html += `
+    <div class="saldos">
+      <div class="saldo"><span>Saldo esperado</span><b>${money(r.efectivo)}</b><small class="muted">efectivo en caja</small></div>
+      <div class="saldo"><span>Fondo inicial</span><b>${money(r.fondo)}</b></div>
+      <div class="saldo"><span>Transferencias</span><b>${money(r.transferencia)}</b></div>
+      <div class="saldo"><span>Ventas</span><b>${r.nVentas}</b></div>
+      <div class="saldo"><span>Egresos</span><b>${money(r.egresos)}</b><small class="muted">${r.nEgresos} mov.</small></div>
+    </div>`;
+
+  /* --- registrar movimiento --- */
+  if (abierta && puede('caja.mover')) {
+    if (rolActual === 'ventas') {
+      html += `<div class="aviso info">💡 Como <b>Ventas</b>: un egreso mayor a $20 necesita aprobación de Administración y queda como «pendiente».</div>`;
+    }
+    html += `
+    <div class="panel">
+      <h2>Registrar movimiento</h2>
+      <p class="sub">Todo movimiento pide motivo, y queda quién lo hizo y a qué hora.</p>
+      <div class="fgrid">
+        <div><label class="campo">Tipo</label>
+          <select id="mvTipo" onchange="mvTipoCambio()">
+            <option value="ingreso">Ingreso</option>
+            <option value="egreso">Egreso</option>
+          </select></div>
+        <div><label class="campo">Método</label>
+          <select id="mvMetodo"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option><option value="tarjeta">Tarjeta</option></select></div>
+        <div><label class="campo">Monto</label><input id="mvMonto" type="number" min="0" step="0.01" placeholder="0.00"></div>
+        <div id="mvCatWrap"><label class="campo">Categoría (egreso)</label>
+          <select id="mvCat">
+            <option>Material de empaque</option><option>Transporte / combustible</option>
+            <option>Proveedores</option><option>Servicios</option><option>Devolución a clienta</option><option>Otro</option>
+          </select></div>
+        <div class="full"><label class="campo">Motivo (obligatorio) *</label>
+          <input id="mvMotivo" type="text" placeholder="Ej: compra de bolsas para pedidos"></div>
+      </div>
+      <div class="mt fila">
+        <button class="btn pri" onclick="registrarMov()">＋ Registrar movimiento</button>
+        <span class="muted" id="mvMsg"></span>
+      </div>
+    </div>`;
+  }
+
+  /* --- tabla de movimientos --- */
+  const movs = caja.movimientos.slice().reverse();
+  html += `
+    <div class="panel">
+      <h2>Movimientos del turno</h2>
+      <p class="sub">${movs.length} movimientos · ${FECHA}</p>
+      <div class="tblw">
+        <table class="tbl">
+          <thead><tr><th>Hora</th><th>Tipo</th><th>Método</th><th>Motivo</th><th class="num">Monto</th><th>Quién</th></tr></thead>
+          <tbody>
+            ${movs.length ? movs.map(m => `
+              <tr>
+                <td>${m.hora}</td>
+                <td><span class="pill ${m.tipo === 'egreso' ? 'no' : (m.tipo === 'apertura' ? 'info' : 'ok')}">${m.tipo}</span></td>
+                <td>${m.metodo}</td>
+                <td>${m.motivo}${m.ref ? ` <span class="pill neutro">${m.ref}</span>` : ''}</td>
+                <td class="num ${m.tipo === 'egreso' ? 'egr' : 'ing'}">${m.tipo === 'egreso' ? '−' : '+'}${money(m.monto)}</td>
+                <td>${m.creado_por}</td>
+              </tr>`).join('')
+              : `<tr><td colspan="6" class="muted" style="padding:18px;text-align:center">Sin movimientos. ${abierta ? 'Registrá un ingreso o egreso.' : 'Abrí el turno.'}</td></tr>`}
+          </tbody>
+        </table>
+      </div>
+    </div>`;
+
+  /* --- cierres --- */
+  if (caja.cierres.length) {
+    html += `
+    <div class="panel">
+      <h2>Arqueos / cierres</h2>
+      <p class="sub">Cada cierre guarda lo esperado, lo contado y la diferencia.</p>
+      <div class="tblw">
+        <table class="tbl">
+          <thead><tr><th>Fecha</th><th>Abrió / cerró</th><th class="num">Fondo</th><th class="num">Esperado</th><th class="num">Contado</th><th class="num">Diferencia</th></tr></thead>
+          <tbody>
+            ${caja.cierres.slice().reverse().map(c => `
+              <tr>
+                <td>${c.fecha} · ${c.hora}</td>
+                <td>${c.cerrado_por}</td>
+                <td class="num">${money(c.fondo)}</td>
+                <td class="num">${money(c.esperado)}</td>
+                <td class="num">${money(c.contado)}</td>
+                <td class="num ${c.diferencia === 0 ? 'diff-ok' : 'diff-bad'}">${c.diferencia === 0 ? 'cuadra' : (c.diferencia > 0 ? '+' : '') + money(c.diferencia)}</td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>`;
+  }
+
+  return html;
+}
+
+function mvTipoCambio() {
+  const t = document.getElementById('mvTipo').value;
+  document.getElementById('mvCatWrap').style.display = t === 'egreso' ? '' : 'none';
+}
+
+let _cajaMsg = '';
+function registrarMov() {
+  const tipo = document.getElementById('mvTipo').value;
+  const metodo = document.getElementById('mvMetodo').value;
+  const monto = Number(document.getElementById('mvMonto').value);
+  const motivo = (document.getElementById('mvMotivo').value || '').trim();
+  const msg = document.getElementById('mvMsg');
+  if (!(monto > 0)) { msg.textContent = '⚠️ Escribí un monto mayor a 0.'; msg.style.color = 'var(--red)'; return; }
+  if (!motivo) { msg.textContent = '⚠️ El motivo es obligatorio.'; msg.style.color = 'var(--red)'; return; }
+  // Regla de ejemplo: Ventas, egreso > $20 → pendiente de aprobación de admin
+  const necesitaAprob = tipo === 'egreso' && rolActual === 'ventas' && monto > 20;
+  caja.n++;
+  caja.movimientos.push({
+    id: caja.n, fecha: FECHA, hora: horaAhora(), tipo, metodo, monto, motivo,
+    ref: necesitaAprob ? 'PEND. APROBACIÓN' : '', creado_por: rolActual === 'admin' ? 'Cindy (admin)' : 'Sofía (ventas)'
+  });
+  document.getElementById('mvMonto').value = '';
+  document.getElementById('mvMotivo').value = '';
+  pintar();
+  if (necesitaAprob) {
+    setTimeout(() => { const el = document.getElementById('mvMsg'); if (el) { el.textContent = '⏳ Quedó como pendiente de aprobación (Ventas, egreso > $20).'; el.style.color = 'var(--amber)'; } }, 0);
+  }
+}
+
+/* ---------- caja: abrir / cerrar ---------- */
+function abrirTurnoUI() {
+  caja.estado = 'abierta';
+  caja.turno = { id: 'T-1', abierto_por: rolActual === 'admin' ? 'Cindy (admin)' : 'Sofía (ventas)', abierto_en: horaAhora(), fondo: 100 };
+  caja.movimientos.push({ id: 'apertura', fecha: FECHA, hora: caja.turno.abierto_en, tipo: 'apertura', metodo: 'efectivo',
+    monto: 100, motivo: 'Fondo inicial', ref: '', creado_por: caja.turno.abierto_por });
+  pintar();
+}
+function cerrarCajaUI() {
+  const esp = saldoEfectivo();
+  const contado = window.prompt('Arqueo: ¿cuánto efectivo contás en la caja? (esperado: ' + money(esp) + ')', esp.toFixed(2));
+  if (contado === null) return;
+  const c = Number(contado);
+  if (!(c >= 0)) { alert('Escribí un número válido.'); return; }
+  const dif = Math.round((c - esp) * 100) / 100;
+  caja.cierres.push({
+    id: 'C-' + caja.cierres.length, fecha: FECHA, hora: horaAhora(),
+    fondo: caja.turno.fondo, esperado: esp, contado: c, diferencia: dif,
+    cerrado_por: rolActual === 'admin' ? 'Cindy (admin)' : 'Sofía (ventas)'
+  });
+  caja.estado = 'cerrada'; caja.turno = null;
+  pintar();
+}
+
+function pintarCajaHandlers() {
+  if (document.getElementById('mvTipo')) mvTipoCambio();
+}
+
+/* ---------- USUARIOS / PERMISOS ---------- */
+function renderUsuarios() {
+  const grupos = [...new Set(PERMISOS.map(p => p[0]))];
+  let html = `
+    <div class="panel">
+      <h2>👥 Roles y permisos <span class="pill warn">diseño propuesto</span></h2>
+      <p class="sub">Administración asigna un rol base y puede marcar excepciones individuales. En la base de datos se aplica igual: las reglas no dependen de que el menú oculte un botón.</p>
+      <div class="nota">Esto es un <b>simulador</b>: cambiá el rol arriba para ver el menú de cada uno o tocá los permisos para ver cuáles tendría su cuenta.</div>
+    </div>
+    <div class="panel">
+      <h2>Matriz por rol</h2>
+      <div class="tblw">
+        <table class="tbl">
+          <thead><tr><th>Permiso</th>${Object.keys(ROLES).map(k => `<th style="text-align:center">${ROLES[k].nombre}</th>`).join('')}</tr></thead>
+          <tbody>
+            ${PERMISOS.map(p => `<tr>
+              <td><b>${p[2]}</b><br><span class="muted">${p[1]}</span></td>
+              ${Object.keys(ROLES).map(k => `<td style="text-align:center">${p[3].indexOf(k) !== -1 ? '✅' : '—'}</td>`).join('')}
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Usuarios del panel (así se ve la ficha)</h2>
+      <div class="tblw">
+        <table class="tbl">
+          <thead><tr><th>Usuario</th><th>Rol</th><th>Equipo</th><th>Estado</th><th></th></tr></thead>
+          <tbody>
+            <tr><td><b>Cindy</b><div class="muted">cindy@baratuss.com</div></td><td><span class="pill ok">Administración</span></td><td>Administración</td><td><span class="pill ok">Activa</span></td><td style="text-align:right"><button class="btn sm" onclick="verPermisosDe('admin')">Ver permisos</button></td></tr>
+            <tr><td><b>Sofía</b><div class="muted">sofia@baratuss.com</div></td><td><span class="pill info">Ventas</span></td><td>Operaciones</td><td><span class="pill ok">Activa</span></td><td style="text-align:right"><button class="btn sm" onclick="verPermisosDe('ventas')">Ver permisos</button></td></tr>
+            <tr><td><b>Ana</b><div class="muted">ana@baratuss.com</div></td><td><span class="pill info">Bodega</span></td><td>Operaciones</td><td><span class="pill ok">Activa</span></td><td style="text-align:right"><button class="btn sm" onclick="verPermisosDe('bodega')">Ver permisos</button></td></tr>
+            <tr><td><b>Luis</b><div class="muted">luis@baratuss.com</div></td><td><span class="pill info">Repartidor</span></td><td>Operaciones</td><td><span class="pill warn">Suspendida</span></td><td style="text-align:right"><button class="btn sm" onclick="verPermisosDe('reparto')">Ver permisos</button></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>`;
+  return html;
+}
+function verPermisosDe(r) {
+  const g = document.getElementById('modalPerm');
+  if (!g) return;
+  const ri = ROLES[r];
+  const grupos = [...new Set(PERMISOS.map(p => p[0]))];
+  g.innerHTML = `
+    <div class="panel" style="max-width:760px;margin:40px auto">
+      <div class="fila"><b style="font-size:1.05rem">${ri.ico} ${ri.nombre}</b><span class="sp"></span><button class="btn sm" onclick="cerrarModalPerm()">✕</button></div>
+      <p class="sub">${ri.equipo} · ${ri.desc}</p>
+      <div class="perm-grid">
+        ${grupos.map(gr => `<div class="perm-grp"><h4>${gr}</h4>
+          ${PERMISOS.filter(p => p[0] === gr).map(p => `<label class="${p[3].indexOf(r) === -1 ? 'dis' : ''}">
+            <input type="checkbox" ${p[3].indexOf(r) !== -1 ? 'checked' : ''} disabled><span>${p[2]}<small>${p[1]}</small></span></label>`).join('')}
+        </div>`).join('')}
+      </div>
+    </div>`;
+  g.classList.remove('hidden');
+  g.style.cssText = 'position:fixed;inset:0;background:rgba(30,25,23,.45);z-index:900;overflow:auto';
+}
+function cerrarModalPerm() {
+  const g = document.getElementById('modalPerm');
+  if (g) { g.classList.add('hidden'); g.style.display = 'none'; }
+}
+function pintarPermisosHandlers() {}
+
+/* ---------- CÓMO SE APLICAN (modelo técnico) ---------- */
+function renderModelo() {
+  return `
+    <div class="panel">
+      <h2>🧩 Cómo se aplicarían los permisos</h2>
+      <p class="sub">No alcanza con esconder botones: la regla tiene que vivir en la base.</p>
+      <div class="flow">
+        <div class="flow__step"><span class="who">1</span><b>Cuenta</b><small>auth.users (Supabase Auth)</small></div>
+        <div class="flow__arrow">→</div>
+        <div class="flow__step"><span class="who">2</span><b>Perfil + rol</b><small>profiles.rol_id (uuid)</small></div>
+        <div class="flow__arrow">→</div>
+        <div class="flow__step"><span class="who">3</span><b>Permisos</b><small>rol_permisos: qué deja el rol</small></div>
+        <div class="flow__arrow">→</div>
+        <div class="flow__step"><span class="who">4</span><b>Excepciones</b><small>usuario_permisos: lo que se suma o se quita a una persona</small></div>
+        <div class="flow__arrow">→</div>
+        <div class="flow__step"><span class="who">5</span><b>Backend</b><small>Edge Functions leen la sesión y validan</small></div>
+        <div class="flow__arrow">→</div>
+        <div class="flow__step"><span class="who">6</span><b>Supabase</b><small>RLS + vistas por rol</small></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Qué tablas nuevas harían falta (sin crear todavía)</h2>
+      <div class="tblw"><table class="tbl">
+        <thead><tr><th>Tabla</th><th>Campos</th><th>Para qué</th></tr></thead>
+        <tbody>
+          <tr><td><b>roles</b></td><td>id, clave (admin/ventas/bodega/coord/reparto/marketing/contab), nombre, equipo, activo</td><td>Catálogo de roles</td></tr>
+          <tr><td><b>rol_permisos</b></td><td>rol_id, permiso (texto), campo (opcional), accion</td><td>Qué puede un rol por defecto</td></tr>
+          <tr><td><b>usuario_permisos</b></td><td>usuario_id, permiso, acceso (dar / quitar), por_quien, hasta_cuando</td><td>Excepciones por persona</td></tr>
+          <tr><td><b>perfiles.[columna]</b></td><td>profiles.rol_id (uuid), profiles.equipo (texto)</td><td>Dónde se cuelga el rol de cada cuenta</td></tr>
+          <tr><td><b>auditoria</b></td><td>usuario, accion, tabla, registro, antes, despues, cuando</td><td>Quién hizo qué</td></tr>
+        </tbody>
+      </table></div>
+      <div class="nota">Hoy <b>profiles</b> solo tiene <code>is_admin</code> (boolean) y la pantalla «Usuarios y permisos» vive en <code>localStorage</code>. Por eso esto es una propuesta, no un cambio hecho.</div>
+    </div>
+
+    <div class="panel">
+      <h2>Dos niveles de defensa</h2>
+      <div class="grid2">
+        <div>
+          <h3 style="margin:0 0 6px;font-size:.86rem">1 · En la interfaz (lo que se ve)</h3>
+          <ul style="margin:0;padding-left:18px;font-size:.8rem;color:#5b5551;line-height:1.7">
+            <li>El menú muestra solo lo que el rol ve</li>
+            <li>Los botones sin permiso salen deshabilitados o con candado</li>
+            <li>Columnas sensibles (costo, margen) no se pintan</li>
+          </ul>
+        </div>
+        <div>
+          <h3 style="margin:0 0 6px;font-size:.86rem">2 · En la base (lo que se cumple)</h3>
+          <ul style="margin:0;padding-left:18px;font-size:.8rem;color:#5b5551;line-height:1.7">
+            <li><b>RLS:</b> una policy por tabla que pregunta por el rol</li>
+            <li><b>Vistas:</b> <code>inventario_publico</code> sin costos para Marketing</li>
+            <li><b>RPC:</b> las acciones van por función que valida el permiso</li>
+            <li><b>Edge Functions</b> con <code>Authorization</code>: el usuario no puede saltarse el frontend</li>
+          </ul>
+        </div>
+      </div>
+      <div class="aviso info mt">📌 Regla de oro: si alguien sin permiso copia el enlace de una pantalla o llama directo a la API, la base le tiene que responder «sin permiso». Ocultar el botón no alcanza.</div>
+    </div>
+
+    <div class="panel">
+      <h2>💰 Caja: cómo encaja con los roles</h2>
+      <div class="tblw"><table class="tbl">
+        <thead><tr><th>Acción</th><th>Ventas</th><th>Administración</th><th>Contabilidad</th></tr></thead>
+        <tbody>
+          <tr><td>Abrir turno (fondo inicial)</td><td>✅</td><td>✅</td><td>—</td></tr>
+          <tr><td>Registrar ingreso / egreso</td><td>✅</td><td>✅</td><td>—</td></tr>
+          <tr><td>Egreso &gt; límite (ej. $20)</td><td>⏳ queda pendiente</td><td>✅ aprueba</td><td>—</td></tr>
+          <tr><td>Cerrar caja / arqueo</td><td>✅</td><td>✅</td><td>—</td></tr>
+          <tr><td>Ver cierres y conciliar</td><td>solo el día</td><td>✅ todo</td><td>✅ todo</td></tr>
+        </tbody>
+      </table></div>
+      <div class="nota mt">Hoy la caja <b>no tiene turno</b>: <code>caja_cierres</code> es por día y no hay apertura ni egresos. Lo que se propone es que cada <b>turno</b> tenga su propio arqueo (fondo → movimientos → contado → diferencia), y que el cierre del día sea la suma de los turnos.</div>
+    </div>
+
+    <div class="panel">
+      <h2>🔁 Flujo de un egreso (ejemplo)</h2>
+      <div class="flow">
+        <div class="flow__step"><span class="who">Ventas</span><b>Registra egreso</b><small>monto + categoría + motivo obligatorio</small></div>
+        <div class="flow__arrow">→</div>
+        <div class="flow__step"><span class="who">Sistema</span><b>¿Supera el límite?</b><small>si no → se registra; si sí → queda pendiente</small></div>
+        <div class="flow__arrow">→</div>
+        <div class="flow__step"><span class="who">Administración</span><b>Aprueba o rechaza</b><small>queda en el historial con fecha y usuario</small></div>
+        <div class="flow__arrow">→</div>
+        <div class="flow__step"><span class="who">Contabilidad</span><b>Concilla</b><small>lo ve en el cierre sin poder alterar nada</small></div>
+      </div>
+    </div>`;
+}
+
+/* ---------- DESPACHO DE VISTAS ---------- */
+function renderVista(v) {
+  if (v === 'caja') return renderCaja();
+  if (v === 'usuarios') return renderUsuarios();
+  if (v === 'modelo') return renderModelo();
+  return renderSimples(v);
+}
+
+/* ---------- helpers ---------- */
+function money(n) {
+  return '$' + (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+/* ---------- init ---------- */
+function init() {
+  const s = document.getElementById('selRol');
+  s.innerHTML = Object.keys(ROLES).map(k => `<option value="${k}">${ROLES[k].ico} ${ROLES[k].nombre}</option>`).join('');
+  // datos de ejemplo para que la caja no se vea vacía
+  caja.estado = 'abierta';
+  caja.turno = { id: 'T-1', abierto_por: 'Cindy (admin)', abierto_en: '09:00', fondo: 100 };
+  caja.movimientos = [
+    { id: 1, fecha: FECHA, hora: '09:00', tipo: 'apertura', metodo: 'efectivo', monto: 100, motivo: 'Fondo inicial', ref: '', creado_por: 'Cindy (admin)' },
+    { id: 2, fecha: FECHA, hora: '09:35', tipo: 'ingreso', metodo: 'efectivo', monto: 38.5, motivo: 'Venta POS', ref: 'BAR-POS-001', creado_por: 'Sofía (ventas)' },
+    { id: 3, fecha: FECHA, hora: '10:10', tipo: 'ingreso', metodo: 'transferencia', monto: 25, motivo: 'Venta POS', ref: 'BAR-POS-002', creado_por: 'Sofía (ventas)' },
+    { id: 4, fecha: FECHA, hora: '10:45', tipo: 'egreso', metodo: 'efectivo', monto: 12, motivo: 'Bolsas de empaque', ref: '', creado_por: 'Sofía (ventas)' }
+  ];
+  pintar();
+}
+init();
+</script>
+
+<!-- modal de permisos -->
+<div id="modalPerm" class="hidden"></div>
+
+</body>
+</html>
