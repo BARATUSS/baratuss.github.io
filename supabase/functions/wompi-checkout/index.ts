@@ -3,8 +3,10 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { verificacionActiva, telefonoVerificado, correoVerificado, normalizarTel } from '../_shared/verificacion.ts'
 import { premiarReferidor } from '../_shared/referidos.ts'
 
+const SUPABASE_URL = Deno.env.get('SUPABASE_URL') || '';
+
 const supabase = createClient(
-  Deno.env.get('SUPABASE_URL') || '',
+  SUPABASE_URL,
   Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || ''
 );
 
@@ -487,6 +489,11 @@ serve(async (req) => {
       const enlace = p.EnlacePago || p.enlacePago || {};
       const idTrans = p.IdTransaccion || p.idTransaccion || null;
       const forma = p.FormaPagoUtilizada || p.formaPagoUtilizada || null;
+      /* Wompi manda "PagoNormal" / "PagoCuotas" / "Pago3DS…" (la FORMA de pago, no
+         el medio). El pedido guarda payment_method = tarjeta/efectivo/transferencia,
+         así que el webhook NO debe pisarlo con el valor de Wompi. La forma de pago
+         original se guarda aparte en wompi_forma_pago para trazabilidad. */
+      const formaWompi = forma ? String(forma) : null;
       const resultado = String(p.ResultadoTransaccion || p.resultadoTransaccion || '').toLowerCase();
       const aprobado = p.esAprobada === 'true' || p.EsAprobada === true
         || resultado.includes('aprobada') || resultado.includes('exitosa');
@@ -503,7 +510,8 @@ serve(async (req) => {
           await supabase.from('orders').update({
             payment_status: 'aprobado',
             transaction_id: idTrans,
-            payment_method: forma || null,
+            payment_method: 'tarjeta',
+            wompi_forma_pago: formaWompi,
             payment_date: new Date().toISOString(),
             status: 'pagado'
           }).eq('reference', ref);
@@ -561,7 +569,8 @@ serve(async (req) => {
           await supabase.from('orders').update({
             payment_status: 'rechazado',
             transaction_id: idTrans,
-            payment_method: forma || null,
+            payment_method: 'tarjeta',
+            wompi_forma_pago: formaWompi,
             payment_date: new Date().toISOString(),
             status: 'rechazado',
             stock_reservado: false
