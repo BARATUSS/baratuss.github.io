@@ -1469,8 +1469,24 @@
 
 <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="scripts.js?v=20261217reg"></script>
-<script src="verificacion-cuenta.js?v=20261216reg"></script>
-<script src="registro-pasos.js?v=20261217reg"></script>
+<script src="scripts.js?v=20261217reg2"></script>
+<script src="verificacion-cuenta.js?v=20261217reg2"></script>
+<script src="registro-pasos.js?v=20261217reg2"></script>
+<script>
+/* 🧹 Cache viejo: si el navegador tiene una copia anterior de estos scripts
+   (que mostraba DOS botones: «Confirmar» y «Continuar»), se limpia una vez y
+   se recarga. Queda marcado para no recargar en bucle. */
+(function () {
+    try {
+        var CLAVE = 'baratuss_ver_botones';
+        var VER = 'reg2';
+        if (localStorage.getItem(CLAVE) === VER) return;
+        localStorage.setItem(CLAVE, VER);
+        var viejo = !!document.getElementById('reg-verif-correo-confirmar') ||
+                    !!document.getElementById('reg-verif-correo-confirmar-menor');
+        if (viejo) { location.reload(); }
+    } catch (_e) { }
+})();
+</script>
 </body>
 </html>
