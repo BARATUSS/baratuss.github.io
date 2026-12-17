@@ -230,23 +230,63 @@ function verClave(id, btn) {
 }
 
 /* 🎉 Pantalla de gracias + vuelta al home */
+let _graciasTimer = null;
+
 function irAlHome() {
+    if (_graciasTimer) { clearTimeout(_graciasTimer); _graciasTimer = null; }
     const g = document.getElementById('gracias-cuenta');
     if (g) { g.style.display = 'none'; g.setAttribute('aria-hidden', 'true'); }
     try { closeAllModals(); } catch (_e) { }
+    // Si ya estamos en la tienda (flujo con carrito), no recargamos: volvemos al inicio.
+    const enHome = /^\/(index\.html)?$/.test(location.pathname) || document.getElementById('tienda');
+    if (enHome) {
+        try { history.replaceState(null, '', '/'); } catch (_e) { }
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+    }
     window.location.href = window.location.origin + '/';
+}
+
+/* ¿Seguir con la compra? → abre el checkout con lo que ya tiene en el carrito
+   (sin pasar por la tienda ni por la puerta de pago otra vez). */
+function continuarConCompra() {
+    if (_graciasTimer) { clearTimeout(_graciasTimer); _graciasTimer = null; }
+    const g = document.getElementById('gracias-cuenta');
+    if (g) { g.style.display = 'none'; g.setAttribute('aria-hidden', 'true'); }
+    try { closeAllModals(); } catch (_e) { }
+    // Si el carrito se vació por el camino, a la tienda.
+    if (typeof cart === 'undefined' || !Array.isArray(cart) || cart.length === 0) { irAlHome(); return; }
+    // Ya hay cuenta (recién creada) → no volver a la puerta de pago: directo al checkout.
+    try { checkoutInvitado = false; } catch (_e) { }
+    try { openCheckoutModal(); } catch (_e) { console.error('continuarConCompra', _e); irAlHome(); }
 }
 
 function mostrarGraciasCuenta(nombre) {
     const g = document.getElementById('gracias-cuenta');
     const n = document.getElementById('gracias-nombre');
     if (n) n.textContent = nombre ? (', ' + String(nombre).split(' ')[0]) : '';
-    if (!g) { window.location.href = window.location.origin + '/'; return; }
-    g.style.display = 'flex';
-    g.setAttribute('aria-hidden', 'false');
+    // Con carrito: preguntamos si sigue con la compra o va a la tienda.
+    const conCarrito = (typeof cart !== 'undefined' && Array.isArray(cart) && cart.length > 0);
+    const txt = $('gracias-txt'), bCompra = $('gracias-compra'), bTienda = $('gracias-tienda');
+    if (txt && bCompra && bTienda) {
+        if (conCarrito) {
+            txt.style.display = '';
+            bCompra.style.display = '';
+            bTienda.textContent = 'Seguir explorando la tienda';
+        } else {
+            txt.style.display = 'none';
+            bCompra.style.display = 'none';
+            bTienda.textContent = 'Ir a la tienda →';
+        }
+    }
+    if (g) {
+        g.style.display = 'flex';
+        g.setAttribute('aria-hidden', 'false');
+    } else { window.location.href = window.location.origin + '/'; return; }
     try { showToast('✅ ¡Cuenta creada! Ya estás dentro 💗'); } catch (_e) { }
-    // a los 6 segundos vuelve sola a la tienda (por si no toca el botón)
-    setTimeout(() => { if (g.style.display === 'flex') irAlHome(); }, 6000);
+    // a los 8 segundos vuelve sola a la tienda (por si no toca el botón)
+    if (_graciasTimer) clearTimeout(_graciasTimer);
+    _graciasTimer = setTimeout(() => { if (g.style.display === 'flex') irAlHome(); }, 8000);
 }
 
 // ===== AUTH — Register =====
@@ -2507,10 +2547,10 @@ async function guardarEncuesta(userId, r, telefono) {
 }
 
 // 🔒 Verificación al crear cuenta (30-sep-2026): conecta los botones.
-$('reg-verif-correo-enviar').addEventListener('click', regVerificarCorreo);
-$('reg-verif-correo-confirmar').addEventListener('click', regConfirmarCorreo);
-$('reg-verif-correo-enviar-menor').addEventListener('click', regVerificarCorreoMenor);
-$('reg-verif-correo-confirmar-menor').addEventListener('click', regConfirmarCorreoMenor);
+$('reg-verif-correo-enviar')?.addEventListener('click', regVerificarCorreo);
+$('reg-verif-correo-confirmar')?.addEventListener('click', regConfirmarCorreo);
+$('reg-verif-correo-enviar-menor')?.addEventListener('click', regVerificarCorreoMenor);
+$('reg-verif-correo-confirmar-menor')?.addEventListener('click', regConfirmarCorreoMenor);
 $('reg-verif-wa').addEventListener('click', regVerificarWhatsApp);
 $('reg-verif-wa-menor').addEventListener('click', regVerificarWhatsAppMenor);
 $('reg-verif-wa-resp').addEventListener('click', regVerificarWhatsAppResponsable);
@@ -3568,7 +3608,7 @@ async function regConfirmarCorreoTarget(emailInputId, codigoId, confirmarId, msg
     if (codigo.length !== 6) { showToast('✏️ Escribí los 6 números del código'); return { ok: false, motivo: 'codigo_invalido' }; }
     if (!correo) { showToast('📧 Escribí primero tu correo'); return { ok: false, motivo: 'correo_invalido' }; }
     const btn = $(confirmarId);
-    btn.disabled = true;
+    if (btn) btn.disabled = true;
     try {
         const r = await fetchLimite(VERIF_CORREO_CONFIRMAR_URL, {
             method: 'POST', headers: await headersVerif(),
@@ -3599,7 +3639,7 @@ async function regConfirmarCorreoTarget(emailInputId, codigoId, confirmarId, msg
         $(msgId).textContent = '😕 Error de conexión. Probá de nuevo.';
         return { ok: false, motivo: 'red' };
     } finally {
-        btn.disabled = false;
+        if (btn) btn.disabled = false;
     }
 }
 

@@ -270,7 +270,9 @@
             }
         };
 
-        /* PASO CÓDIGO: solo digitar el código de 6 números que llegó al correo. */
+        /* PASO CÓDIGO: solo digitar el código de 6 números que llegó al correo.
+           Al escribir los 6 números, se confirma solo y avanza al siguiente paso
+           (no hay botón «Confirmar»: el botón «Continuar →» hace lo mismo). */
         const pasoCodigo = {
             id: 'codigo',
             alEntrar: async () => {
@@ -293,6 +295,32 @@
                 return '😕 No pudimos confirmar el código. Probá de nuevo.';
             }
         };
+
+        /* Auto-avance del código: al escribir los 6 números se confirma solo
+           y pasa a la siguiente ventana (solo se dispara una vez por valor). */
+        let autoCod = '';
+        const autoConfirmarCodigo = async (inp) => {
+            if (!inp) return;
+            const v = String(inp.value || '').replace(/\D/g, '');
+            if (v.length !== 6 || v === autoCod) return;
+            if (!pasos[actual] || pasos[actual].id !== 'codigo') return;
+            const esCodActual = inp === (esMenor() ? $('reg-verif-correo-codigo-menor') : $('reg-verif-correo-codigo'));
+            if (!esCodActual) return;
+            autoCod = v;
+            try { inp.blur(); } catch (_e) { }
+            await siguiente();
+            if (!(pasos[actual] && pasos[actual].id !== 'codigo')) autoCod = ''; // si falló, permite reintentar
+        };
+        ['reg-verif-correo-codigo', 'reg-verif-correo-codigo-menor'].forEach(id => {
+            const inp = $(id);
+            if (!inp) return;
+            inp.addEventListener('input', () => {
+                const v = String(inp.value || '').replace(/\D/g, '').slice(0, 6);
+                if (inp.value !== v) inp.value = v;
+                if (v.length === 6) autoConfirmarCodigo(inp);
+                else autoCod = '';
+            });
+        });
 
         /* Si confirma con el botón «Confirmar» del paso, avanza solo al siguiente paso. */
         document.addEventListener('reg-correo-confirmado', () => {

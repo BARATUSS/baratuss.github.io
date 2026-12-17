@@ -359,8 +359,11 @@
         <div style="font-size:3rem;line-height:1;">🎉</div>
         <h3 style="margin:12px 0 6px;font-size:1.28rem;color:#2b1d1a;font-weight:800;">¡Gracias por crear tu cuenta!</h3>
         <p style="margin:0 0 4px;font-size:.95rem;color:#5a4a47;">Ya sos parte de <b>BARATUSS</b><span id="gracias-nombre"></span>.</p>
+        <p id="gracias-txt" style="display:none;margin:10px 0 4px;font-size:.9rem;color:#2b1d1a;font-weight:700;">¿Seguís con tu compra o volvés a la tienda?</p>
         <p style="margin:10px 0 18px;font-size:.86rem;color:#8a6b66;">Tu cupón de <b>10%</b> te espera en «Mis cupones» 💗</p>
-        <button type="button" onclick="irAlHome()" class="btn btn--primary"
+        <button type="button" id="gracias-compra" onclick="continuarConCompra()" class="btn btn--primary"
+                style="display:none;width:100%;font-weight:800;margin-bottom:8px;">Seguir con mi compra →</button>
+        <button type="button" id="gracias-tienda" onclick="irAlHome()" class="btn btn--primary"
                 style="width:100%;font-weight:800;">Ir a la tienda →</button>
     </div>
 </div>
@@ -1098,9 +1101,8 @@
                 </div>
                 <div class="form-group" id="reg-codigo-correo">
                     <label>Digita el código de verificación</label>
-                    <div style="display:flex;gap:8px;">
+                    <div style="display:flex;gap:8px;align-items:center;">
                         <input type="text" id="reg-verif-correo-codigo" placeholder="6 números" inputmode="numeric" maxlength="6" autocomplete="one-time-code" style="flex:1;">
-                        <button type="button" id="reg-verif-correo-confirmar" class="btn btn--primary">Confirmar</button>
                     </div>
                     <small id="reg-verif-correo-msg" style="display:block;margin-top:6px;font-size:.74rem;color:#8a6b66;"></small>
                     <small id="reg-verif-correo-spam" style="display:block;margin-top:6px;font-size:.74rem;color:#c0392b;font-weight:700;line-height:1.45;">📬 Si el código no llega en 2 minutos, revisá la carpeta de <b>SPAM</b> o «Correo no deseado»: a veces cae ahí.</small>
@@ -1138,9 +1140,8 @@
                 </div>
                 <div class="form-group" id="reg-codigo-correo-menor">
                     <label>Digita el código de verificación</label>
-                    <div style="display:flex;gap:8px;">
+                    <div style="display:flex;gap:8px;align-items:center;">
                         <input type="text" id="reg-verif-correo-codigo-menor" placeholder="6 números" inputmode="numeric" maxlength="6" autocomplete="one-time-code" style="flex:1;">
-                        <button type="button" id="reg-verif-correo-confirmar-menor" class="btn btn--primary">Confirmar</button>
                     </div>
                     <small id="reg-verif-correo-msg-menor" style="display:block;margin-top:6px;font-size:.74rem;color:#8a6b66;"></small>
                     <small id="reg-verif-correo-spam-menor" style="display:block;margin-top:6px;font-size:.74rem;color:#c0392b;font-weight:700;line-height:1.45;">📬 Si el código no llega en 2 minutos, revisá la carpeta de <b>SPAM</b> o «Correo no deseado»: a veces cae ahí.</small>

@@ -35,7 +35,21 @@ serve(async (req) => {
     }
 
     // Un solo cupón de bienvenida por teléfono.
-    if (await bienvenidaYaUsada(tel)) return json({ ok: true, ya_usado: true });
+    if (await bienvenidaYaUsada(tel)) {
+      /* 🩹 ARREGLO (16-dic-2026): si la cuenta se creó DESPUÉS de su cupón,
+         el cupón nació con user_id=null y «Mis cupones» (que lista por user_id)
+         no lo mostraba. Acá se le amarra la cuenta si quedó pendiente. */
+      if (userId) {
+        try {
+          await supabase.from('cupones')
+            .update({ user_id: userId })
+            .eq('origen', 'bienvenida')
+            .eq('cliente_telefono', tel)
+            .is('user_id', null);
+        } catch (_e) { /* no bloquea */ }
+      }
+      return json({ ok: true, ya_usado: true });
+    }
 
     const codigo = 'BIEN' + generarTokenCorto(6);
     const expira = new Date(Date.now() + DIAS_VALIDEZ * 86400000).toISOString();
