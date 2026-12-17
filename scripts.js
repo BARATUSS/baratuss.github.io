@@ -4148,7 +4148,12 @@ async function estadoCorreoVerif(correo) {
 }
 
 async function revisarPanelCorreo() {
-    const correo = ($('checkout-verif-email').value || '').trim().toLowerCase();
+    /* 🛟 Solo aplica al panel de verificación del CHECKOUT (checkout-verif-email).
+       Si ese campo no está en pantalla (p.ej. al abrir «Crear cuenta»), no hace nada:
+       antes lanzaba TypeError y el usuario veía «Algo falló al crear la cuenta». */
+    const inp = $('checkout-verif-email');
+    if (!inp) return;
+    const correo = (inp.value || '').trim().toLowerCase();
     if (!correoValido(correo)) return;
     const estado = await estadoCorreoVerif(correo);
     if (estado === 'verificado') { pintarCorreoVerificado(); return; }
@@ -4163,14 +4168,18 @@ async function revisarPanelCorreo() {
 
 async function enviarCodigoCorreo(forzar) {
     // forzar = true → aunque el correo ya esté confirmado, manda un código nuevo
-    const correo = ($('checkout-verif-email').value || '').trim().toLowerCase();
+    /* 🛟 Panel de verificación del CHECKOUT. Si no está en el DOM, no hace nada. */
+    const inpCorreo = $('checkout-verif-email');
+    const msgCorreo = $('verif-correo-msg');
+    if (!inpCorreo || !msgCorreo) return;
+    const correo = (inpCorreo.value || '').trim().toLowerCase();
     if (!correo || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(correo)) {
-        $('verif-correo-msg').textContent = '✏️ Escribí bien tu correo (ej. tu@correo.com)';
+        msgCorreo.textContent = '✏️ Escribí bien tu correo (ej. tu@correo.com)';
         return;
     }
     const btn = $('verif-correo-enviar');
-    btn.disabled = true;
-    $('verif-correo-msg').textContent = '📨 Mandándote el código por correo…';
+    if (btn) btn.disabled = true;
+    msgCorreo.textContent = '📨 Mandándote el código por correo…';
     try {
         const r = await fetch(VERIF_CORREO_ENVIAR_URL, {
             method: 'POST', headers: HEADERS_PAGOS,
@@ -4244,7 +4253,10 @@ document.addEventListener('change', (ev) => {
 });
 
 async function confirmarCodigoCorreo() {
-    const correo = ($('checkout-verif-email').value || '').trim().toLowerCase();
+    /* 🛟 Panel de verificación del CHECKOUT. Si no está en el DOM, no hace nada. */
+    const inpCorreo = $('checkout-verif-email');
+    if (!inpCorreo) return;
+    const correo = (inpCorreo.value || '').trim().toLowerCase();
     const codigo = ($('verif-correo-codigo').value || '').replace(/\D/g, '');
     if (codigo.length !== 6) { showToast('✏️ Escribí los 6 números del código'); return; }
     if (!correo) { showToast('📧 Escribí primero tu correo'); return; }
@@ -5689,9 +5701,8 @@ document.getElementById('open-login').addEventListener('click', (e) => {
     showLoginForm(); openModal('auth');
 });
 document.getElementById('open-register').addEventListener('click', (e) => {
-    // Al abrir, preguntamos si ese correo ya está confirmado: si lo está,
-    // no se le ofrece ningún código (era la confusión de "no me llega").
-    setTimeout(() => { try { revisarPanelCorreo(); } catch (_x) { } }, 600);
+    // (El panel de verificación del checkout NO aplica al registro: si el
+    //  campo checkout-verif-email no existe, revisarPanelCorreo no hace nada.)
     setTimeout(() => { try { regEstadoCorreoInicial(); } catch (_x) { } }, 700);
     e.preventDefault(); userMenu.classList.remove('user-menu--open');
     document.getElementById('login-form').style.display = 'none';
