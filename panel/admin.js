@@ -1873,7 +1873,6 @@ function renderOrderActions(o) {
     if (!puede) {
         piezas.push('<span class="hint-line" style="margin:0;margin-right:auto;">🔒 Solo el administrador puede cambiar el estado</span>');
         piezas.push(`<button class="btn btn--ghost btn--sm" data-eti="${o.id}" title="Reimprimir la etiqueta del paquete (se perdió, se mojó)">🖨 Etiqueta</button>`);
-        piezas.push(`<button class="btn btn--ghost btn--sm" data-delord="${o.id}" title="Borrar un pedido de prueba" style="color:#b9453a">🗑 Eliminar</button>`);
         piezas.push('<button class="btn btn--ghost" id="ordBtnClose">Cerrar</button>');
     } else {
         if (prev && !cerrado) {
@@ -1882,9 +1881,10 @@ function renderOrderActions(o) {
         if (!cerrado) {
             piezas.push(`<button class="btn btn--ghost btn--sm" data-cancelord="${o.id}">✕ Cancelar pedido</button>`);
         }
-        if (o.state === 'entregado' && !(Store.reembolsos || []).some(d => d.pedido_id === o.id)) {
-            piezas.push(`<button class="btn btn--ghost btn--sm" data-devord="${o.id}">↩ Devolución</button>`);
+        if (o.state === 'entregado') {
+            piezas.push(`<button class="btn btn--ghost btn--sm" data-devord="${o.id}" title="Registrar devolución de la pieza">📦 Devolver</button>`);
         }
+        piezas.push(`<button class="btn btn--ghost btn--sm" data-delord="${o.id}" title="Borrar un pedido de prueba (devuelve la pieza al stock)" style="color:#b9453a">🗑 Eliminar</button>`);
         piezas.push('<div class="topbar__spacer"></div>');
         if (Store.can('order.advance') && o.state !== 'cancelado' && o.state !== 'contingencia') {
             piezas.push(`<button class="btn btn--ghost btn--sm" id="btnCtgDesdePedido" data-ord="${o.id}" title="El producto tuvo un problema">⚠ Contingencia</button>`);
@@ -2366,7 +2366,10 @@ function bind() {
         const can = e.target.closest('[data-cancelord]');
         if (can) { openCancel(can.dataset.cancelord); return; }
         const dev = e.target.closest('[data-devord]');
-        if (dev) openDevolucion(dev.dataset.devord);
+        if (dev) {
+            const od = Store.order(dev.dataset.devord);
+            if (od && typeof Devoluciones !== 'undefined') Devoluciones.abrirDesdePedido(od.reference);
+        }
     });
 
     /* Modal: sale a entrega */

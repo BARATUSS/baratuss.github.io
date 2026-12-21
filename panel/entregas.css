@@ -521,3 +521,15 @@ body {
 .asist__b.on.asist__b--no { border-color:#e0a63a; background:#fff6e3; }
 .asist__b.on.asist__b--reag { border-color:#5a83d8; background:#eef3ff; }
 .pkg__go--lock { opacity:.55; cursor:not-allowed; background:#e9e5e3 !important; color:#6b6b76 !important; }
+.pkg__del {
+    font: inherit;
+    font-size: 1.05rem;
+    line-height: 1;
+    padding: 7px 11px;
+    border-radius: 9px;
+    border: 1px solid #e5c3c0;
+    background: none;
+    color: #b9453a;
+    cursor: pointer;
+    flex: none;
+}

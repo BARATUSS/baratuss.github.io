@@ -3786,6 +3786,9 @@ function validarDatosCompra() {
     // checkout): si los campos quedaron vacíos, los tomamos de la cuenta para no pedir
     // «Escribí el nombre» sin tener dónde escribirlo.
     const perfil = (currentUser && currentUser.profile) || {};
+    // 🧾 user_metadata vive en el JWT (se guarda al registrarse): es más confiable que
+    // currentUser.profile, que depende de que la query de `profiles` haya respondido.
+    const meta = (currentUser && currentUser.user_metadata) || {};
     let nombre, tel, dui;
     if (menor) {
         // 👧 Menor: la identidad del pedido es la menor; el DUI es del responsable.
@@ -3793,9 +3796,9 @@ function validarDatosCompra() {
         tel = menor.menorTelefono;
         dui = normalizarDUI($('checkout-dui-responsable').value);
     } else {
-        nombre = ($('checkout-name').value || '').trim() || (perfil.name || '').trim();
-        tel = normalizarTelefono($('checkout-phone').value) || normalizarTelefono(perfil.phone);
-        dui = normalizarDUI($('checkout-dui').value) || normalizarDUI(perfil.dui);
+        nombre = ($('checkout-name').value || '').trim() || (perfil.name || '').trim() || (meta.name || '').trim();
+        tel = normalizarTelefono($('checkout-phone').value) || normalizarTelefono(perfil.phone) || normalizarTelefono(meta.phone);
+        dui = normalizarDUI($('checkout-dui').value) || normalizarDUI(perfil.dui) || normalizarDUI(meta.dui);
     }
     if (!nombre) { showToast('📝 Falta tu nombre (paso Identidad, campo «Nombre completo»)'); return null; }
     if (!tel) {
@@ -3826,6 +3829,19 @@ function validarDatosCompra() {
         if (!menor.autorizacion) { showToast('👧 El responsable debe autorizar la compra (marcá la casilla)'); return null; }
     }
     return { nombre, tel, dui, preferido: medio, correo, menor };
+}
+
+// 🪪 Pre-rellena los campos ocultos del checkout con los datos de la cuenta, para que
+// el resumen y la validación final no le pidan «nombre» a quien ya inició sesión.
+function poblarDatosDeSesion() {
+    if (!currentUser) return;
+    const perfil = currentUser.profile || {};
+    const meta = currentUser.user_metadata || {};
+    const set = (id, v) => { const el = $(id); if (el && v && !el.value) el.value = v; };
+    set('checkout-name', ((perfil.name || meta.name || '') + '').trim());
+    set('checkout-phone', perfil.phone || meta.phone || '');
+    set('checkout-dui', perfil.dui || meta.dui || '');
+    set('checkout-email', perfil.email || currentUser.email || '');
 }
 
 // 👤 IDENTIDAD (paso 3, solo invitado): valida nombre + DUI (o identidad de la menor + responsable).
@@ -4797,6 +4813,7 @@ function openCheckoutModal() {
 // Todo lo que se refresca al abrir el checkout (lo usan las dos entradas)
 function pintarCheckoutAbierto() {
     updateCheckoutUI();
+    poblarDatosDeSesion();
     try { pintarCuponSegunSesion(); } catch (_e) { }
     consultarBienvenida();          // 10% de bienvenida: consulta y refresca el total
     mostrarResumenCompra();

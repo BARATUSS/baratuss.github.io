@@ -263,6 +263,16 @@ const Devoluciones = {
             : '';
     },
 
+    abrirDesdePedido(reference) {
+        /* Entrada desde la ficha del pedido: abre el alta con la referencia ya puesta
+           y busca el pedido para precargar cliente/producto/plazo. */
+        if (typeof reference !== 'string' || !reference) return;
+        this.abrirNueva();
+        const el = document.getElementById('devRef');
+        if (el) el.value = reference;
+        this.buscarPedido();
+    },
+
     async buscarPedido() {
         const sb = this._sb(); if (!sb) return;
         const ref = document.getElementById('devRef').value.trim();

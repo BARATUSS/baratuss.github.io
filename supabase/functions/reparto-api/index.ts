@@ -106,6 +106,20 @@ Deno.serve(async (req) => {
     return json({ ok: true, lineas: linea });
   }
 
+  /* ---- Eliminar un pedido de prueba desde el teléfono, sin sesión ----
+     Borra el rastro y el pedido; la pieza vuelve al stock por el disparador
+     liberar_turno_pedido (AFTER DELETE). Solo para pruebas. */
+  if (cuerpo?.accion === "eliminar") {
+    const ref = String(cuerpo.reference || "").trim();
+    if (!ref) return json({ error: "Falta el pedido" }, 400);
+    await sb.from("incidencias_entrega").delete().eq("order_reference", ref);
+    await sb.from("despachos").delete().eq("order_reference", ref);
+    await sb.from("pedido_estado_historial").delete().eq("order_reference", ref);
+    const { error } = await sb.from("orders").delete().eq("reference", ref);
+    if (error) return json({ error: "No se pudo eliminar: " + error.message }, 500);
+    return json({ ok: true });
+  }
+
   const traer = async (tabla: string, sel: string) => {
     const { data, error } = await sb.from(tabla).select(sel).limit(5000);
     if (error) return [];

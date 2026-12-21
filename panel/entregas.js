@@ -136,6 +136,7 @@
                            ? `<button class="pkg__go" data-entregar="${o.id}">✅ Entregado</button>`
                            : `<button class="pkg__go pkg__go--lock" disabled title="El cliente no ha confirmado">Esperando ✅</button>`}`}
                 ${done ? '' : (window.Asistencias ? Asistencias.botonera(o) : '')}
+                <button class="pkg__del" data-delrep="${o.id}" title="Eliminar este pedido (devuelve la pieza al inventario)">🗑</button>
             </div>`;
         };
 
@@ -314,6 +315,52 @@
         await recargar();
     }
 
+    /* Eliminar un pedido (solo pruebas): borra de la base y la pieza vuelve al stock
+       (el disparador liberar_turno_pedido lo hace al borrar la fila). */
+    function openEliminar(o) {
+        openSheet(`
+            <h3>Eliminar pedido</h3>
+            <div class="sheet__name">${esc(o.customer_name)}</div>
+            <div class="sheet__ref">${esc(o.reference)}</div>
+            <div class="sheet__items">Se borra de la base y la pieza <b>vuelve al inventario</b>.
+            Solo para pedidos de prueba. No se puede deshacer.</div>
+            <div class="sheet__actions">
+                <button class="go" data-act="eliminar-go" data-id="${o.id}" style="background:#b9453a;border-color:#b9453a">🗑 Eliminar</button>
+                <button class="ghost" data-act="cancel">Cancelar</button>
+            </div>
+        `);
+    }
+
+    async function doEliminar(orderId) {
+        const o = Store.order(orderId);
+        if (!o) { toast('✕ No encontré el pedido', 'err'); return; }
+        if (esDemo(o)) { toast('Los pedidos de ejemplo no se eliminan', 'warn'); return; }
+        const ref = o.reference;
+        try {
+            if (window.__repartoPin) {
+                const r = await fetch(REAL.SB_URL + '/functions/v1/reparto-api', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', apikey: REAL.SB_ANON, Authorization: 'Bearer ' + REAL.SB_ANON },
+                    body: JSON.stringify({ pin: window.__repartoPin, accion: 'eliminar', reference: ref })
+                });
+                const d = await r.json().catch(() => ({}));
+                if (!r.ok || !d.ok) throw new Error(d.error || ('HTTP ' + r.status));
+            } else if (window.REAL && REAL.escribir) {
+                await REAL.escribir('DELETE', 'incidencias_entrega?order_reference=eq.' + encodeURIComponent(ref));
+                await REAL.escribir('DELETE', 'despachos?order_reference=eq.' + encodeURIComponent(ref));
+                await REAL.escribir('DELETE', 'orders?reference=eq.' + encodeURIComponent(ref));
+            } else {
+                toast('✕ No hay conexión con la base', 'err');
+                return;
+            }
+            closeSheet();
+            toast('🗑 Pedido ' + ref + ' eliminado · pieza devuelta al stock', 'warn');
+            await recargar();
+        } catch (e) {
+            toast('✕ No se pudo eliminar: ' + (e && e.message ? e.message : 'error'), 'err');
+        }
+    }
+
     /* Cerrar la parada de un tirón: todos los pendientes quedan como no show
        (uno por uno en la base, cada uno con su WhatsApp). */
     async function doNoShowTodos() {
@@ -436,6 +483,12 @@
             doDeliver(o.id, 0);
             return;
         }
+        const del = e.target.closest('[data-delrep]');
+        if (del) {
+            const o = Store.order(del.dataset.delrep);
+            if (o) openEliminar(o);
+            return;
+        }
         const b = e.target.closest('[data-open]');
         if (!b) return;
         const o = Store.order(b.dataset.open);
@@ -470,6 +523,7 @@
         if (act === 'noshow') { const o = Store.order(id); if (o) openNoShow(o); return; }
         if (act === 'noshow-go') { doNoShow(id); return; }
         if (act === 'noshow-todo') { doNoShowTodos(); return; }
+        if (act === 'eliminar-go') { doEliminar(id); return; }
     });
 
     $('sheetBg').addEventListener('click', (e) => {
