@@ -68,7 +68,13 @@
         const nav = $('rpNav');
         if (nav) {
             nav.querySelector('#rpBack').style.visibility = actual === 0 ? 'hidden' : 'visible';
-            nav.querySelector('#rpNext').textContent = (actual === pasos.length - 1) ? '🎁 Crear mi cuenta' : 'Continuar →';
+            const next = nav.querySelector('#rpNext');
+            const pActual = pasos[actual];
+            // En el paso de WhatsApp la confirmación ES el avance: no hay un segundo
+            // botón «Continuar →». Solo «Atrás» y «Confirmar por WhatsApp».
+            const esWhatsapp = pActual && (pActual.id === 'whatsapp');
+            next.textContent = (actual === pasos.length - 1) ? '🎁 Crear mi cuenta' : 'Continuar →';
+            next.style.display = esWhatsapp ? 'none' : '';
         }
         avisar('');
         if (!sinScroll) {
