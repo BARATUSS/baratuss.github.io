@@ -3160,19 +3160,17 @@ function esInvitadoCheckout() {
 }
 
 function pintarCuponSegunSesion() {
-    /* El bloque para escribir código de amiga queda SIEMPRE visible.
-       Con sesión, la leyenda aclara que el campo es SOLO para el usuario de una
-       amiga (los cupones propios van en el desplegable de arriba). */
+    /* 🎟️ El campo para ESCRIBIR un cupón solo lo ve la INVITADA. Con cuenta, los
+       cupones van en el desplegable de arriba; no se escribe código ni se pregunta
+       por amigas (el código de amiga es solo al CREAR la cuenta). */
     const wrap = $('ref-amiga-wrap');
     const solo = $('cupon-solo-lista');
     const tit = $('ref-amiga-titulo');
     const invitado = esInvitadoCheckout();
-    if (wrap) wrap.style.display = '';
-    if (solo) solo.style.display = invitado ? 'none' : '';
+    if (wrap) wrap.style.display = invitado ? '' : 'none';
+    if (solo) solo.style.display = 'none';
     if (tit) {
-        tit.innerHTML = invitado
-            ? '…o escribí un código <span style="font-weight:400;color:#b3a5a2;">(cupón o el de tu amiga)</span>'
-            : '🎁 ¿Te recomendó una amiga? Escribí <b>su usuario</b> <span style="font-weight:400;color:#b3a5a2;">(las dos ganan 10%)</span>';
+        tit.innerHTML = '…o escribí el código de tu cupón <span style="font-weight:400;color:#b3a5a2;">(si te dieron uno)</span>';
     }
 }
 
@@ -3185,7 +3183,7 @@ async function aplicarReferido() {
     const msg = $('cupon-msg');
     const codigo = (inp && inp.value ? inp.value : '').trim().toUpperCase().replace(/[^A-Z0-9._-]/g, '');
     const decir = (txt, color) => { if (msg) { msg.style.display = ''; msg.style.color = color; msg.textContent = txt; } };
-    if (codigo.length < 3) { decir('✏️ Escribí el código tal cual te lo pasó tu amiga (su nombre de usuario).', '#b9453a'); return; }
+    if (codigo.length < 3) { decir('✏️ Escribí el código de tu cupón.', '#b9453a'); return; }
     if (inp) inp.value = codigo;
     decir('⏳ Revisando el código…', '#8a6b66');
     try {
@@ -3205,7 +3203,7 @@ async function aplicarReferido() {
             const sel = $('cupon-select'); if (sel) sel.value = '';
         } else {
             codigoAplicado = null;
-            decir('❌ ' + (d && d.mensaje ? d.mensaje : 'Ese código no sirve. Revisalo con tu amiga 💗'), '#b9453a');
+            decir('❌ ' + (d && d.mensaje ? d.mensaje : 'Ese cupón no sirve.'), '#b9453a');
         }
     } catch (e) {
         codigoAplicado = null;
@@ -3301,9 +3299,25 @@ async function cargarCuponesCheckout() {
         /* La etiqueta dice cuántos tiene, para que se note que la lista está ahí */
         const lab = document.querySelector('#cupon-box label');
         if (lab) {
-            if (!u) lab.innerHTML = '🎟️ ¿Tenés un cupón? <span style="font-weight:400;color:#b3a5a2;">(entrá a tu cuenta para ver los tuyos)</span>';
+            if (!u) lab.innerHTML = '🎟️ ¿Tenés un cupón? <span style="font-weight:400;color:#b3a5a2;">(escribilo abajo)</span>';
             else if (_cuponesCliente.length) lab.innerHTML = '🎟️ Tus cupones (' + _cuponesCliente.length + ') — elegí uno';
-            else lab.innerHTML = '🎟️ No tenés cupones disponibles <span style="font-weight:400;color:#b3a5a2;">(podés usar el de una amiga abajo)</span>';
+            else lab.innerHTML = '🎟️ No tenés cupones disponibles <span style="font-weight:400;color:#b3a5a2;">(te avisamos por WhatsApp cuando te regalemos uno)</span>';
+        }
+        /* 🎁 Primera compra: el cupón de bienvenida (10%) se aplica solo a la factura. */
+        if (u && !codigoAplicado) {
+            const bienvenida = _cuponesCliente.find(c => String(c.origen || '').toLowerCase() === 'bienvenida');
+            if (bienvenida) {
+                if (sel) sel.value = bienvenida.codigo;
+                codigoAplicado = {
+                    codigo: bienvenida.codigo,
+                    tipo: 'cupon',
+                    valor: Number(bienvenida.valor || 0),
+                    tope: (bienvenida.tope === null || bienvenida.tope === undefined) ? null : Number(bienvenida.tope)
+                };
+                const msg = $('cupon-msg');
+                if (msg) { msg.style.display = ''; msg.style.color = '#1a7f4b'; msg.textContent = '🎁 Cupón de bienvenida aplicado: −$' + descuentoCodigo(getCartTotal()).toFixed(2); }
+                updateCheckoutUI();
+            }
         }
     } catch (_e) {
         /* sin conexión → queda "Sin cupón" */
