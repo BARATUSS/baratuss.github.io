@@ -3141,20 +3141,21 @@ function descuentoCodigo(baseTotal) {
 // El código elegido en el <select> (lo manda al servidor, que es quien clasifica
 // cupón vs referido). codigoAplicado es solo la cotización visual del cupón.
 function codigoEnviado() {
-    // Primero el código de amiga (si lo puso), después el cupón elegido en la lista
-    const ref = $('ref-amiga-codigo');
-    if (ref && ref.value && ref.value.trim()) return ref.value.trim().toUpperCase().replace(/[^A-Z0-9._-]/g, '');
+    // El campo de escribir solo lo usa la invitada; con cuenta manda el cupón del
+    // desplegable (el de bienvenida queda aplicado solo).
+    if (esInvitadoCheckout()) {
+        const ref = $('ref-amiga-codigo');
+        if (ref && ref.value && ref.value.trim()) return ref.value.trim().toUpperCase().replace(/[^A-Z0-9._-]/g, '');
+    }
     const sel = $('cupon-select');
     return (sel && sel.value ? sel.value.trim().toUpperCase() : null);
 }
 
-/* 🔐 ¿Qué puede escribir cada quien? (16-dic-2026, corregido)
+/* 🔐 ¿Qué puede escribir cada quien? (20-dic-2026)
    · CUPÓN (descuento propio): solo el desplegable de sus cupones si tiene sesión.
      La invitada NO ve la lista (no tiene cupones), escribe un código si le dieron uno.
-   · CÓDIGO DE AMIGA (referido): SIEMPRE se puede escribir — con cuenta o como
-     invitada — porque «las dos ganan 10%»: quien lo usa tiene 10% en su primera
-     compra y la amiga recibe su cupón de 10%. Lo exige el servidor (crear-pedido,
-     wompi-checkout y cupones/cotizar). */
+   · El código de amiga/referido es SOLO al CREAR la cuenta: en el checkout ya no se
+     pregunta ni se escribe. */
 function esInvitadoCheckout() {
     return !currentUser;
 }
