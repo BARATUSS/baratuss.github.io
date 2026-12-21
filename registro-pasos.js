@@ -328,6 +328,17 @@
             if (pasos[actual] && pasos[actual].id === 'codigo') setTimeout(() => { if (pasos[actual] && pasos[actual].id === 'codigo') ir(actual + 1); }, 350);
         });
 
+        /* Al confirmar el WhatsApp, la confirmación ES el paso siguiente: avanza solo
+           (igual que el correo). El botón «Continuar →» del nav hace lo mismo si
+           prefiere tocar ahí. */
+        document.addEventListener('reg-wa-confirmado', () => {
+            if (!pasos[actual] || pasos[actual].id !== 'whatsapp') return;
+            const tel = esMenor() ? $('reg-menor-telefono') : $('register-phone');
+            const limpio = soloDigitos(tel && tel.value);
+            if (limpio.length < 8) return;   // el paso todavía valida el número
+            setTimeout(() => { if (pasos[actual] && pasos[actual].id === 'whatsapp') ir(actual + 1); }, 350);
+        });
+
         const pasoUsuario = {
             id: 'usuario',
             nodos: [gUser],
@@ -380,7 +391,26 @@
             {
                 id: 'whatsapp',
                 nodos: [gTel],
-                valida: () => (soloDigitos($('register-phone').value).length < 8 ? '📱 Escribí tu WhatsApp y confirmalo.' : null)
+                valida: async () => {
+                    const tel = soloDigitos($('register-phone').value);
+                    if (tel.length < 8) return '📱 Escribí tu WhatsApp y confirmalo.';
+                    // La confirmación ES el paso. Consulta DIRECTA y fail-CLOSED:
+                    // si la red falla o no se puede comprobar, NO se avanza
+                    // (regla de oro: sin confirmación no hay cuenta).
+                    try {
+                        const w = typeof window !== 'undefined' ? window : globalThis;
+                        const url = (w.VERIF_ESTADO_URL) || 'https://lizybztwnlrlvsrmgnug.functions.supabase.co/verificacion-estado';
+                        const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ telefono: tel }) });
+                        const d = await r.json().catch(() => ({}));
+                        if (!d || !d.ok) return '📱 No pudimos comprobar tu WhatsApp. Tocá «Confirmar por WhatsApp» y reintentá.';
+                        if (d.interruptor === 'activo' && !d.telefono_verificado) {
+                            return '📱 Todavía falta confirmar tu WhatsApp. Tocá «Confirmar por WhatsApp» y, al confirmarse, pasás al siguiente paso solo.';
+                        }
+                    } catch (_e) {
+                        return '📱 No pudimos comprobar tu WhatsApp. Tocá «Confirmar por WhatsApp» y reintentá.';
+                    }
+                    return null;
+                }
             },
             Object.assign({}, pasoCorreoClave, { nodos: [gMail, gPass, gPass2] }),
             Object.assign({}, pasoCodigo, { nodos: [gCodigoCorreo] }),
@@ -401,7 +431,24 @@
             {
                 id: 'whatsapp',
                 nodos: [gMenorTel],
-                valida: () => (soloDigitos($('reg-menor-telefono').value).length < 8 ? '📱 Escribí el WhatsApp de la menor.' : null)
+                valida: async () => {
+                    const tel = soloDigitos($('reg-menor-telefono').value);
+                    if (tel.length < 8) return '📱 Escribí el WhatsApp de la menor.';
+                    // fail-CLOSED: si no se puede comprobar, NO avanzar.
+                    try {
+                        const w = typeof window !== 'undefined' ? window : globalThis;
+                        const url = (w.VERIF_ESTADO_URL) || 'https://lizybztwnlrlvsrmgnug.functions.supabase.co/verificacion-estado';
+                        const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ telefono: tel }) });
+                        const d = await r.json().catch(() => ({}));
+                        if (!d || !d.ok) return '📱 No pudimos comprobar el WhatsApp de la menor. Tocá «Confirmar por WhatsApp» y reintentá.';
+                        if (d.interruptor === 'activo' && !d.telefono_verificado) {
+                            return '📱 Todavía falta confirmar el WhatsApp de la menor. Tocá «Confirmar por WhatsApp» y, al confirmarse, pasás al siguiente paso solo.';
+                        }
+                    } catch (_e) {
+                        return '📱 No pudimos comprobar el WhatsApp de la menor. Tocá «Confirmar por WhatsApp» y reintentá.';
+                    }
+                    return null;
+                }
             },
             Object.assign({}, pasoCorreoClave, { nodos: [gMenorMail, gPass, gPass2] }),
             Object.assign({}, pasoCodigo, { nodos: [gCodigoCorreoMenor] }),

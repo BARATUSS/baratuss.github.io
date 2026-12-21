@@ -3666,11 +3666,15 @@ async function regVerificarWhatsAppTarget(telInputId, btnId, msgId, nombreId) {
             if (ventana) ventana.close();
             $(msgId).textContent = '🎉 ¡Ya estaba confirmado!';
             $(msgId).style.color = '#1a7f4b';
+            if (btn) { btn.disabled = true; btn.textContent = '✅ Confirmado'; }
+            showToast('✅ ¡WhatsApp ya estaba confirmado!');
+            /* Ya está verificado: avanza solo al siguiente paso. */
+            try { document.dispatchEvent(new CustomEvent('reg-wa-confirmado')); } catch (_e) { }
         } else if (d && d.ok) {
             const link = d.wa_link || ('https://wa.me/50362852631?text=' + encodeURIComponent('Hola BARATUSS 💛 Confirmar ' + (d.token || '')));
             if (ventana) ventana.location.href = link; else window.open(link, '_blank', 'noopener');
             $(msgId).innerHTML = '📲 Tocá <b>ENVIAR</b> en WhatsApp y volvé acá (se confirma sola): <a href="' + link + '" target="_blank" rel="noopener" style="color:#25D366;font-weight:700;">💬 Abrir WhatsApp</a>';
-            regPollWhatsAppTarget(tel, msgId);
+            regPollWhatsAppTarget(tel, msgId, btnId);
         } else {
             if (ventana) ventana.close();
             const m = d && d.motivo;
@@ -3681,7 +3685,8 @@ async function regVerificarWhatsAppTarget(telInputId, btnId, msgId, nombreId) {
         if (ventana) ventana.close();
         $(msgId).textContent = '😕 Error de conexión. Probá de nuevo.';
     } finally {
-        btn.disabled = false;
+        // No re-habilitar si ya quedó en «✅ Confirmado» (branch ya_verificado).
+        if (btn && btn.textContent !== '✅ Confirmado') btn.disabled = false;
     }
 }
 
@@ -3692,7 +3697,7 @@ function regVerificarWhatsAppResponsable() { regVerificarWhatsAppTarget('reg-res
 function verificarWhatsAppMenor() { regVerificarWhatsAppTarget('menor-telefono', 'menor-verif-wa', 'menor-verif-wa-msg', 'menor-nombre'); }
 function verificarWhatsAppResponsable() { regVerificarWhatsAppTarget('responsable-telefono', 'responsable-verif-wa', 'responsable-verif-wa-msg', 'responsable-nombre'); }
 
-function regPollWhatsAppTarget(tel, msgId) {
+function regPollWhatsAppTarget(tel, msgId, btnId) {
     if (_pollRegWA) clearInterval(_pollRegWA);
     let intentos = 0;
     _pollRegWA = setInterval(async () => {
@@ -3700,6 +3705,8 @@ function regPollWhatsAppTarget(tel, msgId) {
         if (intentos > 40) {
             clearInterval(_pollRegWA); _pollRegWA = null;
             $(msgId).textContent = '🕐 Todavía no vemos tu mensaje. Tocá el botón de nuevo.';
+            const b = btnId ? $(btnId) : null;
+            if (b) b.disabled = false;
             return;
         }
         const ok = await telefonoEstaVerificado(tel);
@@ -3707,7 +3714,13 @@ function regPollWhatsAppTarget(tel, msgId) {
             clearInterval(_pollRegWA); _pollRegWA = null;
             $(msgId).textContent = '🎉 ¡WhatsApp confirmado!';
             $(msgId).style.color = '#1a7f4b';
+            // Deja el botón en estado "confirmado": ya no se ve como botón de "continuar".
+            const b = btnId ? $(btnId) : null;
+            if (b) { b.disabled = true; b.textContent = '✅ Confirmado'; }
             showToast('✅ ¡WhatsApp confirmado!');
+            /* Avisa al registro por pasos que ya puede avanzar solo (mismo patrón
+               que el correo: la confirmación ES el paso siguiente). */
+            try { document.dispatchEvent(new CustomEvent('reg-wa-confirmado')); } catch (_e) { }
         }
     }, 3000);
 }
@@ -3769,6 +3782,10 @@ async function regVerificacionCompleta() {
 
 function validarDatosCompra() {
     const menor = datosMenor();
+    // 🪪 Con cuenta el nombre, teléfono y DUI salen del perfil (no se preguntan en el
+    // checkout): si los campos quedaron vacíos, los tomamos de la cuenta para no pedir
+    // «Escribí el nombre» sin tener dónde escribirlo.
+    const perfil = (currentUser && currentUser.profile) || {};
     let nombre, tel, dui;
     if (menor) {
         // 👧 Menor: la identidad del pedido es la menor; el DUI es del responsable.
@@ -3776,19 +3793,19 @@ function validarDatosCompra() {
         tel = menor.menorTelefono;
         dui = normalizarDUI($('checkout-dui-responsable').value);
     } else {
-        nombre = $('checkout-name').value.trim();
-        tel = normalizarTelefono($('checkout-phone').value);
-        dui = normalizarDUI($('checkout-dui').value);
+        nombre = ($('checkout-name').value || '').trim() || (perfil.name || '').trim();
+        tel = normalizarTelefono($('checkout-phone').value) || normalizarTelefono(perfil.phone);
+        dui = normalizarDUI($('checkout-dui').value) || normalizarDUI(perfil.dui);
     }
-    if (!nombre) { showToast('📝 Escribí el nombre'); return null; }
+    if (!nombre) { showToast('📝 Falta tu nombre (paso Identidad, campo «Nombre completo»)'); return null; }
     if (!tel) {
-        showToast('📱 Escribí el teléfono de 8 dígitos (ej. 7000-0000)');
+        showToast('📱 Falta tu teléfono para coordinar la entrega (paso Contacto)');
         mostrarAvisoTel('❌ Ese número no parece correcto — escribilo así: 7000-0000', false);
         return null;
     }
     mostrarAvisoTel('✅ Te escribiremos al ' + tel.slice(3, 7) + '-' + tel.slice(7), true);
     // 🪪 DUI OBLIGATORIO (30-sep-2026)
-    if (!dui) { showToast('🪪 Escribí el DUI completo (9 dígitos, ej. 12345678-9)'); return null; }
+    if (!dui) { showToast('🪪 Falta tu DUI (paso Identidad, campo «Tu DUI» — 9 dígitos, ej. 12345678-9)'); return null; }
     const medio = menor ? 'whatsapp' : medioVerificacion();
     let correo = null;
     if (medio === 'correo') {
