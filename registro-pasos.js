@@ -88,7 +88,14 @@
         const p = pasos[actual];
         if (!p) return;
         let mal = null;
-        try { mal = p.valida ? await p.valida() : null; } catch (e) { mal = null; }
+        try { mal = p.valida ? await p.valida() : null; }
+        catch (e) {
+            // 🔒 (21-dic-2026) FAIL-CLOSED: si la validación revienta, NO se avanza.
+            // Antes se hacía `mal = null` y el flujo seguía de largo, saltándose el
+            // candado. Ahora un error detiene el paso y se avisa.
+            console.error('validación del paso ' + (p.id || '?') + ' falló', e);
+            mal = '😕 No pudimos validar este paso. Reintentá en un momento.';
+        }
         if (mal) { avisar(mal); return; }
         if (actual === pasos.length - 1) {
             const btn = $('register-submit');
