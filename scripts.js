@@ -1407,6 +1407,30 @@ function updateCartUI() {
         </div>`;
     }).join('');
     cartTotal.textContent = `$${getCartTotal().toFixed(2)}`;
+
+    // 🎁 Si el cupón de bienvenida (10%) está aplicado, se refleja acá en ROJO
+    // y se muestra el total ya con el descuento.
+    const base = getCartTotal();
+    const esBienvenida = !!(codigoAplicado && String(codigoAplicado.origen || '').toLowerCase() === 'bienvenida');
+    const desc = esBienvenida ? descuentoCodigo(base) : 0;
+    const dBox = $('cart-descuento-bienvenida');
+    const fBox = $('cart-total-final');
+    if (dBox) {
+        if (desc > 0) {
+            dBox.style.display = 'flex';
+            $('cart-descuento-bienvenida-monto').textContent = '−$' + desc.toFixed(2);
+        } else {
+            dBox.style.display = 'none';
+        }
+    }
+    if (fBox) {
+        if (desc > 0) {
+            fBox.style.display = 'flex';
+            $('cart-total-final-monto').textContent = '$' + Math.max(0, base - desc).toFixed(2);
+        } else {
+            fBox.style.display = 'none';
+        }
+    }
 }
 
 // ===== TARJETAS DE DÍA Y PUNTO DE ENTREGA (reemplazan visualmente al desplegable) =====
@@ -2348,7 +2372,15 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
     const correoNuevo = regCorreo();
     const claveNueva = document.getElementById('register-password').value;
     guardarEncuesta(nuevoUserId, encuesta, phone);
-    enviarCuponBienvenida(phone, name, nuevoUserId).catch(() => {});
+    // 🎁 El cupón de bienvenida se crea ANTES de seguir: si la clienta va directo
+    // al checkout, el cupón ya existe y aparece en el resumen. Se espera con tope
+    // para no trabar el alta si el envío de WhatsApp se cuelga.
+    try {
+        await Promise.race([
+            enviarCuponBienvenida(phone, name, nuevoUserId),
+            new Promise(res => setTimeout(() => res({ ok: false, error: 'timeout' }), 6000))
+        ]);
+    } catch (_e) { /* la cuenta ya está creada; el cupón igual lo manda el retry del checkout */ }
     e.target.reset();
 
     // Entra directo: no la mandamos a "iniciar sesión" otra vez
@@ -3211,6 +3243,7 @@ async function aplicarReferido() {
         decir('📡 No pudimos revisar el código. Probá otra vez en un momento.', '#b9453a');
     }
     updateCheckoutUI();
+    updateCartUI();
 }
 
 function initRefAmiga() {
@@ -3235,6 +3268,7 @@ function initRefAmiga() {
 // 🎟️ Cupones del cliente en el checkout: puebla el <select> con los cupones ACTIVOS
 // de la clienta (endpoint /cupones acción listar). Ya no se escribe el código.
 let _cuponesCliente = [];
+let _retryBienvenida = false;
 
 /* El código interno no le dice nada a la clienta: se muestra el nombre del cupón */
 function nombreCuponCliente(c) {
@@ -3278,7 +3312,7 @@ async function cargarCuponesCheckout() {
                 'apikey': SUPABASE_ANON_KEY,
                 'Authorization': 'Bearer ' + SUPABASE_ANON_KEY
             },
-            body: JSON.stringify({ accion: 'listar', telefono: tel, user_id: currentUser?.id || null })
+            body: JSON.stringify({ accion: 'listar', telefono: tel, user_id: (u && u.id) || currentUser?.id || null })
         });
         const d = await r.json().catch(() => ({}));
         const cupones = (d && d.ok && Array.isArray(d.cupones)) ? d.cupones : [];
@@ -3312,12 +3346,19 @@ async function cargarCuponesCheckout() {
                 codigoAplicado = {
                     codigo: bienvenida.codigo,
                     tipo: 'cupon',
+                    origen: 'bienvenida',
                     valor: Number(bienvenida.valor || 0),
                     tope: (bienvenida.tope === null || bienvenida.tope === undefined) ? null : Number(bienvenida.tope)
                 };
                 const msg = $('cupon-msg');
-                if (msg) { msg.style.display = ''; msg.style.color = '#1a7f4b'; msg.textContent = '🎁 Cupón de bienvenida aplicado: −$' + descuentoCodigo(getCartTotal()).toFixed(2); }
+                if (msg) { msg.style.display = ''; msg.style.color = '#b9453a'; msg.style.fontWeight = '700'; msg.textContent = '🎁 ¡Se agregó tu 10% de bienvenida! −$' + descuentoCodigo(getCartTotal()).toFixed(2) + ' (se descuenta al final)'; }
                 updateCheckoutUI();
+                updateCartUI();
+            } else if (!_retryBienvenida) {
+                /* 🩹 Si la clienta acaba de crear la cuenta, el cupón puede llegar un
+                   pelín DESPUÉS de este listado (race). Se reintenta una sola vez. */
+                _retryBienvenida = true;
+                setTimeout(() => { _retryBienvenida = false; cargarCuponesCheckout(); }, 1500);
             }
         }
     } catch (_e) {
@@ -3337,16 +3378,22 @@ function aplicarCuponSelect() {
         codigoAplicado = {
             codigo: c.codigo,
             tipo: 'cupon',
+            origen: String(c.origen || '').toLowerCase(),
             valor: Number(c.valor || 0),
             tope: (c.tope === null || c.tope === undefined) ? null : Number(c.tope)
         };
         const desc = descuentoCodigo(getCartTotal());
-        if (msg) { msg.style.display = ''; msg.style.color = '#1a7f4b'; msg.textContent = '✅ Cupón ' + c.codigo + ' aplicado: −$' + desc.toFixed(2); }
+        if (String(c.origen || '').toLowerCase() === 'bienvenida') {
+            if (msg) { msg.style.display = ''; msg.style.color = '#b9453a'; msg.style.fontWeight = '700'; msg.textContent = '🎁 ¡Se agregó tu 10% de bienvenida! −$' + desc.toFixed(2) + ' (se descuenta al final)'; }
+        } else {
+            if (msg) { msg.style.display = ''; msg.style.color = '#1a7f4b'; msg.textContent = '✅ Cupón ' + c.codigo + ' aplicado: −$' + desc.toFixed(2); }
+        }
     } else {
         codigoAplicado = null;
         if (msg) { msg.style.display = ''; msg.style.color = '#b9453a'; msg.textContent = '❌ Ese cupón ya no está disponible'; }
     }
     updateCheckoutUI();
+    updateCartUI();
 }
 
 function quitarCodigo() {
@@ -3358,6 +3405,7 @@ function quitarCodigo() {
     const refInp = $('ref-amiga-codigo');
     if (refInp) refInp.value = '';
     updateCheckoutUI();
+    updateCartUI();
 }
 
 function initCuponUI() {
@@ -3560,6 +3608,15 @@ async function regVerificarCorreoTarget(emailInputId, enviarId, codigoId, confir
 
         // 🔴 El caso que confundía: el correo YA está confirmado → no se manda nada.
         if (d && d.ok && d.motivo === 'ya_verificado') {
+            // 🚫 (21-dic-2026) Si ese correo ya es de OTRA cuenta, se bloquea acá:
+            // no puede crear una cuenta con un dato ajeno. Alerta en esta ventana.
+            if (d.en_uso) {
+                msg.innerHTML = '⛔ <b>' + correo + '</b> ya está registrado a otra cuenta.'
+                    + '<br><span style="color:#b00020;">Entrá con tu contraseña o usá otro correo.</span>';
+                msg.style.color = '#b00020';
+                btn.disabled = false;
+                return { ok: false, motivo: 'correo_en_uso' };
+            }
             msg.innerHTML = '✅ <b>' + correo + ' ya está confirmado.</b> No hace falta código: seguí con el siguiente paso.'
                 + '<br><a href="#" style="color:#3a52a8;font-weight:700;font-size:.74rem;" onclick="event.preventDefault();'
                 + 'regVerificarCorreoTarget(\'' + emailInputId + '\',\'' + enviarId + '\',\'' + codigoId + '\',\'' + confirmarId + '\',\'' + msgId + '\',true);">'
@@ -3679,6 +3736,15 @@ async function regVerificarWhatsAppTarget(telInputId, btnId, msgId, nombreId) {
         const d = await r.json().catch(() => ({}));
         if (d && d.ok && d.ya_verificado) {
             if (ventana) ventana.close();
+            // 🚫 (21-dic-2026) Si ese WhatsApp ya es de OTRA cuenta, se bloquea acá:
+            // no puede crear una cuenta con un número ajeno. Alerta en esta ventana.
+            if (d.en_uso) {
+                $(msgId).innerHTML = '⛔ Ese WhatsApp ya está registrado a otra cuenta.'
+                    + '<br><span style="color:#b00020;">Entrá a tu cuenta o usá otro número.</span>';
+                $(msgId).style.color = '#b00020';
+                if (btn) { btn.disabled = false; btn.textContent = '📲 Confirmar por WhatsApp'; }
+                return;
+            }
             $(msgId).textContent = '🎉 ¡Ya estaba confirmado!';
             $(msgId).style.color = '#1a7f4b';
             if (btn) { btn.disabled = true; btn.textContent = '✅ Confirmado'; }
@@ -3724,7 +3790,29 @@ function regPollWhatsAppTarget(tel, msgId, btnId) {
             if (b) b.disabled = false;
             return;
         }
-        const ok = await telefonoEstaVerificado(tel);
+        // 🚫 (21-dic-2026) Consulta DIRECTA a verificacion-estado (no telefonoEstaVerificado,
+        // que es fail-OPEN para la venta): en el registro hay que distinguir «verificado» de
+        // «verificado por OTRA cuenta». Si el número ya tiene dueño, se frena acá mismo.
+        let d = null;
+        try {
+            const r = await fetch(VERIF_ESTADO_URL, {
+                method: 'POST', headers: HEADERS_PAGOS,
+                body: JSON.stringify({ telefono: tel })
+            });
+            d = await r.json().catch(() => ({}));
+        } catch (_e) { return; }
+
+        if (d && d.telefono_en_uso) {
+            clearInterval(_pollRegWA); _pollRegWA = null;
+            $(msgId).innerHTML = '⛔ Ese WhatsApp ya está registrado a otra cuenta.'
+                + '<br><span style="color:#b00020;">Usá otro número o entrá a tu cuenta.</span>';
+            $(msgId).style.color = '#b00020';
+            const b = btnId ? $(btnId) : null;
+            if (b) { b.disabled = false; b.textContent = '📲 Confirmar por WhatsApp'; }
+            return;
+        }
+
+        const ok = !!(d && d.telefono_verificado);
         if (ok) {
             clearInterval(_pollRegWA); _pollRegWA = null;
             $(msgId).textContent = '🎉 ¡WhatsApp confirmado!';
@@ -4191,6 +4279,9 @@ async function estadoCorreoVerif(correo) {
         const d = await r.json().catch(() => ({}));
         if (!d || !d.interruptor) return 'desconocido';
         if (d.interruptor !== 'activo') return 'libre';
+        // 🚫 (21-dic-2026) Un correo ya de OTRA cuenta no puede saltarse el código:
+        // se marca aparte para que el alta lo bloquee en vez de «ya confirmado».
+        if (d.correo_en_uso) return 'en_uso';
         return d.correo_verificado ? 'verificado' : 'pendiente';
     } catch (_e) { return 'desconocido'; }
 }
@@ -4677,6 +4768,7 @@ function renderResumenFinal() {
     const desc = descuentoCodigo(baseTotal);
     const descBienvenida = codigoAplicado ? 0 : descuentoBienvenida(baseTotal);
     const codigoMostrar = codigoEnviado();
+    const esBienvenida = !!(codigoAplicado && String(codigoAplicado.origen || '').toLowerCase() === 'bienvenida');
     const totalFinal = Math.max(0, baseTotal + fee - desc - descBienvenida);
     const filas = [
         ['📦 Entrega', dm === 'c807' ? 'Agencia C807' : punto],
@@ -4684,10 +4776,12 @@ function renderResumenFinal() {
         ['🎟️ Código', codigoMostrar ? codigoMostrar + (codigoAplicado ? ' (−$' + desc.toFixed(2) + ')' : '') : 'Sin cupón'],
         ['💳 Pago', pm === 'tarjeta' ? 'Tarjeta (Wompi)' : (pm === 'transferencia' ? 'Transferencia' : 'Efectivo')],
     ];
-    if (descBienvenida > 0) filas.push(['🎁 10% de bienvenida', '−$' + descBienvenida.toFixed(2)]);
+    // 🎁 El 10% de bienvenida se muestra en ROJO y bien claro, deducido del total.
+    if (esBienvenida && desc > 0) filas.push(['🎁 10% de bienvenida', '−$' + desc.toFixed(2)]);
+    else if (descBienvenida > 0) filas.push(['🎁 10% de bienvenida', '−$' + descBienvenida.toFixed(2)]);
     filas.push(['🧾 Total', '$' + totalFinal.toFixed(2)]);
     box.innerHTML = filas.map(([l, v]) =>
-        `<div class="checkout-resumen-final__row"><span class="checkout-resumen-final__label">${l}</span><span class="checkout-resumen-final__valor">${v}</span></div>`
+        `<div class="checkout-resumen-final__row"${/bienvenida/.test(l) ? ' style="color:#b9453a;font-weight:700;"' : ''}><span class="checkout-resumen-final__label">${l}</span><span class="checkout-resumen-final__valor"${/bienvenida/.test(l) ? ' style="color:#b9453a;font-weight:700;"' : ''}>${v}</span></div>`
     ).join('');
 }
 
@@ -4896,13 +4990,15 @@ function updateCheckoutUI() {
     $('checkout-total').textContent = '$' + totalConFee.toFixed(2);
     const breakdown = $('checkout-breakdown');
     if (breakdown) {
+        // 🎁 Si el cupón aplicado es el de bienvenida (10%), se marca en ROJO y claro.
+        const esBienvenida = !!(codigoAplicado && String(codigoAplicado.origen || '').toLowerCase() === 'bienvenida');
         breakdown.innerHTML =
             (fee > 0 ? `<small style="opacity:.7;display:block;margin-top:4px;">Retiro C807: +$${fee.toFixed(2)}</small>` : '')
             + (descBienvenida > 0
-                ? `<small style="display:block;margin-top:4px;color:#1a7f4b;">🎁 10% de bienvenida: −$${descBienvenida.toFixed(2)}</small>`
+                ? `<small style="display:block;margin-top:4px;color:#b9453a;font-weight:700;">🎁 10% de bienvenida: −$${descBienvenida.toFixed(2)}</small>`
                 : '')
             + (descCupon > 0
-                ? `<small style="display:block;margin-top:4px;color:#1a7f4b;">🎟️ Código ${codigoAplicado.codigo}: −$${descCupon.toFixed(2)}`
+                ? `<small style="display:block;margin-top:4px;color:${esBienvenida ? '#b9453a' : '#1a7f4b'};${esBienvenida ? 'font-weight:700;' : ''}">${esBienvenida ? '🎁 ¡Se agregó tu 10% de bienvenida!' : '🎟️ Código ' + codigoAplicado.codigo}: −$${descCupon.toFixed(2)}`
                   + ` <a href="#" onclick="quitarCodigo();return false;" style="color:#b9453a;">(quitar)</a></small>`
                 : '');
     }

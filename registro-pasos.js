@@ -251,6 +251,93 @@
         };
         let confirmandoEnPaso = false;
 
+        /* ---------- CORREO REPETIDO: se avisa MIENTRAS se escribe ----------
+           Pregunta al servidor SI el correo ya tiene cuenta (mismo guard que
+           corre al final). Así la clienta no llena todo para enterarse recién
+           al tocar «Crear cuenta» que ese correo ya no sirve. */
+        const correoHint = (id) => $(id);
+        const correoCampos = () => esMenor()
+            ? { inp: $('register-email-menor'), hint: 'register-email-hint-menor' }
+            : { inp: $('register-email'), hint: 'register-email-hint' };
+        let _correoUsado = '';
+        let _correoTimer = null;
+
+        const pintarHint = (hintEl, motivo) => {
+            if (!hintEl) return;
+            if (!motivo) { hintEl.style.display = 'none'; hintEl.textContent = ''; return; }
+            hintEl.style.display = '';
+            hintEl.style.color = '#b9453a';
+            hintEl.textContent = motivo;
+        };
+
+        const chequearCorreoUsado = async (correo) => {
+            const v = String(correo || '').trim().toLowerCase();
+            _correoUsado = '';
+            const { inp, hint } = correoCampos();
+            const hintEl = correoHint(hint);
+            if (!v || !correoOk(v)) { pintarHint(hintEl, ''); return; }
+            try {
+                const url = ((typeof SUPABASE_URL !== 'undefined' && SUPABASE_URL) || 'https://lizybztwnlrlvsrmgnug.supabase.co') + '/functions/v1/registro-guard';
+                const key = (typeof SUPABASE_ANON_KEY !== 'undefined' && SUPABASE_ANON_KEY) || 'sb_publishable_m85uJKNu8Izi5ujT8ukWWQ_XvEMOToA';
+                const r = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'apikey': key, 'Authorization': 'Bearer ' + key },
+                    body: JSON.stringify({ email: v })
+                });
+                const d = await r.json().catch(() => ({}));
+                // Solo interesa decir «correo repetido» o «bloqueado» aquí mismo.
+                if (d && d.ok === false && (d.motivo === 'correo_usado' || d.motivo === 'bloqueado')) {
+                    _correoUsado = v;
+                    pintarHint(hintEl, '⚠️ ' + (d.mensaje || 'Ese correo ya tiene cuenta. Usá otro o entrá con tu contraseña.'));
+                } else {
+                    _correoUsado = '';
+                    pintarHint(hintEl, '');
+                }
+            } catch (_e) { /* sin red: no bloqueamos; el guard del final igual lo ataja */ }
+        };
+
+        /* ---------- TELÉFONO YA REGISTRADO A OTRA CUENTA ----------
+           🚫 (21-dic-2026) Igual que el correo, se pregunta a registro-guard si ese
+           número ya pertenece a otra cuenta. Devuelve un mensaje de error (string)
+           para frenar el avance, o '' si está libre / es del responsable de una menor. */
+        const telBloqueadoPorOtraCuenta = async (tel) => {
+            const dig = soloDigitos(tel || '');
+            if (dig.length < 8) return '';
+            try {
+                const w = typeof window !== 'undefined' ? window : globalThis;
+                const url = ((typeof SUPABASE_URL !== 'undefined' && SUPABASE_URL) || 'https://lizybztwnlrlvsrmgnug.supabase.co') + '/functions/v1/registro-guard';
+                const key = (typeof SUPABASE_ANON_KEY !== 'undefined' && SUPABASE_ANON_KEY) || 'sb_publishable_m85uJKNu8Izi5ujT8ukWWQ_XvEMOToA';
+                const r = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'apikey': key, 'Authorization': 'Bearer ' + key },
+                    body: JSON.stringify({ telefono: dig })
+                });
+                const d = await r.json().catch(() => ({}));
+                if (d && d.ok === false && (d.motivo === 'telefono_usado' || d.motivo === 'bloqueado')) {
+                    return '⛔ ' + (d.mensaje || 'Ese WhatsApp ya está registrado a otra cuenta. Usá otro número o entrá a tu cuenta.');
+                }
+                return '';
+            } catch (_e) { return ''; }
+        };
+
+        ['register-email', 'register-email-menor'].forEach(id => {
+            const inp = $(id);
+            if (!inp) return;
+            inp.addEventListener('input', () => {
+                // se limpia el aviso apenas cambia el correo
+                const { hint } = correoCampos();
+                const hintEl = correoHint(hint);
+                if (hintEl) { hintEl.style.display = 'none'; hintEl.textContent = ''; }
+                _correoUsado = '';
+                clearTimeout(_correoTimer);
+                _correoTimer = setTimeout(() => chequearCorreoUsado(inp.value), 500);
+            });
+            inp.addEventListener('blur', () => {
+                clearTimeout(_correoTimer);
+                chequearCorreoUsado(inp.value);
+            });
+        });
+
         /* PASO CORREO: correo + contraseña + confirmar contraseña (con ojito 👁).
            Al tocar «Continuar» se manda el código solo y se abre el paso de digitar el código. */
         const pasoCorreoClave = {
@@ -258,12 +345,18 @@
             valida: async () => {
                 const mail = esMenor() ? $('register-email-menor') : $('register-email');
                 if (!correoOk(mail.value)) return '📧 Revisá el correo.';
+                // 🔴 Correo repetido: se frena acá, no al final. Si el aviso en vivo
+                // ya lo marcó, no avanza; si no, se vuelve a preguntar una vez.
+                if (_correoUsado === correoDe()) return '⚠️ Ese correo ya tiene cuenta. Usá otro o entrá con tu contraseña.';
+                await chequearCorreoUsado(correoDe());
+                if (_correoUsado === correoDe()) return '⚠️ Ese correo ya tiene cuenta. Usá otro o entrá con tu contraseña.';
                 const v = $('register-password').value || '';
                 if (v.length < 6) return '🔑 La contraseña necesita al menos 6 caracteres.';
                 const v2 = $('register-password2') ? ($('register-password2').value || '') : v;
                 if (v2 !== v) return '🔑 Las contraseñas no coinciden. Escribilas iguales (tocá el ojito 👁 para verlas).';
                 // Si el correo ya está confirmado antes, no hace falta código.
-                try { if (await estadoCorreoVerif(correoDe()) === 'verificado') return null; } catch (_e) { }
+                // (pero si es de OTRA cuenta, ´en_uso´, no se salta: el guard lo frena antes)
+                try { const _ec = await estadoCorreoVerif(correoDe()); if (_ec === 'verificado') return null; } catch (_e) { }
                 avisar('📨 Mandando el código a tu correo…');
                 const r = esMenor()
                     ? await regVerificarCorreoTarget('register-email-menor', 'reg-verif-correo-enviar-menor', 'reg-verif-correo-codigo-menor', 'reg-verif-correo-confirmar-menor', 'reg-verif-correo-msg-menor', true)
@@ -400,6 +493,11 @@
                 valida: async () => {
                     const tel = soloDigitos($('register-phone').value);
                     if (tel.length < 8) return '📱 Escribí tu WhatsApp y confirmalo.';
+                    // 🚫 (21-dic-2026) Si el número ya está registrado a otra cuenta,
+                    // se bloquea acá mismo (registro-guard, con la excepción del
+                    // responsable de una menor decidida contra la base).
+                    const guardado = await telBloqueadoPorOtraCuenta(tel);
+                    if (guardado) return guardado;
                     // La confirmación ES el paso. Consulta DIRECTA y fail-CLOSED:
                     // si la red falla o no se puede comprobar, NO se avanza
                     // (regla de oro: sin confirmación no hay cuenta).
@@ -409,6 +507,8 @@
                         const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ telefono: tel }) });
                         const d = await r.json().catch(() => ({}));
                         if (!d || !d.ok) return '📱 No pudimos comprobar tu WhatsApp. Tocá «Confirmar por WhatsApp» y reintentá.';
+                        // 🚫 (21-dic-2026) El número ya es de OTRA cuenta → no se avanza.
+                        if (d.telefono_en_uso) return '⛔ Ese WhatsApp ya está registrado a otra cuenta. Usá otro número o entrá a tu cuenta.';
                         if (d.interruptor === 'activo' && !d.telefono_verificado) {
                             return '📱 Todavía falta confirmar tu WhatsApp. Tocá «Confirmar por WhatsApp» y, al confirmarse, pasás al siguiente paso solo.';
                         }
@@ -440,6 +540,11 @@
                 valida: async () => {
                     const tel = soloDigitos($('reg-menor-telefono').value);
                     if (tel.length < 8) return '📱 Escribí el WhatsApp de la menor.';
+                    // 🚫 (21-dic-2026) Si el número ya está registrado a otra cuenta,
+                    // se bloquea acá mismo (registro-guard, con la excepción del
+                    // responsable de una menor decidida contra la base).
+                    const guardado = await telBloqueadoPorOtraCuenta(tel);
+                    if (guardado) return guardado;
                     // fail-CLOSED: si no se puede comprobar, NO avanzar.
                     try {
                         const w = typeof window !== 'undefined' ? window : globalThis;
@@ -447,6 +552,8 @@
                         const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ telefono: tel }) });
                         const d = await r.json().catch(() => ({}));
                         if (!d || !d.ok) return '📱 No pudimos comprobar el WhatsApp de la menor. Tocá «Confirmar por WhatsApp» y reintentá.';
+                        // 🚫 (21-dic-2026) Ese número ya es de OTRA cuenta → no se avanza.
+                        if (d.telefono_en_uso) return '⛔ Ese WhatsApp ya está registrado a otra cuenta. Usá otro número o entrá a tu cuenta.';
                         if (d.interruptor === 'activo' && !d.telefono_verificado) {
                             return '📱 Todavía falta confirmar el WhatsApp de la menor. Tocá «Confirmar por WhatsApp» y, al confirmarse, pasás al siguiente paso solo.';
                         }

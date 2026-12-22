@@ -425,6 +425,12 @@
     </div>
     <div class="cart-sidebar__footer" id="cart-footer" style="display:none;">
         <div class="cart-total"><span>Total</span><span id="cart-total">$0.00</span></div>
+        <div id="cart-descuento-bienvenida" style="display:none;justify-content:space-between;gap:10px;margin-top:6px;color:#b9453a;font-weight:700;font-size:.82rem;">
+            <span>🎁 10% de bienvenida</span><span id="cart-descuento-bienvenida-monto">−$0.00</span>
+        </div>
+        <div id="cart-total-final" style="display:none;justify-content:space-between;gap:10px;margin-top:6px;font-size:1rem;font-weight:800;">
+            <span>Total con descuento</span><span id="cart-total-final-monto">$0.00</span>
+        </div>
         <!-- PLAN 2 (19-sep-2026): aviso aprobado por Cindy (texto exacto) -->
         <p style="font-size:.74rem;color:#8a6b66;line-height:1.45;margin:8px 0 0;">
             🛍️ Tu producto queda guardado acá. Si confirmás con tarjeta y no completás el pago, se libera solo a las 48 h.
@@ -1097,6 +1103,7 @@
                 <div class="form-group">
                     <label>Correo electrónico</label>
                     <input type="email" id="register-email" placeholder="tucorreo@ejemplo.com" required>
+                    <small id="register-email-hint" style="display:none;margin-top:6px;font-size:.74rem;font-weight:600;"></small>
                     <small style="display:block;margin-top:6px;font-size:.72rem;color:#8a6b66;">📲 Para crear tu cuenta hay que confirmar tu correo y tu WhatsApp. Son dos pasos y se hace una sola vez.</small>
                 </div>
                 <div class="form-group" id="reg-codigo-correo">
@@ -1136,6 +1143,7 @@
                 <div class="form-group">
                     <label>Correo de la menor</label>
                     <input type="email" id="register-email-menor" placeholder="tucorreo@ejemplo.com">
+                    <small id="register-email-hint-menor" style="display:none;margin-top:6px;font-size:.74rem;font-weight:600;"></small>
                     <small style="display:block;margin-top:6px;font-size:.72rem;color:#8a6b66;">📲 Nos comunicaremos con la menor por este teléfono y correo también. 🔑 Con este correo ingresará a su cuenta.</small>
                 </div>
                 <div class="form-group" id="reg-codigo-correo-menor">
@@ -1469,9 +1477,9 @@
 
 <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="scripts.js?v=20261220g"></script>
+<script src="scripts.js?v=20261221g"></script>
 <script src="verificacion-cuenta.js?v=20261217reg2"></script>
-<script src="registro-pasos.js?v=20261220d"></script>
+<script src="registro-pasos.js?v=20261221d"></script>
 <script>
 /* 🧹 Cache viejo: si el navegador tiene una copia anterior de estos scripts
    (que mostraba DOS botones: «Confirmar» y «Continuar»), se limpia una vez y
@@ -1479,7 +1487,7 @@
 (function () {
     try {
         var CLAVE = 'baratuss_ver_botones';
-        var VER = 'wa1';
+        var VER = 'wa2reg-freno-20261221';
         if (localStorage.getItem(CLAVE) === VER) return;
         localStorage.setItem(CLAVE, VER);
         var viejo = !!document.getElementById('reg-verif-correo-confirmar') ||
