@@ -324,7 +324,12 @@
                     return '⛔ ' + (d.mensaje || 'Ese WhatsApp ya está registrado a otra cuenta. Usá otro número o entrá a tu cuenta.');
                 }
                 return '';
-            } catch (_e) { return ''; }
+            } catch (_e) {
+                // 🔒 (22-dic-2026) FAIL-CLOSED: si no se puede preguntar a registro-guard
+                // (red caída, CORS, etc.), NO se deja pasar a ciegas: se avisa y se frena.
+                // Antes devolvía '' y el número ajeno avanzaba igual.
+                return '📱 No pudimos comprobar si este número está libre. Reintentá en un momento.';
+            }
         };
 
         ['register-email', 'register-email-menor'].forEach(id => {
