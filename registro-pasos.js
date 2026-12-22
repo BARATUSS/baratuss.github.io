@@ -435,7 +435,15 @@
             const tel = esMenor() ? $('reg-menor-telefono') : $('register-phone');
             const limpio = soloDigitos(tel && tel.value);
             if (limpio.length < 8) return;   // el paso todavía valida el número
-            setTimeout(() => { if (pasos[actual] && pasos[actual].id === 'whatsapp') ir(actual + 1); }, 350);
+            // 🚫 (21-dic-2026) Antes de avanzar, preguntar a registro-guard si ese número
+            // ya es de OTRA cuenta (mira profiles.phone + perfiles de responsables). El
+            // auto-avance NO puede saltarse este candado: el valida() no corre en este camino.
+            (async () => {
+                const bloqueado = await telBloqueadoPorOtraCuenta(limpio);
+                if (bloqueado) { avisar(bloqueado); return; }
+                if (!(pasos[actual] && pasos[actual].id === 'whatsapp')) return;
+                ir(actual + 1);
+            })();
         });
 
         const pasoUsuario = {
