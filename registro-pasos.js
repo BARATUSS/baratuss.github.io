@@ -576,10 +576,29 @@
             {
                 id: 'responsable',
                 nodos: [gRespNombre, gRespRel, gRespTel, gRespMail, gRespDui, gAut],
-                valida: () => {
+                valida: async () => {
                     if (($('reg-responsable-nombre').value || '').trim().length < 3) return '👩‍⚖️ Falta el nombre del responsable.';
                     if (!$('reg-responsable-relacion').value) return '👩‍⚖️ Elegí la relación con la menor.';
-                    if (soloDigitos($('reg-responsable-telefono').value).length < 8) return '📱 Falta el teléfono del responsable.';
+                    const telResp = soloDigitos($('reg-responsable-telefono').value);
+                    if (telResp.length < 8) return '📱 Falta el teléfono del responsable.';
+                    // 🚫 (21-dic-2026) Si el número del responsable ya es de OTRA cuenta, se bloquea.
+                    const guardado = await telBloqueadoPorOtraCuenta(telResp);
+                    if (guardado) return guardado;
+                    // El teléfono del responsable también se VERIFICA (no solo se llena):
+                    // sin confirmación no se avanza (fail-closed).
+                    try {
+                        const w = typeof window !== 'undefined' ? window : globalThis;
+                        const url = (w.VERIF_ESTADO_URL) || 'https://lizybztwnlrlvsrmgnug.functions.supabase.co/verificacion-estado';
+                        const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ telefono: telResp }) });
+                        const d = await r.json().catch(() => ({}));
+                        if (!d || !d.ok) return '📱 No pudimos comprobar el teléfono del responsable. Tocá «Confirmar por WhatsApp» y reintentá.';
+                        if (d.telefono_en_uso) return '⛔ Ese WhatsApp del responsable ya está registrado a otra cuenta. Usá otro número.';
+                        if (d.interruptor === 'activo' && !d.telefono_verificado) {
+                            return '📱 Todavía falta confirmar el teléfono del responsable. Tocá «Confirmar por WhatsApp» y, al confirmarse, pasás al siguiente paso solo.';
+                        }
+                    } catch (_e) {
+                        return '📱 No pudimos comprobar el teléfono del responsable. Tocá «Confirmar por WhatsApp» y reintentá.';
+                    }
                     if (soloDigitos($('register-dui-menor').value).length !== 9) return '🪪 El DUI del responsable lleva 9 números.';
                     if (!$('reg-menor-autorizacion').checked) return '🔒 El responsable debe autorizar la cuenta.';
                     return null;
